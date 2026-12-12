@@ -1,0 +1,164 @@
+// Screen-only inspection overlays. Never paint the artwork atlas or alter exported paths.
+(function (B) {
+  'use strict';
+  function inspect(m, key) {
+    const { p, xs, ys, w, h } = m,
+      type = p.slian,
+      [a, b] = type === 0 ? ys.slice(2) : ys,
+      axis = B.dimensionKeys(type).indexOf(key),
+      stroke = new Path2D(),
+      fill = new Path2D(),
+      pins = [];
+    let used = false,
+      xray = true;
+    function line(x, y, u, v) {
+      stroke.moveTo(x, y);
+      stroke.lineTo(u, v);
+      used = true;
+    }
+    function box(l, t, r, d) {
+      if (r <= l || d <= t) return;
+      fill.rect(l, t, r - l, d - t);
+      stroke.rect(l, t, r - l, d - t);
+      used = true;
+    }
+    function trace(it, solid = false) {
+      const path = new Path2D(B.path(it));
+      stroke.addPath(path);
+      if (solid) fill.addPath(path);
+      used = true;
+    }
+    function locks(holesOnly) {
+      for (const it of m.slots) {
+        trace(it, true);
+        const [l, y, r, b] = B.bounds([it]);
+        pins.push([(l + r) / 2, (y + b) / 2]);
+      }
+      if (holesOnly) return;
+      for (const { lock } of m.lids)
+        if (lock) {
+          const path = m.list.find(
+            (it) =>
+              it.type === 'cut' &&
+              Math.abs(it.ps[0][0][0] - lock.l) < 0.01 &&
+              Math.abs(it.ps[0][0][1] - lock.anchor) < 0.01,
+          );
+          if (path) trace(path, true);
+        }
+    }
+    if (axis !== -1) {
+      xray = false;
+      if (type === 0) {
+        if (axis === 0) for (const y of [a, b]) line(xs[0], y, xs[1], y);
+        else for (const x of xs) line(x, axis === 1 ? a : ys[1], x, axis === 1 ? b : a);
+      } else
+        for (let i = 0; i < 4 && xs[i] < w; i++) {
+          const l = xs[i],
+            r = Math.min(xs[i + 1], w);
+          if (axis === 2) line(l, a, l, b);
+          else if (i % 2 === axis) for (const y of [a, b]) line(l, y, r, y);
+        }
+    } else if (['zkkd', 'zkkd2', 'zkwj', 'zkwj2'].includes(key)) {
+      const it = m.list.find((q) => q.type === 'cut' && q.ps.some((pt) => Math.abs(pt[0][0]) < 0.001));
+      if (it) trace(it, true);
+      line(xs[0], a, xs[0], b);
+    } else if (['zzhd1', 'zzhd2'].includes(key)) {
+      xray = false;
+      for (const it of m.list) if (it.type === 'crease') trace(it);
+    } else if (key === 'gsgd' && m.lids.length) {
+      for (const { side, sign, end } of m.lids)
+        box(xs[side], sign < 0 ? 0 : end, xs[side + 1], sign < 0 ? end : h);
+    } else if (['csk', 'ckgd', 'ckkdd', 'cskk4', 'cskd', 'csgd'].includes(key) && m.slots.length) {
+      locks(!['cskd', 'csgd'].includes(key));
+    } else if (['hegk', 'hegk3', 'fjhxin', 'stkxin'].includes(key) && m.slots.length) locks(false);
+    else if (
+      ['kdhxin', 'sthxin', 'tsys', 'tssl', 'tsgdzd', 'tsgd', 'tsbg'].includes(key) &&
+      m.catchSide !== undefined
+    ) {
+      for (const it of m.list) {
+        if (it.type !== 'cut') continue;
+        const [left, top, right, bot] = B.bounds([it]);
+        if (top < b - 0.01 || bot <= b + 0.01) continue;
+        if (['tsgdzd', 'tsgd', 'tssl', 'tsbg'].includes(key)) {
+          const side = 2 - m.catchSide;
+          if ((left + right) / 2 < xs[side] || (left + right) / 2 > xs[side + 1]) continue;
+          box(xs[side], b + m.dims[1] / 2, xs[side + 1], h);
+        } else trace(it, true);
+      }
+    } else if (['scale', 'x', 'y'].includes(key) || key === 'slian') {
+      xray = false;
+      stroke.addPath(m.clip);
+      used = true;
+    } else {
+      // Perturb one input. Compare Bezier anchors and handles in body coordinates; ignore
+      // translations caused only by re-normalizing the bounding box (e.g. a taller tongue).
+      const choices = B.options[key];
+      try {
+        const trial = key === 'gsbg' ? Math.min(p.gsbg, p.gsgd / 2) : p[key];
+        const changed = B.sketch({
+          ...p,
+          [key]: choices ? (p[key] + 1) % choices.length : trial >= 0.1 ? trial - 0.1 : trial + 0.1,
+        });
+        const dx = changed.xs[0] - xs[0],
+          dy = changed.ys[type === 0 ? 2 : 0] - a;
+        const different = (pt, other) =>
+          pt.some(
+            ([x, y], k) =>
+              Math.abs(other[k][0] - x - dx) > 0.00001 || Math.abs(other[k][1] - y - dy) > 0.00001,
+          );
+        const paths = changed.list.map((it) => ({ it, box: B.bounds([it]) }));
+        for (const it of m.list) {
+          const bounds = B.bounds([it]);
+          const score = (q) =>
+            q.box.reduce((acc, n, k) => acc + Math.abs(n - bounds[k] - (k % 2 ? dy : dx)), 0);
+          const match = paths
+            .filter((q) => q.it.type === it.type && q.it.ps.length === it.ps.length)
+            .sort((a, b) => score(a) - score(b))[0];
+          if (!match || score(match) > Math.max(5, m.w * 0.06)) {
+            trace(it);
+            continue;
+          }
+          const q = match.it;
+          for (let i = 1; i < it.ps.length + Number(it.closed); i++) {
+            const j = i % it.ps.length,
+              p0 = it.ps[i - 1],
+              p1 = it.ps[j];
+            if (different(p0, q.ps[i - 1]) || different(p1, q.ps[j])) {
+              stroke.moveTo(...p0[0]);
+              stroke.bezierCurveTo(...p0[2], ...p1[1], ...p1[0]);
+              used = true;
+            }
+          }
+        }
+      } catch (_) {
+        /* An alternate style may be invalid at this box size. */
+      }
+    }
+    return { stroke, fill, used, xray, key, pins };
+  }
+  function highlight(c, m, mark, s, ghost = false) {
+    if (!mark?.used) return;
+    c.save();
+    c.setLineDash([]);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    if (!ghost) {
+      c.save();
+      c.clip(m.clip, 'evenodd');
+      c.fillStyle = 'rgba(49,84,255,.20)';
+      c.fill(mark.fill);
+      c.restore();
+    } else {
+      c.setLineDash([4 / s, 3 / s]);
+      c.globalAlpha = 0.74;
+    }
+    c.strokeStyle = 'rgba(255,255,255,.95)';
+    c.lineWidth = (ghost ? 3.2 : 5) / s;
+    c.stroke(mark.stroke);
+    c.strokeStyle = '#3746eb';
+    c.lineWidth = (ghost ? 1.6 : 2.5) / s;
+    c.stroke(mark.stroke);
+    c.restore();
+  }
+  Object.assign(B, { inspect, highlight });
+})(globalThis.Box31);

@@ -1,0 +1,988 @@
+(function (B) {
+  'use strict';
+  const $ = (id) => document.getElementById(id),
+    all = (s) => Array.from(document.querySelectorAll(s)),
+    host = window.BoxHost;
+  const icons = {
+    undo: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12',
+    redo: 'm15 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12',
+    import: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+    download: 'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5',
+    split: 'M3 4h18v16H3zM12 4v16',
+    flat: 'M3 8h18v8H3zM8 3h8v18H8z',
+    cube: 'm12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10',
+    down: 'm6 9 6 6 6-6',
+    plus: 'M5 12h14M12 5v14',
+    minus: 'M5 12h14',
+    reset: 'M4 10a8.2 8.2 0 1 1 .6 6M4 4v6h6',
+    rotate: 'M4 11c-6 5 2 9 8 9s14-4 8-9M8 16l4 4-4 3M12 2v11m-4-7 4-4 4 4',
+    ruler: 'm3 15 12-12 6 6L9 21zM7 11l2.5 2.5M10 8l2 2m1-5 2.5 2.5',
+    layers: 'm3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5',
+    fit: 'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M8 8h8v8H8z',
+    expand: 'M14 3h7v7m0-7-8 8M3 14v7h7m-7 0 8-8',
+    image: 'M3 4h18v16H3zM3 16l6-6 7 7 3-3 2 2M15 8h1',
+    capture: 'M8 3H3v5M3 16v5h5m8 0h5v-5m0-8V3h-5M7 7h10v10H7z',
+    orbit:
+      'M22 12c0 3-5 5-10 5S2 15 2 12s5-5 10-5 10 2 10 5ZM12 2c3 0 5 5 5 10s-2 10-5 10-5-5-5-10S9 2 12 2Z',
+    play: 'M7 4v16l13-8z',
+    pause: 'M6 4h4v16H6zM15 4h4v16h-4z',
+    help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.2c-1 .8-2 1-2 2.8m0 3v.1',
+    close: 'M6 6l12 12M6 18 18 6',
+  };
+  function icon(el, id) {
+    const prev = el.querySelector(':scope > svg');
+    if (prev) prev.remove();
+    if (!el.textContent.trim() && el.title) el.setAttribute('aria-label', el.title);
+    const size = id === 'down' ? 14 : 16;
+    el.insertAdjacentHTML(
+      'afterbegin',
+      `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${['play', 'pause'].includes(id) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[id]}"/></svg>`,
+    );
+  }
+  all('[data-icon]').forEach((el) => icon(el, el.dataset.icon));
+  let p = { ...B.defaults, slian: 1 },
+    m,
+    problem = '',
+    mode = 'both',
+    lastWide = 'both',
+    art = { enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
+    progress = 1;
+  const plan = { x: 0, y: 0, z: 1, lines: true, dims: true },
+    view = { yaw: 0, pitch: 0, z: 1 };
+  const history = [],
+    future = [];
+  let toastTimer,
+    scheduled = false,
+    playing = false,
+    spinning = false,
+    anim = 0,
+    dirty = true;
+  function notice(text) {
+    $('toast').textContent = text;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => ($('toast').hidden = true), 4200);
+  }
+  function checkpoint() {
+    changedDie();
+    history.push({ ...p });
+    if (history.length > 70) history.shift();
+    future.length = 0;
+    buttons();
+  }
+  function buttons() {
+    $('undo').disabled = !history.length;
+    $('redo').disabled = !future.length;
+  }
+  function travel(src, dst) {
+    if (src.length) {
+      changedDie();
+      dst.push(p);
+      p = src.pop();
+      form();
+      refresh();
+      buttons();
+    }
+  }
+  $('undo').onclick = () => travel(history, future);
+  $('redo').onclick = () => travel(future, history);
+  $('reset').onclick = () => {
+    checkpoint();
+    p = { ...B.defaults, slian: p.slian };
+    resetView();
+    resetPlan();
+    form();
+    refresh();
+  };
+  const custom = {
+    zzhd1: '纸张厚度',
+    slian: '盒型',
+    schxin: '盒盖方向',
+    sthxin: '盒底样式',
+    kdhxin: '盒盖与盒底',
+    hzkc: '开窗',
+    hzkc2: '开窗',
+    tsgdzd: '凸舌高度模式',
+    tssl: '凸舌数量',
+    tsys: '凹舌样式',
+    stco: '提扣样式',
+    slxw: '箱尾样式',
+    kcys: '开槽样式',
+    zjyj: '开孔转角',
+    kksl: '开孔数量',
+    csk: '插孔样式',
+    scsjj: '双扣间距',
+    cskd: '插舌宽度',
+    csgd: '插舌高度',
+    ckgd: '插孔高度',
+    llhd: '拉链厚度',
+    lckd: '链齿宽度',
+    tsgd: '凸舌高度',
+    tsjg2: '顶盖加高',
+    cmst: '翼盖侧边',
+    csjj4: '双扣间距',
+    zdsd: '孔宽模式',
+    kkkd: '开孔宽度',
+    ckkd: '插扣宽度',
+    yssy: '盖舌位置',
+    stgdd: '手提高度',
+    x: '水平偏移',
+    y: '垂直偏移',
+    scale: '缩放 %',
+  };
+  let selected = '',
+    mark = null,
+    markModel = null,
+    clearHint;
+  function identify(key = '', linger = false) {
+    clearTimeout(clearHint);
+    selected = key;
+    mark = null;
+    markModel = null;
+    if (linger) clearHint = setTimeout(() => identify(), 2400);
+    schedule();
+  }
+  function updateInspection() {
+    const input = selected && $('opt-' + selected);
+    if (!input || problem || !m) {
+      mark = null;
+    } else if (markModel !== m || mark?.key !== selected) {
+      mark = B.inspect(m, selected);
+      markModel = m;
+    }
+    for (const tag of all('.inspect')) {
+      tag.hidden = !mark;
+      if (mark) {
+        const label = input.parentElement.firstChild.nodeValue.replace(' %', '');
+        const value =
+          input.tagName === 'SELECT'
+            ? input.selectedOptions[0].textContent
+            : B.fmt(Number(input.value)) + (selected === 'scale' ? ' %' : ' mm');
+        tag.textContent = label + ' · ' + (mark.used ? value : '当前样式未使用');
+      }
+    }
+    const phase = m && !problem ? B.stage(m, progress) : '';
+    $('checkBottom').hidden = !phase;
+    $('checkBottom').textContent = phase;
+    $('checkBottom').setAttribute(
+      'aria-label',
+      ($('angle').value === 'under' ? '返回轴测图' : '斜看盒底') + ' · ' + phase,
+    );
+    $('checkBottom').setAttribute('aria-pressed', $('angle').value === 'under');
+    $('checkBottom').title = $('angle').value === 'under' ? '返回轴测图' : '斜看盒底 · ' + phase;
+  }
+  function field(group, key, label, wide = false, source = p) {
+    const lab = document.createElement('label');
+    lab.textContent = label || custom[key] || B.labels[key] || key;
+    if (wide) lab.className = 'wide';
+    if (B.tips[key]) lab.title = B.tips[key];
+    const values = B.options[key],
+      el = document.createElement(values ? 'select' : 'input');
+    el.id = 'opt-' + key;
+    if (values) {
+      values.forEach((name, i) =>
+        el.add(new Option(name === '锁扣吊孔-无' ? '常规（无锁扣、吊孔）' : name, i)),
+      );
+      el.onchange = () => {
+        checkpoint();
+        source[key] = Number(el.value);
+        if (key === 'slian') {
+          resetView();
+          resetPlan();
+        }
+        form();
+        if (key !== 'slian') identify(key, true);
+        refresh();
+      };
+    } else {
+      el.type = 'number';
+      el.min =
+        key === 'ckkdd'
+          ? -10
+          : source === art && key !== 'scale'
+            ? -3000
+            : B.dimensionKeys(p.slian).includes(key)
+              ? 10
+              : key === 'scale'
+                ? 5
+                : 0;
+      el.max = key === 'scale' ? 600 : 3000;
+      el.step = ['zzhd1', 'zzhd2', 'xgbc', 'xwsj', 'ckkdd', 'ckgd'].includes(key) ? 0.1 : 1;
+      let recorded = false;
+      el.onfocus = () => {
+        recorded = false;
+      };
+      el.oninput = () => {
+        const val = el.valueAsNumber;
+        if (!Number.isFinite(val) || val < +el.min || val > +el.max) {
+          el.classList.add('invalid');
+          el.setAttribute('aria-invalid', 'true');
+          updateWarnings();
+          return;
+        }
+        el.classList.remove('invalid');
+        el.removeAttribute('aria-invalid');
+        if (source === p && !recorded) {
+          checkpoint();
+          recorded = true;
+        }
+        source[key] = val;
+        refresh();
+      };
+      el.onblur = () => {
+        if (el.classList.contains('invalid')) {
+          el.value = source[key];
+          el.classList.remove('invalid');
+          el.removeAttribute('aria-invalid');
+          updateWarnings();
+        }
+      };
+      el.onkeydown = (e) => {
+        if (e.key === 'Enter') el.blur();
+        if (e.shiftKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+          e.preventDefault();
+          el.value = B.fmt(
+            Math.max(
+              +el.min,
+              Math.min(+el.max, Number(el.value) + (e.key === 'ArrowUp' ? 10 : -10) * Number(el.step)),
+            ),
+          );
+          el.oninput();
+        }
+      };
+    }
+    el.addEventListener('focus', () => identify(key));
+    el.addEventListener('blur', () => {
+      if (selected === key) identify();
+    });
+    el.value = source[key];
+    lab.append(el);
+    $(group).append(lab);
+  }
+  function form() {
+    identify();
+    const t = p.slian,
+      key = B.styleKeys[t],
+      j = p[key];
+    for (const id of ['structure', 'dims', 'basic', 'advanced']) $(id).replaceChildren();
+    field('structure', 'slian', '盒型', true);
+    field('structure', key, '结构样式', true);
+    if (t >= 1 && t <= 3) field('structure', ['', 'schxin', 'kdhxin', 'sthxin'][t], null, true);
+    B.dimensionKeys(t).forEach((k, i) => field('dims', k, ['长 L', '宽 W', '高 H'][i]));
+    const basic = [
+      ['zzhd1', 'bjhd', 'ckkd', 'ckss'],
+      ['zzhd2', 'zkkd2', 'gsgd', 'gsbg'],
+      ['zzhd2', 'zkkd2', 'gsgd', 'gsbg'],
+      ['zzhd2', 'zkkd2', 'stkd', 'stgd'],
+      ['zzhd2', 'zkkd2', 'kckd5', 'ngjg5'],
+      ['zzhd1', 'zkkd', 'kckd', 'xgbc'],
+    ][t];
+    basic.forEach((k) => field('basic', k));
+    const adv = [
+      [
+        'zjyj',
+        'kksl',
+        'zdsd',
+        'yssy',
+        'zssj',
+        'zsjc',
+        'stck4',
+        'stcg4',
+        'cskd',
+        'csgd',
+        'bxbk',
+        'scsjj',
+        'csjj4',
+        'llhd',
+        'lckd',
+        'zkkd4',
+        'hzkc2',
+      ],
+      [
+        'zkwj2',
+        'skkd',
+        'skgd',
+        'ckkd3',
+        'ckjg3',
+        'zbbg',
+        'zbss',
+        'hbbg',
+        'hbss',
+        'zkkd4',
+        'csk',
+        'cskd',
+        'csgd',
+        'ckgd',
+        'dkzj',
+        'degd',
+        'deng',
+        'fjck',
+        'fjcg',
+        'hzkc',
+      ],
+      [
+        'zkwj2',
+        'skkd',
+        'skgd',
+        'tssl',
+        'tsgdzd',
+        'tsgd',
+        'tsbg',
+        'tsys',
+        'zddx',
+        'zkkd4',
+        'cskd',
+        'csgd',
+        'ckgd',
+        'dkzj',
+        'degd',
+        'hzkc',
+      ],
+      [
+        'zkwj2',
+        'stgdd',
+        'tkbjj',
+        'kekd',
+        'kebjj',
+        'tsjg',
+        'tskk',
+        'skdx',
+        'cskd',
+        'csgd',
+        'tssl',
+        'tsgdzd',
+        'tsgd',
+        'llhd',
+        'lckd',
+      ],
+      ['zkwj2', 'gsgd', 'gsbg', 'zsjg', 'wgjd5', 'wgbj5', 'ngbj5', 'llhd', 'lckd'],
+      ['zkwj', 'xwsj', 'cgks', 'cggs', 'cgjg', 'slxw', 'kcys', 'stco', 'tkcd4', 'tkgd4', 'tkbj4', 'tkdx4'],
+    ][t];
+    const showLock = (t === 1 && [2, 5, 6].includes(j)) || (t === 2 && j === 2);
+    $('lockTools').hidden = !showLock;
+    $('lockTools').querySelector('label')?.remove();
+    if (showLock) {
+      field('lockTools', 'csk');
+      if (adv.includes('csk')) adv.splice(adv.indexOf('csk'), 1);
+      adv.splice(adv.indexOf('ckgd') + 1, 0, 'ckkdd');
+      if (p.csk === 2) adv.push('cskk4');
+    }
+    if (!showLock && (t === 1 || (t === 2 && j < 5)))
+      for (const k of ['csk', 'csgd', 'cskd', 'ckgd']) if (adv.includes(k)) adv.splice(adv.indexOf(k), 1);
+    if ([2, 3].includes(t) && !p.tsgdzd) adv.splice(adv.indexOf('tsgd'), 1);
+    if (t === 0 && p.zdsd) adv.push('kkkd');
+    if (t <= 2 && (t === 0 ? p.hzkc2 : p.hzkc)) adv.push('kccd4', 'kcgd4', 'kcbg4');
+    for (const k of adv)
+      if (k in p)
+        field(
+          'advanced',
+          k,
+          null,
+          (B.options[k] || []).some((v) => v.length > 6),
+        );
+  }
+  function validate() {
+    const t = p.slian,
+      [l, w, h] = B.dimensionKeys(t).map((k) => p[k]),
+      extra = p.scsjj ? p.csjj4 : 0;
+    if (t === 0 && [9, 13].includes(p.fjhxin) && l < 4 * p.cskd + extra)
+      return '两个插锁扣需要更长的盒身，请增加长度或改为单扣。';
+    if (
+      ((t === 0 && [11, 15].includes(p.fjhxin)) ||
+        (t === 2 && p.hegk3 === 6) ||
+        (t === 3 && [4, 6].includes(p.stkxin))) &&
+      l < 6 * p.cskd + extra
+    )
+      return '两个保险扣至少需要 ' + (6 * p.cskd + extra) + ' mm 长度，请调整长度或选择单扣。';
+    if ((t === 1 && [2, 5, 6].includes(p.hegk)) || (t === 2 && p.hegk3 === 2)) {
+      if (
+        p.cskd <= 0 ||
+        p.csgd <= 0 ||
+        p.cskd + p.ckkdd <= 0 ||
+        p.cskd + p.ckkdd + 2 * p.skkd >= l ||
+        p.csgd * 2 + 2 * p.zzhd2 >= h
+      )
+        return '插锁舌超出盒面，请检查插舌宽高、插孔加减和盒身尺寸。';
+      if (p.ckgd <= p.zzhd2 || p.ckgd >= p.gsgd || (p.csk === 2 && p.cskk4 >= p.cskd + p.ckkdd))
+        return '请让插孔高度大于纸厚且小于盖舌高度，半圆直径小于插孔宽度。';
+    }
+    if (t === 5 && l === w && p.zzhd1 > p.cgjg) return '正方纸箱的侧盖减高不能小于纸张厚度。';
+    if (t === 5 && (p.xwsj >= w || p.kckd >= w || p.zkkd <= 0)) return '请检查箱尾缩进、开槽与粘口宽度。';
+    if (t > 0 && t < 5 && (p.zkwj2 * 2 >= h || p.zkkd2 <= 0 || p.zzhd2 * 2 >= w))
+      return '请检查纸厚、粘口宽度和粘口外减。';
+    if ((t === 1 || t === 2) && (p.gsgd <= 0 || p.skkd * 2 >= l)) return '请检查盖舌高度和锁口宽度。';
+    if (t === 0 && (h < 10 || p.zzhd1 * 2 >= h)) return '盒高须大于两倍纸厚。';
+    return '';
+  }
+  function updateWarnings() {
+    const bad = document.querySelector('input.invalid');
+    let reason = bad ? `请输入 ${bad.min} 到 ${bad.max} 之间的数值。` : problem;
+    $('alert').hidden = !reason;
+    $('alert').textContent = reason;
+    for (const id of ['create', 'export', 'grab']) $(id).disabled = !!reason;
+    if (busy) $('grab').disabled = true;
+    const ready = !!m?.ready && !reason;
+    for (const id of ['save3D', 'saveArt', 'play', 'progress', 'unfold', 'closeBox', 'spin', 'seeLock'])
+      $(id).disabled = !ready;
+    $('unavailable').hidden = ready || !!reason;
+    $('unavailable').textContent = '此参数组合的外轮廓未闭合，仅显示刀线。请调整尺寸或更换样式。';
+  }
+  function refresh() {
+    dirty = true;
+    schedule();
+  }
+  function schedule() {
+    if (!scheduled) {
+      scheduled = true;
+      requestAnimationFrame(paint);
+    }
+  }
+  function paint() {
+    scheduled = false;
+    if (dirty) {
+      dirty = false;
+      problem = validate();
+      if (!problem)
+        try {
+          m = B.prepare(B.sketch(p), art);
+          $('metrics').textContent = `展开尺寸  ${B.fmt(m.w)} × ${B.fmt(m.h)} mm`;
+          $('precision').textContent =
+            p.slian === 5 && p.zxhxin % 2
+              ? '单联展开 · 仅半箱'
+              : p.slian === 1
+                ? '设计预览 · 生产前请打样'
+                : '特殊结构折叠为近似预览';
+          const tc = $('thumb').getContext('2d'),
+            x = m.xs[0],
+            y = p.slian === 0 ? m.ys[0] : m.ys[0],
+            u = m.atlas.width / m.w,
+            v = m.atlas.height / m.h;
+          tc.drawImage(m.atlas, x * u, y * v, (m.xs[1] - x) * u, (m.ys[1] - y) * v, 0, 0, 96, 96);
+        } catch (e) {
+          problem = e.message;
+          console.error(e);
+        }
+      updateWarnings();
+      if (problem || !m?.ready) stop();
+    }
+    updateInspection();
+    for (const id of ['plan', 'model']) {
+      const cn = $(id),
+        W = cn.clientWidth,
+        H = cn.clientHeight;
+      if (!W || !H) continue;
+      const ratio = Math.min(2, window.devicePixelRatio || 1),
+        c = cn.getContext('2d');
+      if (cn.width !== Math.round(W * ratio) || cn.height !== Math.round(H * ratio)) {
+        cn.width = Math.round(W * ratio);
+        cn.height = Math.round(H * ratio);
+      }
+      c.setTransform(ratio, 0, 0, ratio, 0, 0);
+      c.clearRect(0, 0, W, H);
+      if (problem || !m) continue;
+      if (id === 'plan') flat(c, W, H);
+      else if (m.ready) B.folded(c, m, m.atlas, W, H, view, progress, view.z, mark);
+    }
+  }
+  function flat(c, W, H) {
+    const pad = plan.dims ? Math.min(51, Math.max(34, W * 0.084)) : 22,
+      s = Math.max(0.001, Math.min((W - 2 * pad) / m.w, (H - 2 * pad) / m.h) * plan.z),
+      x = (W - m.w * s) / 2 + plan.x,
+      y = (H - m.h * s) / 2 + plan.y;
+    c.save();
+    c.translate(x, y);
+    c.scale(s, s);
+    if (m.ready) {
+      c.save();
+      c.clip(m.clip, 'evenodd');
+      c.drawImage(m.atlas, 0, 0, m.w, m.h);
+      c.restore();
+    }
+    if (plan.lines || !m.ready) {
+      c.fillStyle = 'rgba(47,59,84,.34)';
+      for (const it of m.slots) c.fill(new Path2D(B.path(it)));
+      c.lineJoin = 'round';
+      for (const item of m.lines) {
+        let fold = item.type === 'crease';
+        c.lineWidth = (fold ? 1.18 : 1.23) / s;
+        c.strokeStyle = fold ? '#277bdb' : '#e14b43';
+        c.setLineDash(fold ? [5 / s, 3.4 / s] : []);
+        c.stroke(item.path);
+      }
+    }
+    if (mark) B.highlight(c, m, mark, s);
+    c.restore();
+    if (plan.dims) {
+      function dimension(x, y, len, num, rotate = false) {
+        c.save();
+        c.translate(x, y);
+        if (rotate) c.rotate(-Math.PI / 2);
+        c.lineWidth = 0.85;
+        c.strokeStyle = '#8391a6';
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(len, 0);
+        for (const u of [0, len]) {
+          c.moveTo(u, -5);
+          c.lineTo(u, 6);
+          c.moveTo(u - 3, 3);
+          c.lineTo(u + 3, -3);
+        }
+        c.stroke();
+        c.font = '12px Segoe UI, sans-serif';
+        const text = B.fmt(num) + ' mm',
+          tw = c.measureText(text).width;
+        c.fillStyle = '#fafbfd';
+        c.fillRect((len - tw) / 2 - 6, -9, tw + 12, 18);
+        c.fillStyle = '#54637a';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(text, len / 2, 0);
+        c.restore();
+      }
+      dimension(x, y - 23, m.w * s, m.w);
+      dimension(x - 22, y + m.h * s, m.h * s, m.h, true);
+      const start = p.slian === 0 ? m.xs : [m.xs[0], m.xs[1], m.xs[2]];
+      for (let i = 1; i < start.length; i++)
+        if ((start[i] - start[i - 1]) * s > 57)
+          dimension(
+            x + start[i - 1] * s,
+            y + m.h * s + 23,
+            (start[i] - start[i - 1]) * s,
+            start[i] - start[i - 1],
+          );
+    }
+    $('scale').textContent = Math.round(plan.z * 100) + '%';
+  }
+  function setMode(next) {
+    if (next !== 'fold') document.body.classList.remove('focus3d');
+    if (next === 'both' && innerWidth <= 980) next = 'flat';
+    mode = next;
+    document.body.dataset.mode = next;
+    if (innerWidth > 980) lastWide = next;
+    all('nav button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+    if (next === 'flat') stop();
+    schedule();
+  }
+  all('nav button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+  $('full').onclick = () => {
+    if (innerWidth <= 980) {
+      document.body.classList.toggle('focus3d');
+      schedule();
+    } else setMode(mode === 'fold' ? 'both' : 'fold');
+  };
+  let narrow = innerWidth <= 980;
+  window.addEventListener('resize', () => {
+    if (narrow !== innerWidth <= 980) {
+      narrow = !narrow;
+      setMode(narrow ? (mode === 'both' ? 'flat' : mode) : lastWide);
+    }
+    schedule();
+  });
+  const observer = new ResizeObserver(schedule);
+  observer.observe($('plan'));
+  observer.observe($('model'));
+  function resetPlan() {
+    Object.assign(plan, { x: 0, y: 0, z: 1 });
+    schedule();
+  }
+  function resetView() {
+    Object.assign(view, { yaw: 0, pitch: 0, z: 1 });
+    $('angle').value = 'iso';
+    spinning = false;
+    $('spin').setAttribute('aria-pressed', 'false');
+    schedule();
+  }
+  $('fit2d').onclick = $('scale').onclick = $('plan').ondblclick = resetPlan;
+  $('fit3d').onclick = $('model').ondblclick = resetView;
+  for (const [id, k] of [
+    ['dimensions', 'dims'],
+    ['lines', 'lines'],
+  ])
+    $(id).onclick = () => {
+      $(id).setAttribute('aria-pressed', (plan[k] = !plan[k]));
+      schedule();
+    };
+  const zoom = (obj, factor) => {
+    obj.z = Math.max(0.25, Math.min(6, obj.z * factor));
+    schedule();
+  };
+  $('plus').onclick = () => zoom(plan, 1.2);
+  $('minus').onclick = () => zoom(plan, 1 / 1.2);
+  function move(id, dx, dy) {
+    if (id === 'plan') {
+      plan.x += dx;
+      plan.y += dy;
+    } else {
+      view.yaw -= dx * 0.011;
+      view.pitch = Math.max(-1.91, Math.min(1.15, view.pitch + dy * 0.011));
+      $('angle').value = 'custom';
+    }
+    schedule();
+  }
+  for (const id of ['plan', 'model']) {
+    const el = $(id);
+    let drag = null;
+    el.onpointerdown = (e) => {
+      drag = [e.clientX, e.clientY];
+      el.setPointerCapture(e.pointerId);
+    };
+    el.onpointermove = (e) => {
+      if (!drag) return;
+      move(id, e.clientX - drag[0], e.clientY - drag[1]);
+      drag = [e.clientX, e.clientY];
+    };
+    el.onlostpointercapture = () => (drag = null);
+    el.onwheel = (e) => {
+      e.preventDefault();
+      zoom(id === 'plan' ? plan : view, Math.exp(-e.deltaY * 0.0015));
+    };
+    el.onkeydown = (e) => {
+      const vec = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[
+        e.key
+      ];
+      if (vec) {
+        e.preventDefault();
+        move(id, ...vec);
+      }
+    };
+  }
+  $('angle').onchange = () => {
+    const a = $('angle').value;
+    resetView();
+    $('angle').value = a;
+    const q = {
+      iso: [0.57, 0.4],
+      front: [0, 0],
+      back: [Math.PI, 0],
+      top: [0, Math.PI / 2 - 0.001],
+      bottom: [0, -Math.PI / 2 + 0.001],
+      under: [0.36, -1.08],
+    }[a];
+    view.yaw = q[0] - 0.57;
+    view.pitch = q[1] - 0.4;
+    schedule();
+  };
+  $('seeLock').onclick = () => {
+    if (dirty) paint();
+    if (problem || !m?.ready) return;
+    const lid = m.lids.find((q) => q.lock);
+    if (!lid) return notice('当前参数没有匹配的插锁舌与开口。');
+    stop();
+    resetView();
+    view.yaw = (lid.side === 0 ? Math.PI - 0.5 : 0.5) - 0.57;
+    view.pitch = -lid.sign * 0.89 - 0.4;
+    $('angle').value = 'custom';
+    if (mode === 'flat') setMode(narrow ? 'fold' : 'both');
+    scrub(0.82);
+    identify(B.styleKeys[p.slian], true);
+  };
+  $('checkBottom').onclick = () => {
+    $('angle').value = $('angle').value === 'under' ? 'iso' : 'under';
+    $('angle').onchange();
+  };
+  function scrub(v) {
+    progress = Math.max(0, Math.min(1, v));
+    $('progress').value = progress * 100;
+    $('percent').textContent = Math.round(progress * 100) + '%';
+    $('progress').style.setProperty('--progress', progress * 100 + '%');
+    schedule();
+  }
+  function pause() {
+    playing = false;
+    icon($('play'), 'play');
+    $('play').title = '播放折叠';
+    $('play').setAttribute('aria-label', '播放折叠');
+  }
+  function stop() {
+    pause();
+    spinning = false;
+    $('spin').setAttribute('aria-pressed', 'false');
+  }
+  let last = 0;
+  function run() {
+    if (anim) return;
+    last = performance.now();
+    function tick(now) {
+      const dt = Math.min(70, now - last);
+      last = now;
+      if (playing) {
+        scrub(progress + dt / (m.catchSide === undefined ? 4800 : 7400));
+        if (progress >= 1) pause();
+      }
+      if (spinning) {
+        view.yaw += dt * 0.00055;
+        $('angle').value = 'custom';
+        schedule();
+      }
+      anim = playing || spinning ? requestAnimationFrame(tick) : 0;
+    }
+    anim = requestAnimationFrame(tick);
+  }
+  $('play').onclick = () => {
+    if (playing) return pause();
+    if (progress >= 1) scrub(0);
+    playing = true;
+    icon($('play'), 'pause');
+    $('play').title = '暂停';
+    $('play').setAttribute('aria-label', '暂停');
+    run();
+  };
+  $('spin').onclick = () => {
+    $('spin').setAttribute('aria-pressed', (spinning = !spinning));
+    run();
+  };
+  $('progress').oninput = (e) => {
+    pause();
+    scrub(+e.target.value / 100);
+  };
+  $('unfold').onclick = () => {
+    pause();
+    scrub(0);
+  };
+  $('closeBox').onclick = () => {
+    pause();
+    scrub(1);
+  };
+  function showArt(image, name) {
+    Object.assign(art, { image, sample: !image, enabled: true, fit: 'fill', x: 0, y: 0, scale: 100 });
+    $('enabled').checked = true;
+    $('align').hidden = !image;
+    $('choose').hidden = !!image;
+    $('artName').textContent = name || '柚子气泡水';
+    $('artSize').textContent = image ? `${image.naturalWidth} × ${image.naturalHeight} px` : '内置示例图稿';
+    $('fit').value = art.fit;
+    $('offset').replaceChildren();
+    for (const k of ['scale', 'x', 'y']) field('offset', k, null, false, art);
+    refresh();
+  }
+  let loadingID = 0;
+  async function loadURL(url, name) {
+    const id = ++loadingID;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (id !== loadingID) return;
+    if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 8e7)
+      throw Error('图稿尺寸不合适，请导出较小的 PNG。');
+    showArt(image, name);
+    notice('已按当前刀模裁切图稿');
+  }
+  async function openFile(file) {
+    if (!file) return;
+    if (file.size > 45 * 1024 * 1024) return notice('文件过大，请压缩至 45 MB 以内。');
+    unbind();
+    const u = URL.createObjectURL(file);
+    try {
+      await loadURL(u, file.name);
+    } catch (e) {
+      notice('请使用可读取的 PNG、JPG、WebP 或自包含 SVG。');
+    } finally {
+      URL.revokeObjectURL(u);
+    }
+  }
+  $('load').onclick = $('choose').onclick = $('replace').onclick = () => $('fileInput').click();
+  $('fileInput').onchange = (e) => {
+    openFile(e.target.files[0]);
+    e.target.value = '';
+  };
+  $('enabled').onchange = (e) => {
+    art.enabled = e.target.checked;
+    refresh();
+  };
+  $('fit').onchange = (e) => {
+    art.fit = e.target.value;
+    refresh();
+  };
+  $('realign').onclick = () => showArt(art.image, $('artName').textContent);
+  $('restoreArt').onclick = () => {
+    unbind();
+    loadingID++;
+    $('toast').hidden = true;
+    showArt(null);
+  };
+  window.addEventListener('paste', (e) => {
+    if (e.clipboardData.files.length) {
+      e.preventDefault();
+      openFile(e.clipboardData.files[0]);
+    }
+  });
+  window.ondragover = (e) => {
+    e.preventDefault();
+    $('droplayer').hidden = false;
+  };
+  window.ondragleave = (e) => {
+    if (!e.relatedTarget) $('droplayer').hidden = true;
+  };
+  window.ondrop = (e) => {
+    e.preventDefault();
+    $('droplayer').hidden = true;
+    openFile(e.dataTransfer.files[0]);
+  };
+  function menu(on) {
+    $('menu').hidden = !on;
+    $('export').setAttribute('aria-expanded', on);
+  }
+  $('export').onclick = () => menu($('menu').hidden);
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#export')) menu(false);
+  });
+  window.onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      menu(false);
+      document.body.classList.remove('focus3d');
+    }
+    if (e.target.matches('input,select')) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === 'z' || e.key === 'y') {
+        e.preventDefault();
+        $(e.key === 'y' || e.shiftKey ? 'redo' : 'undo').click();
+      }
+    }
+  };
+  $('help').onclick = () => $('guide').showModal();
+  $('dismiss').onclick = () => $('guide').close();
+  async function save(kind) {
+    try {
+      if (dirty) paint();
+      if (problem || !m) return;
+      const name = B.options.slian[p.slian] + '_' + m.dims.join('x') + '_' + kind;
+      if (kind === '刀模') return await host.save(B.svg(m), name + '.svg');
+      if (!m.ready) return;
+      let a;
+      if (kind === '图稿') a = B.cropped(m);
+      else {
+        a = document.createElement('canvas');
+        a.width = 2000;
+        a.height = 2000;
+        B.folded(a.getContext('2d'), m, m.atlas, a.width, a.height, view, progress, 1);
+      }
+      await host.save(a.toDataURL('image/png'), name + '.png');
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  $('saveArt').onclick = () => save('图稿');
+  $('save3D').onclick = () => save('折叠');
+  $('saveSVG').onclick = () => save('刀模');
+  let token = '',
+    busy = false,
+    away = false,
+    timer = 0,
+    epoch = 0;
+  function unbind(reason = '') {
+    if (!host.active) return;
+    clearTimeout(timer);
+    away = false;
+    epoch++;
+    if (token) host.unlink().catch(() => {});
+    token = '';
+    $('live').checked = false;
+    $('syncState').dataset.live = 'false';
+    $('syncState').textContent = reason || '识别专用刀线层，也可先选中整套刀线。';
+  }
+  function changedDie() {
+    if (token) unbind('刀模已调整，确认 AI 稿件一致后重新开启。');
+    else if (busy) epoch++;
+  }
+  async function grab(action = '') {
+    if (busy) return;
+    if (dirty) paint();
+    if (problem || !m || $('grab').disabled) {
+      if (action) unbind('请先修正刀模参数。');
+      return;
+    }
+    const seq = epoch,
+      mode = $('source').value;
+    busy = true;
+    $('grab').disabled = true;
+    $('source').disabled = true;
+    $('grab').lastChild.nodeValue = '正在截取…';
+    if (action === 'bind') token = String(Date.now()) + '-' + String(Math.random());
+    try {
+      const url = await host.capture(mode, m, action, token);
+      if (seq !== epoch) return;
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (seq !== epoch) return;
+      if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 8e7)
+        throw Error('AI 图稿过大，请缩小截取范围。');
+      loadingID++;
+      if (action === 'refresh' && art.image) {
+        art.image = image;
+        $('artSize').textContent = `${image.naturalWidth} × ${image.naturalHeight} px`;
+        refresh();
+      } else showArt(image, 'Illustrator 贴图');
+      if (action) {
+        $('syncState').dataset.live = 'true';
+        $('syncState').textContent =
+          '已关联当前刀模 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + ' 更新';
+      } else notice('已从 Illustrator 截取并裁切贴图');
+    } catch (e) {
+      if (seq === epoch) {
+        if (action) unbind('已暂停：' + e.message);
+        notice(e.message);
+      }
+    } finally {
+      busy = false;
+      $('source').disabled = false;
+      $('grab').lastChild.nodeValue = '从 AI 截取贴图';
+      updateWarnings();
+    }
+  }
+  if (host.active) {
+    $('create').hidden = $('ai-tools').hidden = false;
+    $('export').classList.remove('primary');
+    $('hostStatus').textContent = 'Illustrator';
+    $('create').onclick = async () => {
+      if (dirty) paint();
+      if (problem) return;
+      const b = $('create');
+      b.disabled = true;
+      try {
+        unbind();
+        notice(await host.create(m));
+      } catch (e) {
+        notice(e.message);
+      } finally {
+        b.disabled = false;
+      }
+    };
+    $('localHint').hidden = true;
+    $('grab').onclick = () => grab(token ? 'refresh' : '');
+    $('source').onchange = () => {
+      const auto = $('source').value === 'auto';
+      unbind(auto ? '' : '仅自动定位刀模时可开启自动取图。');
+      $('live').disabled = !auto;
+    };
+    $('live').onchange = () => {
+      if (!$('live').checked) return unbind();
+      if (busy) return unbind('请等待当前截取结束后再开启。');
+      grab('bind');
+    };
+    function leave() {
+      if (token && !busy) {
+        clearTimeout(timer);
+        away = true;
+      }
+    }
+    function enter() {
+      if (!away || !token || busy || document.hidden) return;
+      away = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (token && !busy && !document.hidden) grab('refresh');
+      }, 350);
+    }
+    document.documentElement.addEventListener('pointerleave', leave);
+    document.documentElement.addEventListener('pointerenter', enter);
+    window.addEventListener('blur', leave);
+    window.addEventListener('focus', enter);
+    document.addEventListener('visibilitychange', () => (document.hidden ? leave() : enter()));
+  }
+  form();
+  buttons();
+  setMode(narrow ? 'flat' : 'both');
+  refresh();
+})(window.Box31);

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 极速包装盒 V3.1</title><link rel="stylesheet" href="style.css"></head>
+<body data-mode="both">
+<header>
+ <div class="brand"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path fill="#2858ed" d="M2 10 17.8 1 34 10 18 19zM2 12.5l15 8.6v14L2 26.6z"/><path fill="#193886" d="m19 21 15-8.5v14L19 35z"/><path d="m10 5.4 15.9 9.1v6.4" stroke="white" stroke-width="2.3"/></svg><h1>盒型工作台</h1></div>
+ <div class="history"><button data-icon="undo" id="undo" title="撤销参数更改 (Ctrl+Z)"></button><button data-icon="redo" id="redo" title="重做参数更改 (Ctrl+Y)"></button></div>
+ <nav aria-label="预览模式"><button data-mode="flat" data-icon="flat">刀模</button><button data-mode="both" data-icon="split" id="split">并排</button><button data-mode="fold" data-icon="cube">3D</button></nav>
+ <div class="actions"><button class="btn" id="load" data-icon="import">导入图稿</button><button class="btn primary" id="create" hidden data-icon="plus">新建到 AI</button><button class="btn primary" id="export" data-icon="download" aria-expanded="false"><span>导出</span><i data-icon="down"></i></button>
+ <div id="menu" hidden><button id="saveSVG" data-icon="flat">刀模线稿 <b>SVG</b></button><button id="saveArt" data-icon="image">裁切图稿 <b>PNG</b></button><button id="save3D" data-icon="cube">当前折叠视图 <b>PNG</b></button></div></div>
+</header>
+<main>
+ <aside>
+  <section><div class="row"><h2>盒型参数</h2><button class="text" id="reset" data-icon="reset">重置</button></div>
+    <div class="fields" id="structure"></div>
+    <div class="fields" id="lockTools" hidden><button type="button" id="seeLock" class="btn" data-icon="orbit" title="暂停在插入前，观察插舌与对应插孔">查看插扣</button></div>
+  </section>
+  <section><div class="row"><h2>结构尺寸</h2><span class="muted">mm</span></div>
+    <div class="fields" id="dims"></div><div class="fields" id="basic"></div>
+    <details id="extra"><summary>更多参数<i data-icon="down"></i></summary><div class="fields" id="advanced"></div></details>
+  </section>
+  <section id="materials"><div class="row"><h2>图稿贴图</h2><label class="switch" title="显示图稿"><input type="checkbox" checked id="enabled" aria-label="显示图稿"><span></span></label></div>
+    <div class="file"><canvas id="thumb" width="96" height="96"></canvas><div><strong id="artName">柚子气泡水</strong><small id="artSize">内置示例图稿</small></div><button data-icon="import" id="replace" title="替换图稿"></button></div>
+    <div class="host" hidden id="ai-tools"><button id="grab" data-icon="capture" class="btn">从 AI 截取贴图</button><select id="source" aria-label="截取范围"><option value="auto">自动定位刀模 / 所选刀线</option><option value="selection">选区范围 · 保留选中对象</option><option value="board">当前画板</option></select>
+      <label class="sync"><input type="checkbox" id="live">返回面板时自动取图</label>
+      <p id="syncState" class="subnote" role="status">识别专用刀线层，也可先选中整套刀线。</p>
+    </div>
+    <p class="subnote" id="localHint">要从 AI 自动取图，请在 Illustrator 的「扩展功能」中打开盒型工作台。</p>
+    <div id="align" hidden><div class="row"><select id="fit" aria-label="图稿缩放方式"><option value="fill">对齐展开尺寸</option><option value="contain">完整放入</option><option value="cover">等比铺满</option></select><button class="text" id="realign">复位</button></div><div class="fields" id="offset"></div><button class="text" id="restoreArt">恢复示例图稿</button></div>
+    <button class="drop" id="choose" data-icon="plus">选择或拖入图稿</button><input type="file" hidden id="fileInput" accept="image/png,image/webp,image/jpeg,image/svg+xml,.svg">
+  </section>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>极速包装盒 V3.1</span></div>
+ </aside>
+ <div class="workspace">
+ <div id="alert" role="alert" hidden></div>
+ <div class="previews">
+  <article id="flat"><div class="pane-head"><h2>展开刀模</h2><div class="pane-actions"><button data-icon="ruler" title="显示尺寸标注" id="dimensions" aria-pressed="true"></button><button data-icon="layers" title="显示刀线与压痕线" id="lines" aria-pressed="true"></button><button data-icon="fit" title="适应窗口" id="fit2d"></button></div></div>
+   <div class="stage"><span class="inspect" hidden></span><canvas id="plan" tabindex="0" aria-label="刀模画布，拖动平移，滚轮缩放"></canvas></div>
+   <div class="pane-foot"><div class="legend"><span>裁切线</span><span>压痕线</span></div><div class="zoom"><button data-icon="minus" id="minus" title="缩小"></button><button id="scale" title="恢复自动缩放">100%</button><button data-icon="plus" id="plus" title="放大"></button></div></div>
+  </article>
+  <article id="fold"><div class="pane-head"><h2>折叠预览</h2><button id="checkBottom" hidden class="text" title="切换扣底观察视角"></button><div class="pane-actions"><button data-icon="rotate" id="spin" title="自动旋转" aria-pressed="false"></button><button data-icon="reset" id="fit3d" title="重置视角"></button><button data-icon="expand" id="full" title="放大或还原视图"></button></div></div>
+   <div class="stage"><span class="inspect" hidden></span><canvas id="model" tabindex="0" aria-label="折叠模型，拖动或使用方向键旋转，滚轮缩放"></canvas><div id="unavailable" hidden></div></div>
+   <div class="pane-foot"><span class="hint"><i data-icon="orbit"></i>拖动旋转 · 滚轮缩放</span><div class="view"><select id="angle" aria-label="模型视角"><option value="iso">轴测图</option><option value="front">正视图</option><option value="back">背视图</option><option value="top">俯视图</option><option value="bottom">底视图</option><option value="under">斜看盒底</option><option value="custom" hidden>自由视角</option></select><i data-icon="down"></i></div></div>
+  </article>
+ </div>
+ <div id="playbar"><button id="play" data-icon="play" title="播放折叠"></button><button id="unfold" class="edge">展开</button><input id="progress" aria-label="折叠进度" type="range" min="0" max="100" step="0.1" value="100"><button id="closeBox" class="edge">成盒</button><output id="percent">100%</output></div>
+ <footer><span id="hostStatus">本地预览</span><span id="metrics"></span><span id="precision"></span></footer>
+ </div>
+</main>
+<div id="toast" role="status" hidden></div><div id="droplayer" hidden>松开以替换图稿</div>
+<dialog id="guide"><div class="row"><h2>操作说明</h2><button id="dismiss" data-icon="close" title="关闭"></button></div>
+ <h3>实时调整</h3><p>输入毫米数值，或按 ↑ ↓ 微调；按住 Shift 加大步长。输入时两幅图同步高亮对应部位，虚线可透视内折片，高亮不导出。改参数不会修改 AI 文档。红色实线是裁切线，蓝色虚线是压痕线。</p>
+ <h3>从 Illustrator 截取</h3><p>在扩展内点“新建到 AI”，在新文档的「图稿」层排版，再点“从 AI 截取贴图”。已有文件自动识别「刀线图层」，也可只选整套刀线对象。勾选「返回面板时自动取图」后首次截取，随后从 AI 返回时更新原文档贴图，临时隐藏的线条会恢复。切换文档或调整刀模请重新关联。请先隐藏其他标注，保证盒型、参数与朝向一致。</p>
+ <h3>在浏览器中贴图</h3><p>导入、拖入或粘贴无刀线的整张展开图。建议 PNG，也支持 JPG、WebP 和自包含 SVG。用偏移与缩放校正位置；刀线外和闭合镂空区会被裁掉。图稿只在本机处理。</p>
+ <h3>查看折叠</h3><p>拖动底部滑块，或播放折叠。双击画布复位。选择插锁扣后，点「查看插扣」可从对面观察插入过程。扣底盒可点折叠预览上方的步骤名称斜看盒底，观察凹片、两翼、凸片、压入和回弹。单联纸箱只显示一联；特殊扣件、屋顶、锁底、纸厚与插入过程为近似模拟，不验证碰撞。量产前请纸样复核。</p></dialog>
+<script src="engine.js"></script><script src="paper.js"></script><script src="contour.js"></script><script src="art.js"></script><script src="inspect.js"></script><script src="fold.js"></script><script src="bridge.js"></script><script src="ui.js"></script>
+</body></html>
+

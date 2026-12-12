@@ -1,0 +1,48 @@
+(function () {
+  'use strict';
+  const cep = window.__adobe_cep__,
+    fs = window.cep && window.cep.fs;
+  function call(method, ...args) {
+    return new Promise((resolve, reject) => {
+      const script = 'Box31Host.' + method + '(' + args.map((v) => JSON.stringify(v)).join(',') + ')';
+      cep.evalScript(script, (reply) => {
+        if (typeof reply === 'string' && reply.startsWith('OK:')) resolve(reply.slice(3));
+        else
+          reject(Error((reply || '').replace(/^ERROR:/, '') || '无法连接 Illustrator，请重新打开扩展。'));
+      });
+    });
+  }
+  async function capture(mode, m, action = '', token = '') {
+    if (!fs) throw Error('当前环境不支持读取 AI 截图。');
+    const path = await call('capture', mode, m.w, m.h, action, token);
+    if (!/(?:^|[\\/])box31_\d+_\d+\.png$/i.test(path)) throw Error('截取文件名无效。');
+    try {
+      const f = fs.readFile(path, 'Base64');
+      if (f.err || !f.data) throw Error('读取 AI 图稿失败');
+      return 'data:image/png;base64,' + f.data;
+    } finally {
+      fs.deleteFile(path);
+    }
+  }
+  function create(m) {
+    return call('create', { w: m.w, h: m.h, list: m.list });
+  }
+  async function save(data, name) {
+    const png = name.endsWith('.png');
+    if (cep) {
+      const path = await call('destination', name);
+      if (!path) return;
+      if (!fs || fs.writeFile(path, png ? data.split(',')[1] : data, png ? 'Base64' : 'UTF8').err)
+        throw Error('未能保存，请检查目录写入权限。');
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = png ? data : URL.createObjectURL(new Blob([data], { type: 'image/svg+xml;charset=utf-8' }));
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    if (!png) setTimeout(() => URL.revokeObjectURL(link.href), 3000);
+  }
+  window.BoxHost = { active: !!cep, capture, create, save, unlink: () => call('unlink') };
+})();
