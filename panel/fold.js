@@ -24,6 +24,13 @@
     h.o = add(f.o, sub(f[axis], h[axis]), at);
     return h;
   }
+  // A flexible sheet can briefly slope in both local directions. Recompute the
+  // plane from the actual tangents so visibility tests see the same plane as the UVs.
+  function spanFrame(f, at, u) {
+    const v = f.v,
+      n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    return { ...f, u, n: mul(n, 1 / Math.hypot(...n)), o: add(f.o, sub(f.u, u), at) };
+  }
   const clearanceCache = new WeakMap();
   function mailerClearance(m, allowance) {
     if (clearanceCache.has(m)) return clearanceCache.get(m);
@@ -167,14 +174,16 @@
       tube = ease(t, 0, manual ? 0.38 : 0.5),
       sideFold = Q * tube;
     let f = flat;
-    // The seam belongs behind the final side panel, not 0.8% short of a right angle.
-    const glue = hinge(flat, 'u', xs[0], sideFold + 0.022 * tube);
-    glue.o = add(glue.o, X, paper * tube);
+    // The bonded seam lies parallel to the final side wall. Keep its plane
+    // inside the half-caliper relief at the edge of the opposite bottom flap.
+    const glue = hinge(flat, 'u', xs[0], sideFold);
+    glue.o = add(glue.o, X, 0.32 * paper * tube);
     put(glue, 0, yt, xs[0], yb, '粘口');
     for (let i = 0; i < count; i++) {
       const l = xs[i],
         r = i === count - 1 ? w : xs[i + 1];
       if (i) f = hinge(f, 'u', l, -sideFold);
+      const unscaled = f;
       if (i === 3 && xs[4] > w && xs[4] - w <= paper * 2 + 0.01) {
         // Resolve the die's caliper allowance at the glued corner without altering the UV crop.
         const u = mul(f.u, 1 + (tube * (xs[4] - w)) / (w - l));
@@ -182,7 +191,10 @@
       }
       const lids = m.lids.filter((q) => q.side === i),
         locks = m.lids.filter((q) => q.mate === i && q.lock);
-      const edge = (sign) => lids.find((q) => q.sign === sign)?.root ?? (sign < 0 ? yt : yb);
+      const edge = (sign) =>
+        lids.find((q) => q.sign === sign)?.root ??
+        m.lids.find((q) => q.sign === sign)?.dust[i] ??
+        (sign < 0 ? yt : yb);
       const wall = put(f, l, edge(-1), r, edge(1), ['正面', '右侧', '背面', '左侧'][i]);
       if (wall && locks.length)
         wall.exclude = locks.map(({ sign, lock: { l, r, anchor } }) => [
@@ -202,25 +214,48 @@
           put(frame, x, Math.min(a, b), right, Math.max(a, b), name);
         const bend = (frame, at, angle) => hinge(frame, 'v', at, -sign * angle);
         if (!top && manual) {
-          // Coupled bottom: the two wings follow the outer shoulder during the press,
-          // with one caliper of separation. Independent rotations cross on rebound.
+          // The original wings cover the receiver and are covered by the heel.
+          // Measure depth from the receiver wall, reversing for a mirrored die.
           const reach = depth / 2,
             joint = base + reach,
             press = ease(t, 0.82, 0.925) * (1 - ease(t, 0.925, 1)),
             set = Math.min(0.18, (2.1 * paper) / reach),
             tilt = 0.185 * press;
           if (i === m.catchSide) {
-            // Match the press angle on both sides. Independent extra rotation of the
-            // receiver makes its lip pass through the tongue halfway through rebound.
             const a = (Q + set) * ease(t, 0.38, 0.545) + tilt;
             strip(bend(f, base, a), base, h, '扣底凹片');
           } else if (!major) {
-            const closed = ease(t, 0.545, 0.67),
-              right = (i + 1) % 4 === 2 - m.catchSide;
-            let wing = bend(f, base, Q * closed);
-            wing = hinge(wing, 'u', right ? r : l, (right ? 1 : -1) * tilt);
-            wing.o = add(wing.o, Y, -paper * (closed + 0.2 * press));
-            strip(wing, base, h, '扣底侧翼');
+            // If both wings reach across the centre, seat the inner one first.
+            const overlap = 2 * (h - base) > m.dims[0],
+              first = i === 1;
+            const closed = overlap
+              ? ease(t, first ? 0.545 : 0.608, first ? 0.608 : 0.67)
+              : ease(t, 0.545, 0.67);
+            const wing = bend(f, base, Q * closed),
+              middle = l + reach;
+            if (closed === 0 || middle >= r - 0.01) {
+              strip(wing, base, h, '扣底侧翼');
+              continue;
+            }
+            // Press into a shallow V at the die's shoulder instead of tilting the
+            // entire wing through the receiver. Both outer ends stay at the rim.
+            // These two continuous UV patches are elastic relief, NOT a new crease.
+            const seat = ease(closed, 0.55, 1),
+              fromFront = m.catchSide === 0;
+            const d0 = (i === 1) === fromFront ? 0 : depth;
+            const dMid = d0 + ((depth - 2 * d0) * (middle - l)) / (r - l);
+            const separation = paper * (overlap ? (first ? 1.28 : 0.68) : 0.92);
+            const relief = reach * (1 - Math.cos(tilt)) + paper * 0.72;
+            const lift = (reach - relief) * Math.tan(tilt) + separation;
+            const offset = mul([0, -lift, (fromFront ? -1 : 1) * (reach + relief - dMid)], seat);
+            for (const [x0, x1, anchor] of [
+              [l, middle, l],
+              [middle, r, r],
+            ]) {
+              const half = spanFrame(wing, anchor, add(wing.u, offset, 1 / (middle - anchor)));
+              const piece = strip(half, base, h, '扣底侧翼', x0, x1);
+              if (piece) piece.boundary = [l, base, r - l, h - base];
+            }
           } else {
             const hold = Math.asin(Math.min(0.86, Math.max(0.1, (h - joint + paper * 0.5) / reach)));
             const a = (Q - hold) * ease(t, 0.67, 0.82) + hold * ease(t, 0.82, 0.925) + tilt;
@@ -232,7 +267,17 @@
               const guide = ease(t, 0.695, 0.813),
                 release = ease(t, 0.899, 0.986);
               const neck = Math.min((h - joint) * 0.43, 2.65 * paper);
-              const curl = guide * (pi - a + 0.025);
+              // Aim the leading edge between the wing shoulders and the receiver
+              // lip before pushing in. A vertical tip here pierces both wings.
+              const lipInset = reach * (1 - Math.cos(set + tilt));
+              const distance = reach * (Math.cos(a) + Math.sin(set + tilt));
+              const lead =
+                Math.atan2(
+                  reach * (1 - Math.sin(a)) + 0.8 * lipInset,
+                  Math.max(distance, neck + 0.1 * paper),
+                ) *
+                (1 - release);
+              const curl = guide * (pi - a - lead);
               const knuckle = bend(heel, joint, curl);
               strip(knuckle, joint, joint + neck, '扣底舌根');
               const tip = bend(knuckle, joint + neck, release * (Q + 0.05 + tilt - a - curl));
@@ -246,7 +291,7 @@
           // At the ready position the lock tip just reaches the aperture, not the wall.
           const { l: x, r: x2, rim, anchor, slot } = mate.lock,
             len = Math.abs(anchor - rim);
-          const [, y0, , y1] = B.bounds([slot]),
+          const [slotLeft, y0, slotRight, y1] = B.bounds([slot]),
             room = Math.max(0.1, sign * ((top ? y0 : y1) - mate.end));
           const inset = Math.max(paper, depth - Math.abs(mate.end - mate.root));
           const depthAtRim = sign * (mate.root - rim),
@@ -262,14 +307,38 @@
           }
           // Keep both segments straight and out of the way until the lid is fully seated.
           const pull = -hi * ease(t, 0.48, 0.61) * (1 - ease(t, 0.91, 1));
-          const carrier = bend(f, anchor, pull);
-          strip(carrier, anchor, rim, '锁扣根部', x, x2);
           const travel = inset - len * Math.sin(pull),
             drop = depthAtRim + len * (1 - Math.cos(pull));
           const entry = Math.min(room * 0.92, Math.max(targetY, drop * (1 - travel / len) + 0.14));
+          // The trapezoid narrows below its mouth. Account for the slight bow
+          // across the locking tongue as it is fed through the actual opening.
+          const width = x2 - x;
+          let throat = slotRight - slotLeft;
+          if (p.csk !== 0) {
+            const [a, b, c, d] = slot.ps.map((q) => q[0]);
+            const at = Math.max(0, Math.min(1, (mate.end + sign * entry - a[1]) / (b[1] - a[1])));
+            throat = Math.abs(d[0] - a[0]) * (1 - at) + Math.abs(c[0] - b[0]) * at;
+          }
+          const bow = Math.min(0.1, Math.max(0, 1 - (throat - 0.04) / width)) * ease(t, 0.86, 0.91);
+          const carrier = bend(f, anchor, pull);
+          strip(carrier, anchor, rim, '锁扣根部', x, x2);
           const aim = Math.atan2(travel, drop - entry);
           const turn = (aim - pull) * ease(t, 0.82, 0.91);
-          strip(bend(carrier, rim, turn), rim, limit, '插锁舌', x, x2);
+          const lockTab = bend(carrier, rim, turn);
+          const tongue = spanFrame(lockTab, (x + x2) / 2, mul(lockTab.u, 1 - bow));
+          // Once past the aperture, long tongues follow the underside of the
+          // seated lid. Without the rollover, thicker board sends the tip back out.
+          const rise = Math.cos(aim),
+            clearance = Math.min(0.35 * paper, 0.45 * entry);
+          const run = t >= 0.91 && rise > 1e-6 ? (drop - clearance) / rise : Infinity;
+          if (run > 0 && run < len - 0.001) {
+            const at = rim + sign * run;
+            const boundary = [x, Math.min(rim, limit), x2 - x, Math.abs(rim - limit)];
+            const root = strip(tongue, rim, at, '插锁舌', x, x2);
+            const tip = strip(bend(tongue, at, Q - aim), at, limit, '插锁舌尖', x, x2);
+            if (root) root.boundary = boundary;
+            if (tip) tip.boundary = boundary;
+          } else strip(tongue, rim, limit, '插锁舌', x, x2);
           continue;
         }
         if (lid) {
@@ -286,12 +355,41 @@
             cap.v = v;
           }
           strip(cap, base, end, top ? '顶盖' : '底盖');
-          // Lead with an inward-curled tongue, not a rigid 90° flap sweeping outside the rear wall.
+          // Walk the lid tongue around the receiving edge. The free tip travels
+          // down the channel between the dust flaps and the wall. A single rigid
+          // over-rotation would sweep that tip straight through both dust flaps.
           const lead = ease(t, 0.5, lock ? 0.68 : 0.74),
-            curl = (Q + Math.min(0.56, (Q - angle) * 1.4)) * lead;
+            remaining = Q - angle;
           const unitV = blend(f.v, f.n, -sign * angle);
-          const tab = bend({ ...cap, v: unitV, o: add(cap.o, sub(cap.v, unitV), end) }, end, curl);
-          strip(tab, end, limit, '盖舌');
+          const tab = bend(
+            { ...cap, v: unitV, o: add(cap.o, sub(cap.v, unitV), end) },
+            end,
+            (Q + remaining / 2) * lead,
+          );
+          // Upper segment is the chord to the seated edge. Lower segment follows
+          // the wall; the moving bend is never drawn as an extra die score.
+          const travel = 2 * (span - close * inset) * Math.sin(remaining / 2);
+          const tipY = end + sign * Math.min(Math.abs(limit - end), travel);
+          const boundary = [l, Math.min(end, limit), r - l, Math.abs(limit - end)];
+          if (lead < 1 || Math.abs(tipY - limit) < 1e-5) strip(tab, end, limit, '盖舌');
+          else {
+            const upper = strip(tab, end, tipY, '盖舌');
+            if (upper) upper.boundary = boundary;
+            const guide = bend(tab, tipY, remaining / 2);
+            const lower = strip(guide, tipY, limit, '盖舌');
+            if (lower) lower.boundary = boundary;
+          }
+          continue;
+        }
+        const cover = !major && m.lids.find((q) => q.sign === sign && q.dust[i] !== undefined);
+        if (cover) {
+          // The seam wall may span the glue allowance; its hinged dust flap must
+          // retain the die's shorter width. Leave the receiving channel open.
+          const seated = ease(t, type === 1 ? 0.5 : 0.45, 0.605);
+          const dust = bend(unscaled, base, (Q + 0.012) * seated);
+          const pivot = cover.side === 0 ? (i === 1 ? l : l + depth) : i === 1 ? r : l;
+          const relief = 1 - ((0.16 * paper) / depth) * seated;
+          strip(spanFrame(dust, pivot, mul(dust.u, relief)), base, limit, top ? '顶侧翼' : '底侧翼');
           continue;
         }
         const other = m.lids.find((q) => q.mate === i && q.sign === sign);
@@ -414,67 +512,94 @@
       ...ordered(facing ? front : back, cam, depth + 1),
     ];
   }
-  function folded(c, m, atlas, W, H, view, t, zoom = 1, mark = null) {
+  // Clip the material outline in sheet space. Rectangle corners often belong
+  // to waste, or to the adjacent panel at a shared tangent, not to this face.
+  function material(ring, [x, y, w, h]) {
+    let pts = ring;
+    for (const [axis, sign, edge] of [
+      [0, 1, x],
+      [0, -1, x + w],
+      [1, 1, y],
+      [1, -1, y + h],
+    ]) {
+      if (!pts.length) break;
+      const out = [];
+      let a = pts[pts.length - 1],
+        da = sign * (a[axis] - edge) - 0.0001;
+      for (const b of pts) {
+        const db = sign * (b[axis] - edge) - 0.0001;
+        if (da >= 0 !== db >= 0) out.push(add(a, sub(b, a), da / (da - db)));
+        if (db >= 0) out.push(b);
+        a = b;
+        da = db;
+      }
+      pts = out;
+    }
+    return pts;
+  }
+  // Cache ONLY the current pose. Rotating, panning and zooming cannot change the
+  // physical radius or the pivot. No screen-aligned box is used to refit the view.
+  const poseCache = new WeakMap();
+  function pose(m, t) {
+    const last = poseCache.get(m);
+    if (last?.t === t) return last;
     const faces = pieces(m, t),
-      turn = ease(t, 0, 0.53),
-      yaw = view.yaw + 0.57 * turn,
+      ring = (m.outline || B.outline(m)).rings[0] || [];
+    const points = [];
+    for (const f of faces) {
+      const uv = material(ring, f.rect);
+      if (uv.length >= 3) for (const q of uv) points.push(pos(f, ...q));
+    }
+    if (!points.length) for (const f of faces) points.push(...f.poly);
+    const center = X.map((_, i) => {
+      let lo = Infinity,
+        hi = -Infinity;
+      for (const q of points) {
+        lo = Math.min(lo, q[i]);
+        hi = Math.max(hi, q[i]);
+      }
+      return (lo + hi) / 2;
+    });
+    let radius = 0;
+    for (const q of points) radius = Math.max(radius, Math.hypot(...sub(q, center)));
+    const frame = { faces, points, center, radius: Math.max(0.01, radius), t };
+    poseCache.set(m, frame);
+    return frame;
+  }
+  function camera(m, W, H, view, t, zoom = 1) {
+    const { faces, points, center, radius } = pose(m, t),
+      turn = ease(t, 0, 0.53);
+    const yaw = view.yaw + 0.57 * turn,
       el = view.pitch + 0.4 * turn;
     const right = [Math.cos(yaw), 0, -Math.sin(yaw)],
-      normal = [Math.sin(yaw), 0, Math.cos(yaw)],
-      down = blend(Y, normal, el),
+      normal = [Math.sin(yaw), 0, Math.cos(yaw)];
+    const down = blend(Y, normal, el),
       cam = blend(normal, Y, -el);
     const proj = (p) => [dot(p, right), dot(p, down)];
-    // Fit using material coordinates rather than invisible corners of rectangular stock.
-    const limits = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const face of faces) {
-      const [l, y, w, h] = face.rect;
-      let used = false;
-      function hit(x, v) {
-        const [a, b] = proj(pos(face, x, v));
-        limits[0] = Math.min(limits[0], a);
-        limits[1] = Math.min(limits[1], b);
-        limits[2] = Math.max(limits[2], a);
-        limits[3] = Math.max(limits[3], b);
-        used = true;
-      }
-      for (const pt of m.outline.rings[0])
-        if (pt[0] >= l - 0.01 && pt[0] <= l + w + 0.01 && pt[1] >= y - 0.01 && pt[1] <= y + h + 0.01)
-          hit(...pt);
-      if (['正面', '右侧', '左侧', '背面', '底面', '盒盖', '背脊'].includes(face.name)) {
-        hit(l, y);
-        hit(l + w, y);
-        hit(l, y + h);
-        hit(l + w, y + h);
-      }
-      if (!used && face.name === '粘口') hit(l, y + h / 2);
-    }
-    // A crease tangent can touch an empty crop at a single point. At closure, fit the solid, not those points.
-    const simple = m.p.slian === 1 || m.p.slian === 2 || m.p.slian === 4 || m.p.slian === 5;
-    if (simple && t > 0.75) {
-      const corners = faces
-        .filter((f) => ['正面', '右侧', '背面', '左侧'].includes(f.name))
-        .flatMap((f) => f.poly.map(proj));
-      const blend = ease(t, 0.75, 1);
-      const body = [
-        Math.min(...corners.map((q) => q[0])),
-        Math.min(...corners.map((q) => q[1])),
-        Math.max(...corners.map((q) => q[0])),
-        Math.max(...corners.map((q) => q[1])),
-      ];
-      for (let i = 0; i < 4; i++) limits[i] += (body[i] - limits[i]) * blend;
-    }
-    const [a, b, d, e] = limits;
-    const s = zoom * Math.min((W * 0.78) / (d - a || 1), (H * 0.76) / (e - b || 1)),
-      cx = W / 2 - ((a + d) * s) / 2,
-      cy = H * 0.48 - ((b + e) * s) / 2;
-    const toScreen = (q) => {
-      const [x, y] = proj(q);
-      return [cx + x * s, cy + y * s];
-    };
+    const s = (0.445 * Math.min(W, H) * zoom) / radius;
+    const cx = W / 2 + (view.x || 0) - dot(center, right) * s,
+      cy = H / 2 + (view.y || 0) - dot(center, down) * s;
+    const toScreen = (q) => [cx + dot(q, right) * s, cy + dot(q, down) * s];
+    return { faces, points, center, radius, turn, right, down, cam, proj, s, toScreen };
+  }
+  function folded(c, m, atlas, W, H, view, t, zoom = 1, mark = null) {
+    const { faces, points, turn, right, down, cam, proj, s, toScreen } = camera(m, W, H, view, t, zoom);
     if (t > 0.15) {
+      // Projected bounds affect only the soft contact shadow, never the camera.
+      let l = Infinity,
+        r = -Infinity,
+        top = Infinity,
+        bottom = -Infinity;
+      for (const q of points) {
+        const [x, y] = toScreen(q);
+        l = Math.min(l, x);
+        r = Math.max(r, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
       c.save();
-      c.translate(W * 0.51, cy + e * s - (e - b) * s * 0.042);
-      c.scale(Math.max(8, (d - a) * s * 0.61), Math.max(4, (e - b) * s * 0.066));
+      c.translate((l + r) / 2, bottom - (bottom - top) * 0.042);
+      c.scale(Math.max(8, (r - l) * 0.61), Math.max(4, (bottom - top) * 0.066));
       const shade = c.createRadialGradient(0, 0, 0, 0, 0, 1);
       shade.addColorStop(0, `rgba(29,35,45,${0.21 * turn})`);
       shade.addColorStop(1, 'rgba(29,35,45,0)');
@@ -512,7 +637,7 @@
       c.fillRect(x - 0.25, y - 0.25, w + 0.5, h + 0.5);
       c.lineWidth = 0.86 / s;
       c.strokeStyle = 'rgba(53,40,26,.20)';
-      c.strokeRect(x, y, w, h);
+      c.strokeRect(...(f.boundary || f.rect));
       c.stroke(m.clip);
       if (mark) B.highlight(c, m, mark, s);
       c.restore();
@@ -556,5 +681,5 @@
       }
     }
   }
-  Object.assign(B, { pieces, folded, stage, foldPhase });
+  Object.assign(B, { pieces, folded, stage, foldPhase, camera });
 })(globalThis.Box31);

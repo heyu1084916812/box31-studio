@@ -36,14 +36,18 @@ for (const slian of [1, 2])
               (f) =>
                 f.name === '插锁舌' &&
                 near(f.rect[0], lock.l) &&
-                (sign < 0 ? near(f.rect[1], 0) : near(f.rect[1], lock.rim)),
+                near(sign < 0 ? f.rect[1] + f.rect[3] : f.rect[1], lock.rim),
             );
             assert(tongue && tab);
             const edge = point(tab, (m.xs[side] + m.xs[side + 1]) / 2, end);
             const inner = point(tab, (m.xs[side] + m.xs[side + 1]) / 2, sign < 0 ? 0 : m.h);
             assert(inner[2] < -0.01 && inner[2] > -m.dims[1] + 0.01, 'lid tab must be inside');
             assert((inner[1] - root) * sign < 0);
-            const tip = point(tongue, (lock.l + lock.r) / 2, lock.rim + sign * m.p.csgd);
+            const tip = point(
+              tongue,
+              (lock.l + lock.r) / 2,
+              lock.rim + sign * Math.min(m.p.csgd, tongue.rect[3]),
+            );
             const rim = point(tongue, (lock.l + lock.r) / 2, lock.rim);
             assert(near(tip[0], edge[0]), 'lock is not centered');
             const along = (edge[2] - rim[2]) / (tip[2] - rim[2]);

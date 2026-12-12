@@ -48,7 +48,7 @@
     art = { enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
   const plan = { x: 0, y: 0, z: 1, lines: true, dims: true },
-    view = { yaw: 0, pitch: 0, z: 1 };
+    view = { yaw: 0, pitch: 0, z: 1, x: 0, y: 0 };
   const history = [],
     future = [];
   let toastTimer,
@@ -273,16 +273,6 @@
     field('structure', 'slian', '盒型', true);
     field('structure', key, '结构样式', true);
     if (t >= 1 && t <= 3) field('structure', ['', 'schxin', 'kdhxin', 'sthxin'][t], null, true);
-    const manual = (t === 2 && p.kdhxin < 4) || (t === 3 && p.sthxin < 2);
-    $('bottomNote').hidden = !manual;
-    if (manual) {
-      field('structure', 'bottomCut', '底片刀线', true);
-      $('opt-bottomCut').setAttribute('aria-describedby', 'bottomNote');
-      $('bottomNote').textContent =
-        p.bottomCut === 0
-          ? '全包底会更改裁切线和压痕，生产前请打样。匹配旧稿请选「V3.1 原刀模」。'
-          : '保留原版底部刀线，斜切肩部可能露出侧翼。';
-    }
     B.dimensionKeys(t).forEach((k, i) => field('dims', k, ['长 L', '宽 W', '高 H'][i]));
     const basic = [
       ['zzhd1', 'bjhd', 'ckkd', 'ckss'],
@@ -483,8 +473,7 @@
     updateInspection();
     for (const id of ['plan', 'model']) {
       const cn = $(id),
-        W = cn.clientWidth,
-        H = cn.clientHeight;
+        { width: W, height: H } = cn.getBoundingClientRect();
       if (!W || !H) continue;
       const ratio = Math.min(2, window.devicePixelRatio || 1),
         c = cn.getContext('2d');
@@ -492,7 +481,7 @@
         cn.width = Math.round(W * ratio);
         cn.height = Math.round(H * ratio);
       }
-      c.setTransform(ratio, 0, 0, ratio, 0, 0);
+      c.setTransform(cn.width / W, 0, 0, cn.height / H, 0, 0);
       c.clearRect(0, 0, W, H);
       if (problem || !m) continue;
       if (id === 'plan') flat(c, W, H);
@@ -602,7 +591,7 @@
     schedule();
   }
   function resetView() {
-    Object.assign(view, { yaw: 0, pitch: 0, z: 1 });
+    Object.assign(view, { yaw: 0, pitch: 0, z: 1, x: 0, y: 0 });
     $('angle').value = 'iso';
     spinning = false;
     $('spin').setAttribute('aria-pressed', 'false');
@@ -618,19 +607,29 @@
       $(id).setAttribute('aria-pressed', (plan[k] = !plan[k]));
       schedule();
     };
-  const zoom = (obj, factor) => {
-    obj.z = Math.max(0.25, Math.min(6, obj.z * factor));
+  // Pan is in CSS pixels; camera scale is independent of devicePixelRatio.
+  function zoom(obj, factor, x = 0, y = 0) {
+    const z = Math.max(0.25, Math.min(6, obj.z * factor)),
+      ratio = z / obj.z;
+    obj.x = x + (obj.x - x) * ratio;
+    obj.y = y + (obj.y - y) * ratio;
+    obj.z = z;
     schedule();
-  };
+  }
   $('plus').onclick = () => zoom(plan, 1.2);
   $('minus').onclick = () => zoom(plan, 1 / 1.2);
-  function move(id, dx, dy) {
-    if (id === 'plan') {
-      plan.x += dx;
-      plan.y += dy;
+  function move(id, dx, dy, pan = false) {
+    if (id === 'plan' || pan) {
+      const target = id === 'plan' ? plan : view;
+      target.x += dx;
+      target.y += dy;
     } else {
+      if (spinning) {
+        spinning = false;
+        $('spin').setAttribute('aria-pressed', 'false');
+      }
       view.yaw -= dx * 0.011;
-      view.pitch = Math.max(-1.91, Math.min(1.15, view.pitch + dy * 0.011));
+      view.pitch = Math.max(-Math.PI / 2 - 0.4, Math.min(Math.PI / 2 - 0.4, view.pitch + dy * 0.011));
       $('angle').value = 'custom';
     }
     schedule();
@@ -639,18 +638,45 @@
     const el = $(id);
     let drag = null;
     el.onpointerdown = (e) => {
-      drag = [e.clientX, e.clientY];
+      if (drag || (e.button !== 0 && e.button !== 1)) return;
+      e.preventDefault();
+      el.focus({ preventScroll: true });
+      drag = {
+        pointer: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        pan: e.button === 1 || e.shiftKey || id === 'plan',
+      };
       el.setPointerCapture(e.pointerId);
+      el.style.cursor = drag.pan ? 'grabbing' : 'move';
     };
     el.onpointermove = (e) => {
-      if (!drag) return;
-      move(id, e.clientX - drag[0], e.clientY - drag[1]);
-      drag = [e.clientX, e.clientY];
+      if (!drag || drag.pointer !== e.pointerId) return;
+      move(id, e.clientX - drag.x, e.clientY - drag.y, drag.pan);
+      drag.x = e.clientX;
+      drag.y = e.clientY;
     };
-    el.onlostpointercapture = () => (drag = null);
+    el.onlostpointercapture =
+      el.onpointerup =
+      el.onpointercancel =
+        (e) => {
+          if (drag?.pointer !== e.pointerId) return;
+          drag = null;
+          el.style.cursor = '';
+        };
+    el.onauxclick = (e) => {
+      if (e.button === 1) e.preventDefault();
+    };
     el.onwheel = (e) => {
       e.preventDefault();
-      zoom(id === 'plan' ? plan : view, Math.exp(-e.deltaY * 0.0015));
+      const box = el.getBoundingClientRect(),
+        unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1;
+      zoom(
+        id === 'plan' ? plan : view,
+        Math.exp(-e.deltaY * unit * 0.0015),
+        e.clientX - box.left - box.width / 2,
+        e.clientY - box.top - box.height / 2,
+      );
     };
     el.onkeydown = (e) => {
       const vec = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[
@@ -658,7 +684,7 @@
       ];
       if (vec) {
         e.preventDefault();
-        move(id, ...vec);
+        move(id, ...vec, e.shiftKey);
       }
     };
   }
@@ -871,7 +897,7 @@
         a = document.createElement('canvas');
         a.width = 2000;
         a.height = 2000;
-        B.folded(a.getContext('2d'), m, m.atlas, a.width, a.height, view, progress, 1);
+        B.folded(a.getContext('2d'), m, m.atlas, a.width, a.height, { ...view, x: 0, y: 0 }, progress, 1);
       }
       await host.save(a.toDataURL('image/png'), name + '.png');
     } catch (e) {

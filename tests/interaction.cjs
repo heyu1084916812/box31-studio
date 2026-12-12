@@ -30,11 +30,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       await wait();
     };
     await page.selectOption('#opt-slian', '2');
-    assert.equal(await page.inputValue('#opt-bottomCut'), '0');
-    assert((await page.innerText('#bottomNote')).includes('打样'));
-    await page.selectOption('#opt-bottomCut', '1');
-    assert((await page.innerText('#bottomNote')).includes('露出侧翼'));
-    await page.selectOption('#opt-bottomCut', '0');
+    assert.equal(await page.locator('#structure select').count(), 3);
     await stage(95);
     await snap('tuck95');
     await page.selectOption('#opt-hegk3', '2');
@@ -126,33 +122,18 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#f1f3f7';
       ctx.fillRect(0, 0, c.width, c.height);
+      const bottomView = { yaw: -0.32, pitch: -1.68 };
       const rows = [
+        [[0.545, 0.625, 0.67], ['凹片先折入', '左右侧翼向内折', '两翼覆盖凹片两端'], bottomView],
+        [[0.82, 0.925, 1], ['凸片压在两翼外侧', '一起下压，凸舌入凹口', '回弹后凸舌留在内侧'], bottomView],
         [
-          { slian: 2 },
-          [0.67, 0.925, 1],
-          ['两翼收拢', '共同下压', '回弹锁住'],
-          { yaw: -0.25, pitch: -1.7 },
-          1.15,
-          -3,
-        ],
-        [
-          { slian: 2, hegk3: 2 },
-          [0.72, 0.82, 0.95],
-          ['大盖下落', '大盖合拢，锁舌待插', '锁舌沿孔插入'],
-          { yaw: 1.7, pitch: 0.54 },
-          1.86,
-          77,
-        ],
-        [
-          { slian: 0 },
-          [0.74, 0.79, 1],
-          ['盖翼进入侧墙内侧', '大盖继续下落', '前插片就位'],
-          { yaw: 0.74, pitch: -0.19 },
-          1.16,
-          0,
+          [0.85, 0.93, 1],
+          ['大盖落向已收拢的侧翼', '盖舌贴内壁滑入', '上盖合拢'],
+          { yaw: 1.93, pitch: 0.08 },
         ],
       ];
-      rows.forEach(([params, times, labels, view, z, dy], r) => {
+      rows.forEach(([times, labels, view], r) => {
+        const params = { slian: 2 };
         const m = B.prepare(B.sketch(params), { enabled: true, sample: true });
         times.forEach((t, i) => {
           ctx.save();
@@ -163,7 +144,11 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
           ctx.beginPath();
           ctx.rect(4, 32, w - 8, h - 38);
           ctx.clip();
-          ctx.translate(0, 34 + dy);
+          // Hold the same millimetre scale and frame the working end of the carton.
+          const z = 245 / m.dims[0] / B.camera(m, w, h - 36, view, t).s;
+          const focus = [m.xs[0] + m.dims[0] / 2, m.ys[r === 2 ? 0 : 1], -m.dims[1] / 2];
+          const [x, y] = B.camera(m, w, h - 36, view, t, z).toScreen(focus);
+          ctx.translate(w / 2 - x, (r === 2 ? 163 : 148) - y);
           B.folded(ctx, m, m.atlas, w, h - 36, view, t, z);
           ctx.restore();
         });
@@ -234,58 +219,178 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       return leak;
     });
     assert.equal(leaks, 0, 'magenta glue visible over the side art');
-    // Paint only the actual side-wing UVs a sentinel color. Require an open pose
-    // and the unmodified die to expose it, then inspect the press and rebound from below.
-    const wings = await page.evaluate(() => {
+    // Use independent color swatches on the printed UVs, not just face normals.
+    // Sample the same material locations before, during and after each overlap.
+    const layers = await page.evaluate(() => {
       const B = Box31,
-        canvas = document.createElement('canvas'),
-        N = 480;
-      canvas.width = canvas.height = N;
-      const out = canvas.getContext('2d', { willReadFrequently: true });
-      let open = Infinity,
-        covered = 0,
-        original = Infinity,
-        views = 0;
-      for (const kdhxin of [0, 1, 2, 3])
-        for (const bottomCut of [0, 1]) {
-          const m = B.prepare(B.sketch({ slian: 2, kdhxin, bottomCut }), { enabled: false }),
-            ctx = m.atlas.getContext('2d');
-          ctx.fillStyle = '#05518f';
-          ctx.fillRect(0, 0, m.w, m.h);
-          ctx.fillStyle = '#ff00ff';
-          for (const i of [1, 3])
-            ctx.fillRect(m.xs[i] + 0.15, m.ys[1] + 0.15, m.xs[i + 1] - m.xs[i] - 0.3, m.h - m.ys[1]);
-          const pixels = (t, yaw, pitch) => {
-            out.clearRect(0, 0, N, N);
-            B.folded(out, m, m.atlas, N, N, { yaw: yaw - 0.57, pitch: pitch - 0.4 }, t, 1.07);
-            const d = out.getImageData(0, 0, N, N).data;
-            const hit = (i) => d[i] > 135 && d[i + 1] < 55 && d[i + 2] > 135 && d[i + 3] > 225;
-            let n = 0;
-            // A single antialiased edge is not an exposed patch of stock.
-            for (let i = N * 4; i < d.length - N * 4; i += 4)
-              if (hit(i) && hit(i - 4) && hit(i + 4) && hit(i - N * 4) && hit(i + N * 4)) n++;
-            views++;
-            return n;
-          };
-          if (bottomCut === 1) original = Math.min(original, pixels(1, 0, -Math.PI / 2));
-          else {
-            open = Math.min(open, pixels(0.67, 0, -Math.PI / 2));
-            for (const t of [0.925, 0.95, 0.98, 1])
-              for (const [yaw, pitch] of [
-                [0, -Math.PI / 2],
-                [0.33, -1.08],
-                [-0.7, -1.2],
-                [2.69, -1.16],
-              ])
-                covered = Math.max(covered, pixels(t, yaw, pitch));
-          }
+        N = 520,
+        cn = document.createElement('canvas');
+      cn.width = cn.height = N;
+      const c = cn.getContext('2d', { willReadFrequently: true });
+      let checks = 0;
+      for (const kdhxin of [0, 1, 2, 3]) {
+        const m = B.prepare(B.sketch({ slian: 2, kdhxin }), { enabled: false });
+        const ctx = m.atlas.getContext('2d'),
+          [yt, yb] = m.ys,
+          [left, right] = m.xs,
+          D = m.dims[1];
+        const colors = ['#ee1739', '#11cd40', '#2451f9'];
+        for (let i = 0; i < 4; i++) {
+          const x = m.xs[i],
+            w = m.xs[i + 1] - x;
+          ctx.fillStyle = colors[i % 2 === 1 ? 1 : i === m.catchSide ? 2 : 0];
+          ctx.fillRect(x, yb, w, m.h - yb);
+          ctx.fillStyle = colors[i % 2 === 1 ? 1 : 0];
+          ctx.fillRect(x, 0, w, yt);
         }
-      return { open, covered, original, views };
+        function render(t, yaw, pitch) {
+          const view = { yaw: yaw - 0.57, pitch: pitch - 0.4 };
+          c.clearRect(0, 0, N, N);
+          B.folded(c, m, m.atlas, N, N, view, t, 1.05);
+          const camera = B.camera(m, N, N, view, t, 1.05);
+          return (pos, color) => {
+            const [x, y] = camera.toScreen(pos).map(Math.round),
+              d = c.getImageData(x - 1, y - 1, 3, 3).data;
+            let ok = 0;
+            for (let j = 0; j < d.length; j += 4)
+              if (
+                d[j + color] > 120 &&
+                d[j + color] > d[j + ((color + 1) % 3)] * 1.35 &&
+                d[j + color] > d[j + ((color + 2) % 3)] * 1.35
+              )
+                ok++;
+            if (ok < 6)
+              throw Error(
+                `layer ${kdhxin} ${t} yaw ${yaw} target ${pos} color ${color} at ${x},${y}: ${d.slice(16, 20)}`,
+              );
+            checks++;
+          };
+        }
+        for (const t of [0.545, 0.63, 0.67, 0.74, 0.82, 0.88, 0.925, 0.955, 0.98, 1])
+          for (const [yaw, pitch] of [
+            [0, -Math.PI / 2],
+            [0.2, -1.33],
+            [-0.2, -1.33],
+          ]) {
+            const sample = render(t, yaw, pitch);
+            for (const side of [-1, 1]) {
+              const at = (u, v) => [side < 0 ? left + u : right - u, yb, m.catchSide === 0 ? -v : v - D];
+              sample(at(6, 18), t === 0.545 ? 2 : 1);
+              if (t === 0.67 || t >= 0.925) {
+                sample(at(26, 40), t === 0.67 ? 1 : 0);
+                sample(at(6, 40), 1);
+              }
+            }
+          }
+        for (const t of [0.615, 0.91, 0.94, 0.97, 1])
+          for (const [yaw, pitch] of [
+            [0, Math.PI / 2],
+            // Look across the hinge, not through the still upright lid and tongue.
+            [Math.PI / 2, 1.27],
+            [-Math.PI / 2, 1.27],
+          ]) {
+            const sample = render(t, yaw, pitch);
+            for (const x of [left + 12, right - 12]) sample([x, yt, -D / 2], t === 0.615 ? 1 : 0);
+          }
+      }
+      return checks;
     });
-    console.log('Bottom wing pixels:', wings);
-    assert(wings.open > 1000 && wings.original > 1000, 'missing visible wing positive control');
-    assert.equal(wings.covered, 0, 'side wing leaked on rebound');
+    console.log('Verified rendered overlaps:', layers);
+    // Exercise real pointer capture and native wheel events, not just the matrix math.
+    await page.selectOption('#angle', 'iso');
+    await stage(100);
+    await page.evaluate(() => {
+      const original = Box31.folded;
+      Box31.folded = (...args) => {
+        const [ctx, m, , w, h, view, t, z] = args;
+        if (ctx.canvas.id === 'model') {
+          const f = Box31.camera(m, w, h, view, t, z);
+          window.shot = {
+            ...view,
+            scale: f.s,
+            center: f.toScreen(f.center),
+            point: f.toScreen(f.faces[1].poly[0]),
+          };
+        }
+        return original(...args);
+      };
+    });
+    await page.click('#fit3d');
+    await wait();
+    const read = () => page.evaluate(() => window.shot);
+    const first = await read(),
+      box = await page.locator('#model').boundingBox();
+    const x = Math.round(box.x + box.width / 2),
+      y = Math.round(box.y + box.height / 2);
+    const swipe = async (button, dx, dy, startX = x, startY = y) => {
+      await page.mouse.move(startX, startY);
+      await page.mouse.down({ button });
+      await page.mouse.move(startX + dx, startY + dy, { steps: 5 });
+      await page.mouse.up({ button });
+      await wait();
+    };
+    await swipe('middle', 53, -27);
+    const pan = await read();
+    assert.equal(pan.x, 53);
+    assert.equal(pan.y, -27);
+    assert.equal(pan.yaw, first.yaw);
+    assert.equal(pan.pitch, first.pitch);
+    await swipe('left', 89, 19);
+    const turn = await read();
+    assert.notEqual(turn.yaw, pan.yaw);
+    assert.equal(turn.scale, first.scale);
+    const close = (a, b) => Math.abs(a - b) < 0.01;
+    assert(
+      turn.center.every((n, i) => close(n, pan.center[i])),
+      'pivot moved during rotation',
+    );
+    await page.mouse.move(x - 35, y + 60);
+    await page.mouse.wheel(0, -220);
+    await page.waitForFunction(() => window.shot.z > 1);
+    const enlarged = await read();
+    const anchor = [x - 35 - box.x, y + 60 - box.y];
+    assert(
+      enlarged.point.every((n, i) => close(n, anchor[i] + (turn.point[i] - anchor[i]) * enlarged.z)),
+      'zoom drift',
+    );
+    await page.mouse.wheel(0, 220);
+    await page.waitForFunction(() => window.shot.z < 1.001);
+    assert(
+      (await read()).point.every((n, i) => close(n, turn.point[i])),
+      'zoom round trip',
+    );
+    await page.keyboard.down('Shift');
+    await swipe('left', -12, 32);
+    await page.keyboard.up('Shift');
+    assert(close((await read()).x, 41));
+    await page.mouse.dblclick(x, y);
+    await wait();
+    assert.deepEqual(await read(), first, 'reset did not restore view');
+    await page.click('#spin');
+    await wait();
+    await swipe('left', 22, 0);
+    assert.equal(
+      await page.getAttribute('#spin', 'aria-pressed'),
+      'false',
+      'manual rotation must stop auto spin',
+    );
+    await page.click('#fit3d');
+    await wait();
+    const plan = page.locator('#plan'),
+      area = await plan.boundingBox();
+    const planPixels = () => plan.evaluate((c) => c.toDataURL());
+    const before = await planPixels();
+    await swipe('middle', 35, -20, area.x + 130, area.y + 140);
+    assert((await planPixels()) !== before, '2D drawing did not pan');
+    assert.deepEqual(await read(), first, '2D pan moved the 3D preview');
+    await page.click('#fit2d');
+    await wait();
+    assert((await planPixels()) === before, '2D reset did not restore drawing');
+    console.log(
+      'Camera: 2D and 3D middle drag, rotation, cursor zoom, Shift drag, reset, manual override OK',
+    );
     await page.setViewportSize({ width: 320, height: 500 });
+    await page.click('nav button[data-mode=fold]');
     await snap('narrowBottom');
     assert(!errors.length, errors.join(','));
     console.log('Slot alpha, highlights, folding views OK');

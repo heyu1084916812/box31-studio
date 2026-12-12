@@ -7,7 +7,7 @@
 - 本约定只授权自动本地提交。推送、发版、改远端、改历史、强推及公开仓库均需用户另行明确授权。不得把凭据、用户图稿、原 JSX、完整反编译稿、分析数据、第三方工具、备份、构建包或测试截图加入仓库，不要 `git add .`。
 
 ## 开发与验证
-- 维护源在 `panel/`，`panel/engine.js` 为现有绘图计算模块。勿运行原始脚本或整份逆向文件。保留毫米坐标和原 UV；不要通过隐藏纸片或贴色掩盖穿面。新改刀线必须在展开、贴图、3D、AI 和 SVG 一致，并保留原刀模选项。
-- 折叠改动运行 `node tests/verify.cjs`、`node tests/locking.cjs`、`node tests/motion.cjs`，检查中间帧和多角度，不只检查 100%。
+- 维护源在 `panel/`，`panel/engine.js` 为现有绘图计算模块。勿运行原始脚本或整份逆向文件。保留毫米坐标和原 UV；不要通过隐藏纸片或贴色掩盖穿面。展开、贴图、3D、AI 和 SVG 的刀线须一致。修正折叠时须保留 V3.1 原刀模，不得为修复层级而增改刀线或压痕。
+- 折叠改动运行 `node tests/verify.cjs`、`node tests/locking.cjs`、`node tests/motion.cjs`、`node tests/contact.cjs`，检查中间帧和多角度，不只检查 100%。
 - 面板改动后运行 `python scripts/package.py`，再用 `node tests/browser.cjs 盒型工作台.html` 和 `node tests/interaction.cjs 盒型工作台.html` 检查独立版，核对压缩包。只改文档或配置则按改动范围验证。
 - 实机测试只用新建临时 AI 文档，保持用户现有文档不变。更新已安装的扩展前核对文件、单独备份并验证；不要自行重启 Illustrator。

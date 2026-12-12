@@ -72,7 +72,7 @@
       locks(!['cskd', 'csgd'].includes(key));
     } else if (['hegk', 'hegk3', 'fjhxin', 'stkxin'].includes(key) && m.slots.length) locks(false);
     else if (
-      ['bottomCut', 'kdhxin', 'sthxin', 'tsys', 'tssl', 'tsgdzd', 'tsgd', 'tsbg'].includes(key) &&
+      ['kdhxin', 'sthxin', 'tsys', 'tssl', 'tsgdzd', 'tsgd', 'tsbg'].includes(key) &&
       m.catchSide !== undefined
     ) {
       for (const it of m.list) {

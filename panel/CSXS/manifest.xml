@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="local.box31.studio" ExtensionBundleVersion="1.2.0" ExtensionBundleName="盒型工作台">
- <ExtensionList><Extension Id="local.box31.studio.panel" Version="1.2.0"/></ExtensionList>
+<ExtensionManifest Version="7.0" ExtensionBundleId="local.box31.studio" ExtensionBundleVersion="1.3.0" ExtensionBundleName="盒型工作台">
+ <ExtensionList><Extension Id="local.box31.studio.panel" Version="1.3.0"/></ExtensionList>
  <ExecutionEnvironment><HostList><Host Name="ILST" Version="[28.0,99.9]"/></HostList><LocaleList><Locale Code="All"/></LocaleList><RequiredRuntimeList><RequiredRuntime Name="CSXS" Version="11.0"/></RequiredRuntimeList></ExecutionEnvironment>
  <DispatchInfoList><Extension Id="local.box31.studio.panel"><DispatchInfo>
   <Resources><MainPath>./index.html</MainPath><ScriptPath>./host/box.jsx</ScriptPath></Resources>

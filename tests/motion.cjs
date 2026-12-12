@@ -49,7 +49,11 @@ for (const [slian, styles] of [
               assert(near(cap.n[1], sign), 'lid not seated');
               const edge = world(tab, (m.xs[side] + m.xs[side + 1]) / 2, end);
               const rim = world(tongue, (lock.l + lock.r) / 2, lock.rim),
-                tip = world(tongue, (lock.l + lock.r) / 2, lock.rim + sign * m.p.csgd);
+                tip = world(
+                  tongue,
+                  (lock.l + lock.r) / 2,
+                  lock.rim + sign * Math.min(m.p.csgd, tongue.rect[3]),
+                );
               const t = (edge[2] - rim[2]) / (tip[2] - rim[2]);
               if (i === 910) assert(near(edge[2], tip[2], 0.02), 'tip missed entrance');
               if (i < 910) assert(t < 0 || t >= 1 - 1e-6, 'premature insertion');
@@ -162,8 +166,9 @@ for (const p of [
   if (hasEar) assert(ears > 100);
   mailers++;
 }
-// Full-cover and original must have different cuts AND scores. Every edited cutting
-// path must join the next one exactly, without relying on outline gap correction.
+// Golden SHA-256 of all 72 V3.1 SVGs from the original-die path at e3648b3.
+// This covers every control point, cut, score and orientation before folding.
+const original = require('node:crypto').createHash('sha256');
 for (const slian of [2, 3])
   for (let dir = 0; dir < (slian === 2 ? 4 : 2); dir++)
     for (const tssl of [0, 1])
@@ -174,55 +179,47 @@ for (const slian of [2, 3])
           { hzcd2: 105, hzkd2: 45, tsgdzd: 1, tsgd: 9 },
         ]) {
           const p = { slian, kdhxin: dir, sthxin: dir, tssl, tsys, ...size },
-            m = B.sketch(p),
-            old = B.sketch({ ...p, bottomCut: 1 });
-          assert(m.covered && !old.covered && B.svg(m) !== B.svg(old));
-          assert.equal(B.outline(m).rings.length, B.outline(old).rings.length);
-          const y = m.ys[1],
-            cuts = m.list.filter(
-              (q) => q.type === 'cut' && B.bounds([q])[1] >= y - 0.001 && B.bounds([q])[3] > y + 0.3,
-            );
-          assert.equal(cuts.length, 4);
-          const scores = (model) =>
-            model.list.filter((q) => q.type === 'crease' && q.ps.every((p) => near(p[0][1], y)));
-          assert.equal(scores(old).length, 1);
-          const creases = scores(m);
-          assert(creases.length >= 2);
-          for (const [i, q] of cuts.entries()) {
-            const uv = q.ps.map((a) => a[0]);
-            assert(
-              near(uv[0][0], m.xs[i]) &&
-                near(uv.at(-1)[0], Math.min(m.w, m.xs[i + 1])) &&
-                near(uv[0][1], y) &&
-                near(uv.at(-1)[1], y),
-            );
-            for (let j = 1; j < uv.length; j++) {
-              const [x1, y1] = uv[j - 1],
-                [x2, y2] = uv[j];
-              assert(Math.hypot(x2 - x1, y2 - y1) > 0.001, 'duplicate anchor');
-              if (near(y1, y) && near(y2, y))
-                for (const crease of creases) {
-                  const [l, , r] = B.bounds([crease]);
-                  assert(Math.min(r, x2) - Math.max(l, x1) < 0.001, 'overlapping cut and score');
+            m = B.sketch(p);
+          original.update(B.svg(m));
+          const base = m.ys[1],
+            D = m.dims[1];
+          const bottomScores = m.list.filter(
+            (q) => q.type === 'crease' && q.ps.every((p) => near(p[0][1], base)),
+          );
+          assert.equal(bottomScores.length, 1, 'original uninterrupted bottom score');
+          for (let tick = 545; tick <= 1000; tick += 5) {
+            const fs = B.pieces(m, tick / 1000),
+              get = (n) => fs.find((f) => f.name === n);
+            const receiver = get('扣底凹片'),
+              heel = get('扣底凸片');
+            const wings = fs.filter((f) => f.name === '扣底侧翼');
+            assert(wings.length >= 2);
+            for (const wing of wings) {
+              const [l, y, w, h] = wing.rect;
+              // Check both sides of the moving shoulder and the root, not just the tip.
+              for (const u of [0.01, 0.3, 0.7, 0.99])
+                for (const v of [0, 0.4, 1]) {
+                  const q = world(wing, l + w * u, y + h * v);
+                  const depth = m.catchSide === 0 ? -q[2] : D + q[2];
+                  assert(plane(q, receiver) > -1e-6, `wing through receiver ${tick} ${dir} ${depth}`);
+                  if (tick >= 670 && depth >= D / 2)
+                    assert(plane(q, heel) < 1e-6, `wing through heel ${tick} ${dir} ${depth}`);
                 }
             }
-          }
-          for (const t of [0, 0.38, 0.545, 0.67, 0.82, 0.885, 0.925, 0.95, 0.975, 1]) {
-            const fs = B.pieces(m, t);
-            assert(fs.every((f) => f.poly.flat().every(Number.isFinite)));
-            const get = (n) => fs.find((f) => f.name === n);
-            if (t >= 0.925) {
-              const heel = get('扣底凸片');
-              for (const wing of fs.filter((f) => f.name === '扣底侧翼'))
+            for (const wing of wings) {
+              const next = wings.find((q) => near(q.rect[0], wing.rect[0] + wing.rect[2]));
+              if (!next) continue;
+              for (const y of [base, m.h])
                 assert(
-                  wing.poly.every((q) => plane(q, heel) < -0.01),
-                  'wing pierced heel on rebound',
+                  world(wing, next.rect[0], y).every((v, i) => near(v, world(next, next.rect[0], y)[i])),
+                  'wing patches separated',
                 );
             }
             frames++;
           }
           bottoms++;
         }
+assert.equal(original.digest('hex'), 'cef1b7304645d253a6b812d5b137958c7ed4023be45d3eca55e4d4860a5ef7cf');
 // At the actual notch, not just at the tip, the returning tongue must stay on
 // the inside of the receiver. This catches transient clipping around 96%.
 for (const kdhxin of [0, 1])
@@ -246,9 +243,49 @@ for (const kdhxin of [0, 1])
             `tongue clipped receiver at ${i}, thickness ${zzhd2}, width ${hzkd2}, overlap ${y - lip[1]}`,
           );
           entered = true;
-        } else assert(!entered, 'tongue slipped back out');
+        } else assert(!entered, `tongue slipped back out ${i}, ${zzhd2}, ${hzkd2}`);
         frames++;
       }
       assert(entered, 'bottom never locked');
     }
 console.log('Motion:', locks, 'locks,', mailers, 'mailers,', bottoms, 'bottoms,', frames, 'sampled poses');
+
+// Observe the projection independently from the physical contact checks. A turn
+// must not re-fit the model; one millimetre parallel to either screen axis must
+// have equal length even in a narrow or fractional-size canvas.
+let views = 0;
+for (const slian of [0, 1, 2, 3, 4, 5]) {
+  const m = B.sketch({ slian });
+  for (const t of [0, 0.5, 0.67, 0.9, 1])
+    for (const [width, height] of [
+      [320, 601.25],
+      [730.5, 406],
+    ]) {
+      const base = B.camera(m, width, height, { yaw: 0, pitch: 0 }, t);
+      assert(base.points.length > 0 && Number.isFinite(base.s) && base.s > 0);
+      for (const zoom of [0.25, 1, 4])
+        for (const [yaw, pitch] of [
+          [0, 0],
+          [1.34, -1.93],
+          [-2.7, 0.03],
+          [3, 1.17],
+        ]) {
+          const view = { yaw, pitch, x: 43, y: -17 };
+          const f = B.camera(m, width, height, view, t, zoom);
+          assert.deepEqual(f.center, base.center);
+          assert(near(f.s, base.s * zoom));
+          const [cx, cy] = f.toScreen(f.center);
+          assert(near(cx, width / 2 + view.x) && near(cy, height / 2 + view.y), 'camera pivot drift');
+          for (const [axis, dx, dy] of [
+            [f.right, f.s, 0],
+            [f.down, 0, f.s],
+            [f.cam, 0, 0],
+          ]) {
+            const [x, y] = f.toScreen(axis.map((v, i) => v + f.center[i]));
+            assert(near(x - cx, dx) && near(y - cy, dy), 'non-uniform orthographic scale');
+          }
+          views++;
+        }
+    }
+}
+console.log('Camera:', views, 'projections, fixed pivot and uniform scale');
