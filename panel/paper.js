@@ -137,6 +137,91 @@
     }
     return { g1, xtiao_h, xtiao_l, yuan, huxin, gouxinsx: (obj) => obj, list };
   }
+  // A flush bottom is a different die, not a rendering trick. The original diagonal
+  // shoulders leave a triangular window on each side, even with perfect stacking.
+  B.defaults.bottomCut = 0;
+  B.options.bottomCut = ['全包底（调整刀线）', 'V3.1 原刀模'];
+  B.tips.bottomCut = '全包底加宽凸片肩部、收窄两翼，改变裁切线与压痕。匹配旧稿请选择 V3.1 原刀模。';
+  function coverBottom(m) {
+    const { list, xs, ys, p, w, dims, catchSide } = m,
+      base = ys[1],
+      reach = dims[1] / 2,
+      joint = base + reach;
+    const convex = 2 - catchSide,
+      gap = Math.min(reach * 0.18, Math.max(0.6, 1.65 * p.zzhd2));
+    const bottom = list.filter(
+      (q) => q.type === 'cut' && bounds([q])[1] >= base - 0.001 && bounds([q])[3] > base + 0.3,
+    );
+    const fold = list.find(
+      (q) =>
+        q.type === 'crease' &&
+        q.ps.length === 2 &&
+        q.ps.every((v) => Math.abs(v[0][1] - base) < 0.001) &&
+        Math.abs(q.ps[0][0][0] - q.ps[1][0][0]) > dims[0] * 1.5,
+    );
+    if (bottom.length !== 4 || !fold) throw Error('这组尺寸无法生成全包底，请切回 V3.1 原刀模。');
+    // Rebuild only the shoulders. Preserve the actual single/double tongues, notch and Béziers.
+    // Start at the score endpoints, not at V3.1's shared corner fragments (some double back).
+    for (const i of [convex, catchSide]) {
+      const part = bottom[i],
+        edge = i === convex ? joint : m.h;
+      const hits = part.ps.map(([a], j) => (Math.abs(a[1] - edge) < 0.002 ? j : -1)).filter((j) => j >= 0);
+      if (hits.length < 2 || m.h <= joint + 0.01) throw Error('凸舌过短或尺寸无效，请检查扣底参数。');
+      const middle = part.ps.slice(hits[0], hits[hits.length - 1] + 1),
+        l = xs[i],
+        r = xs[i + 1];
+      const inset = Math.min(
+        0.35,
+        gap * 0.45,
+        (middle[0][0][0] - l) * 0.5,
+        (r - middle[middle.length - 1][0][0]) * 0.5,
+      );
+      if (i === convex && inset <= 0.001) throw Error('凸舌过宽，请检查扣底参数。');
+      if (i === convex) {
+        middle.unshift(point([l + inset, joint]));
+        middle.push(point([r - inset, joint]));
+      }
+      part.ps = [point([l, base]), ...middle, point([r, base])];
+    }
+    const seams = [];
+    function score(a, b) {
+      if (b - a > 0.0001)
+        seams.push({ type: 'crease', closed: false, ps: [point([a, base]), point([b, base])] });
+    }
+    let start = xs[0];
+    for (const i of [1, 3]) {
+      const wing = bottom[i],
+        l = xs[i],
+        r = Math.min(w, xs[i + 1]),
+        towardRight = (i + 1) % 4 === convex;
+      const reversed = !towardRight,
+        x0 = reversed ? r : l,
+        dx = reversed ? -1 : 1,
+        width = r - l;
+      const shoulder = width / 2 + gap,
+        tip = Math.min(reach - gap, dims[0] * 0.23),
+        free = width - gap - shoulder;
+      if (free < 0.5 || tip < 0.5) throw Error('侧翼余量不足，请增大盒宽或减小纸厚。');
+      const trim = Math.min(2, tip * 0.18, free * 0.23);
+      const ps = [
+        [shoulder, 0],
+        [shoulder + trim, tip - trim],
+        [shoulder + trim * 2, tip],
+        [width - gap - trim, tip],
+        [width - gap, tip - trim],
+      ].map(([x, y]) => point([x0 + dx * x, base + y]));
+      if (reversed) ps.reverse();
+      const lo = towardRight ? l : r - shoulder,
+        hi = towardRight ? l + shoulder : r;
+      score(start, lo);
+      start = hi;
+      // The unused half of the wing root is an exterior cut, not a fold.
+      wing.ps = [point([l, base]), ...ps, point([r, base])];
+    }
+    score(start, w);
+    list.splice(list.indexOf(fold), 1, ...seams);
+    m.covered = true;
+  }
   // Resolve lid/lock pairs in sheet coordinates once, before any 2D or 3D rendering.
   function fittings(m) {
     const { p, list, xs, ys, dims } = m,
@@ -144,6 +229,7 @@
     m.lids = [];
     m.slots = [];
     m.catchSide = type === 2 ? [0, 2, 0, 2][p.kdhxin] : type === 3 ? [0, 2][p.sthxin] : undefined;
+    if (m.catchSide !== undefined && p.bottomCut === 0) coverBottom(m);
     const lines = list
       .filter((it) => it.type === 'crease' && it.ps.length === 2)
       .map((it) => {

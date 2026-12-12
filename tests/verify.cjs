@@ -1,3 +1,4 @@
+require('node:fs').mkdirSync('tests/results', { recursive: true });
 const assert = require('node:assert/strict'),
   fs = require('fs');
 require('../panel/engine');
@@ -54,5 +55,5 @@ assert(eq(a.find((f) => f.name === '右侧').n, [1, 0, 0]));
 assert(eq(a.find((f) => f.name === '背面').n, [0, 0, -1]));
 assert(eq(a.find((f) => f.name === '顶盖').n, [0, -1, 0]));
 assert(B.outline(B.sketch({ slian: 1, hzkc: 1 })).rings.length > 1);
-fs.writeFileSync('analysis/recovered/geometry-check.json', JSON.stringify(rows, null, 2));
+fs.writeFileSync('tests/results/geometry-check.json', JSON.stringify(rows, null, 2));
 console.log('Validated primary styles:', rows.length, 'extra layouts:', extra);

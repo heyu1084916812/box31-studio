@@ -14,8 +14,8 @@ single.write_text(html,encoding='utf8',newline='\n')
 with zipfile.ZipFile(root/'盒型工作台_Illustrator扩展与本地版.zip','w',zipfile.ZIP_DEFLATED) as z:
     for p in [single,root/'使用说明.md',root/'安装到Illustrator.cmd',*panel.rglob('*')]:
         if p.is_file():z.write(p,p.relative_to(root))
-with zipfile.ZipFile(root/'极速包装盒V3.1_逆向分析与可读代码.zip','w',zipfile.ZIP_DEFLATED) as z:
-    for n in ['逆向分析.md','recovered/AI极速包装盒V3.1_中文研读.js','recovered/box31.jsx','recovered/box31.utf8.js','recovered/parameters.json','recovered/geometry-check.json','rea/summary.json','rea/functions.json','rea/full.json']:
-        z.write(root/'analysis'/n,n)
-for p in root.glob('*.zip'):
-    with zipfile.ZipFile(p) as z:assert not z.testzip();print(p.name,len(z.namelist()),p.stat().st_size)
+with zipfile.ZipFile(root/'盒型工作台_Illustrator扩展与本地版.zip') as z:
+    assert not z.testzip()
+    assert z.read('panel/CSXS/manifest.xml') == (panel/'CSXS/manifest.xml').read_bytes()
+    assert z.read(single.name) == single.read_bytes()
+    print('Panel ZIP:',len(z.namelist()),'files',hashlib.sha256(Path(z.filename).read_bytes()).hexdigest())

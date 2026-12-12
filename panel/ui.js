@@ -162,8 +162,13 @@
       }
     }
     const phase = m && !problem ? B.stage(m, progress) : '';
+    const label = m && !problem ? B.foldPhase(m, progress) : '';
+    const bottomView = ['under', 'bottom'].includes($('angle').value);
+    const showLabel = !!label && (!phase || (!bottomView && progress >= 0.48));
+    $('foldPhase').hidden = !showLabel;
+    $('foldPhase').textContent = label;
     $('checkBottom').hidden = !phase;
-    $('checkBottom').textContent = phase;
+    $('checkBottom').textContent = showLabel && phase ? '看盒底' : phase;
     $('checkBottom').setAttribute(
       'aria-label',
       ($('angle').value === 'under' ? '返回轴测图' : '斜看盒底') + ' · ' + phase,
@@ -268,6 +273,16 @@
     field('structure', 'slian', '盒型', true);
     field('structure', key, '结构样式', true);
     if (t >= 1 && t <= 3) field('structure', ['', 'schxin', 'kdhxin', 'sthxin'][t], null, true);
+    const manual = (t === 2 && p.kdhxin < 4) || (t === 3 && p.sthxin < 2);
+    $('bottomNote').hidden = !manual;
+    if (manual) {
+      field('structure', 'bottomCut', '底片刀线', true);
+      $('opt-bottomCut').setAttribute('aria-describedby', 'bottomNote');
+      $('bottomNote').textContent =
+        p.bottomCut === 0
+          ? '全包底会更改裁切线和压痕，生产前请打样。匹配旧稿请选「V3.1 原刀模」。'
+          : '保留原版底部刀线，斜切肩部可能露出侧翼。';
+    }
     B.dimensionKeys(t).forEach((k, i) => field('dims', k, ['长 L', '宽 W', '高 H'][i]));
     const basic = [
       ['zzhd1', 'bjhd', 'ckkd', 'ckss'],
@@ -707,7 +722,8 @@
       const dt = Math.min(70, now - last);
       last = now;
       if (playing) {
-        scrub(progress + dt / (m.catchSide === undefined ? 4800 : 7400));
+        const detailed = m.catchSide !== undefined || m.p.slian === 0 || m.lids.some((q) => q.lock);
+        scrub(progress + dt / (detailed ? 7400 : 4800));
         if (progress >= 1) pause();
       }
       if (spinning) {

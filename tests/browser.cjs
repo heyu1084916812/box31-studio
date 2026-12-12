@@ -1,3 +1,4 @@
+require('node:fs').mkdirSync('tests/results', { recursive: true });
 const path = require('path'),
   fs = require('fs'),
   assert = require('assert');

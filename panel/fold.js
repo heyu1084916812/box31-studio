@@ -24,6 +24,30 @@
     h.o = add(f.o, sub(f[axis], h[axis]), at);
     return h;
   }
+  const clearanceCache = new WeakMap();
+  function mailerClearance(m, allowance) {
+    if (clearanceCache.has(m)) return clearanceCache.get(m);
+    const [a, b] = m.ys,
+      [L, D, H] = m.dims,
+      left = m.xs[0] + m.p.bjhd;
+    let over = 0.055,
+      span = 0;
+    const ring = (m.outline || B.outline(m)).rings[0] || [];
+    for (const [x, y] of ring) {
+      const q = left - x,
+        s = b - y;
+      if (q < 0.1 || y <= a || y >= b) continue;
+      span = Math.max(span, q);
+      // The farthest swept point is at radius hypot(s, q*cos(over)).
+      const radius = D + allowance - 0.08;
+      const maxQ = Math.min(H - 0.2, Math.sqrt(Math.max(0, radius * radius - s * s)));
+      if (q > maxQ && q > m.p.zzhd1 * 0.75) over = Math.max(over, Math.acos(Math.max(0, maxQ / q)));
+    }
+    const safe = Math.asin(Math.max(0, Math.min(0.96, (L / 2 - m.p.bjhd - 0.5) / Math.max(span, 0.1))));
+    const value = { spring: Math.min(over, 0.86), safe };
+    clearanceCache.set(m, value);
+    return value;
+  }
   function pieces(m, t) {
     const { p, xs, ys, w, h } = m,
       parts = [],
@@ -45,42 +69,92 @@
       return piece;
     }
     if (type === 0) {
-      // Roll-end mailer: base, return walls, side ears, spine and lid are separate rigid strips.
+      // Roll-end mailer, in the base's moving frame. End tabs occupy the channel
+      // between the outer side wall and its return; lid dust flaps go INSIDE that return.
       const [left, right] = xs,
         [a, b, c, d] = ys,
-        H = m.dims[2];
-      const base = hinge(flat, 'v', c, -Q * ease(t, 0.02, 0.72)),
-        front = hinge(base, 'v', d, -Q * ease(t, 0.1, 0.48));
-      const rear = hinge(base, 'v', c, Q * ease(t, 0.06, 0.44)),
-        lid = hinge(rear, 'v', b, Q * ease(t, 0.6, 1)),
-        lip = hinge(lid, 'v', a, Q * ease(t, 0.48, 0.88));
-      for (const [id, f, y, end, gap] of [
-        ['底面', base, c, d, 0],
-        ['前壁', front, d, h, p.bjhd],
-        ['背脊', rear, b, c, p.zzhd1],
-        ['盒盖', lid, a, b, p.bjhd],
-        ['插舌', lip, 0, a, p.zzhd1],
+        [, depth, H] = m.dims;
+      // A lid without a side score stays full width; do not invent a hinge in its margin.
+      const lidWings = ![2, 5, 16].includes(p.fjhxin),
+        lipWings = ![2, 4, 7].includes(p.fjhxin);
+      const gauge = Math.max(0.08, Math.min(p.zzhd1, H * 0.12)),
+        rail = p.bjhd;
+      const allowance = Math.max(0, b - a - depth),
+        lean = Math.min(allowance * 0.5, H * 0.045),
+        rearLean = Math.asin(lean / H),
+        frontLean = Math.asin(Math.min(0.28 * allowance, H * 0.035) / H);
+      const rise = ease(t, 0.015, 0.205),
+        seat = ease(t, 0.665, 0.855);
+      const base = hinge(flat, 'v', c, -Q * ease(t, 0, 0.545));
+      const front = hinge(base, 'v', d, -(Q - frontLean) * rise),
+        rear = hinge(base, 'v', c, (Q - rearLean) * rise);
+      const lid = hinge(rear, 'v', b, (Q + rearLean) * seat);
+      const lipAngle = Q * ease(t, 0.91, 1),
+        lip = hinge(lid, 'v', a, lipAngle);
+      // On locked mailers the last strip has its own score. Guide it from the
+      // outside into the front/bottom fold, rather than extending below the box.
+      const nose = p.fjhxin >= 8 && p.fjhxin <= 15 ? Math.max(0, a - H) : 0;
+      if (nose > 0.001) {
+        const [, heelY, z] = pos(lip, left, nose),
+          outside = Math.max(0.01, -depth - z);
+        const opening = m.slots.length ? B.bounds([m.slots[0]])[3] - d : gauge;
+        const entry = c - Math.min(Math.max(0.02, opening * 0.55), outside * 0.12);
+        // A long tongue must also clear the floor beyond the back edge of the opening.
+        const floorLimit = Math.asin(Math.max(-1, Math.min(1, (c - 0.06 - heelY) / nose)));
+        const aim = pi - Math.min(floorLimit, Math.atan2(entry - heelY, outside)) - lipAngle;
+        const curl = Q * ease(t, 0.855, 0.91) + (aim - Q) * ease(t, 0.91, 0.94);
+        put(hinge(lip, 'v', nose, curl), left + p.zzhd1, 0, right - p.zzhd1, nose, '前插锁舌');
+      }
+      // A long tab cannot be allowed to swing through its opposite number.
+      // Set the front pair first, then the outside pair, then roll the two sides up.
+      const innerGap = Math.min(gauge * 0.6, rail * 0.24),
+        pocket = Math.min(rail * 0.4, gauge);
+      const flare = Math.min(0.04, innerGap / Math.max(1, H));
+      const frontTurn = (Q - flare) * ease(t, 0.205, 0.295),
+        rearTurn = (Q + 0.15 * flare) * ease(t, 0.295, 0.375);
+      const roll = Q * ease(t, 0.375, 0.475),
+        cap = Q * ease(t, 0.475, 0.55),
+        returnAngle = (Q + Math.min(0.02, (rail * 0.12) / H)) * ease(t, 0.55, 0.655);
+      // Resolve the swept dust flap against the front, bottom and opposing flap.
+      // Sample actual die points, not its bounding rectangle (which includes waste).
+      const foldIn = ease(t, 0.545, 0.665),
+        sweep = Math.sin(pi * seat);
+      const { spring, safe } = lidWings
+        ? mailerClearance(m, lean + Math.sin(frontLean) * (h - d))
+        : { spring: 0, safe: 0 };
+      const wingAngle = (Q + Math.min(safe, spring + 0.18 * sweep)) * foldIn;
+      for (const [id, frame, y, end, gap, angle] of [
+        ['底面', base, c, d, 0, roll],
+        ['前壁', front, d, h, rail, frontTurn],
+        ['背脊', rear, b, c, p.zzhd1, rearTurn],
+        ['盒盖', lid, a, b, rail, wingAngle],
+        ['插舌', lip, nose, a, p.zzhd1, (Q - Math.min(0.035, (pocket * 0.5) / H)) * ease(t, 0.855, 0.91)],
       ]) {
-        let l = left + gap,
+        if ((id === '盒盖' && !lidWings) || (id === '插舌' && !lipWings)) {
+          put(frame, left, y, right, end, id);
+          continue;
+        }
+        const l = left + gap,
           r = right - gap;
-        put(f, l, y, r, end, id);
+        put(frame, l, y, r, end, id);
         for (const dir of [-1, 1]) {
-          const x = dir === -1 ? l : r,
-            wall = hinge(
-              f,
-              'u',
-              x,
-              -dir * Q * ease(t, id === '底面' ? 0.18 : 0.06, id === '底面' ? 0.54 : 0.46),
-            );
-          const segment = (obj, s1, s2) =>
-            put(obj, x + (dir > 0 ? s1 : -s2), y, x + (dir > 0 ? s2 : -s1), end, id + '侧翼');
-          if (id === '底面') {
-            const lip = hinge(wall, 'u', x + dir * H, -dir * Q * ease(t, 0.39, 0.65)),
-              inner = hinge(lip, 'u', x + dir * (H + p.bjhd), -dir * Q * ease(t, 0.48, 0.76));
-            segment(wall, 0, H);
-            segment(lip, H, H + p.bjhd);
-            segment(inner, H + p.bjhd, w);
-          } else segment(wall, 0, w);
+          const x = dir < 0 ? l : r,
+            wall = hinge(frame, 'u', x, -dir * angle);
+          const segment = (face, s1, s2, name) =>
+            put(face, x + (dir > 0 ? s1 : -s2), y, x + (dir > 0 ? s2 : -s1), end, name);
+          if (id !== '底面') {
+            segment(wall, 0, w, id + '侧翼');
+            continue;
+          }
+          const rim = hinge(wall, 'u', x + dir * H, -dir * cap);
+          const inside = hinge(rim, 'u', x + dir * (H + rail), -dir * returnAngle);
+          segment(wall, 0, H, '外侧壁');
+          segment(rim, H, H + rail, '折边');
+          if ([6, 16].includes(p.fjhxin)) {
+            const at = 2 * H + rail - p.zzhd1 / 2;
+            segment(inside, H + rail, at, '内侧壁');
+            segment(hinge(inside, 'u', x + dir * at, -dir * Q * ease(t, 0.56, 0.65)), at, w, '无痕底返片');
+          } else segment(inside, H + rail, w, '内侧壁');
         }
       }
       return parts;
@@ -128,65 +202,79 @@
           put(frame, x, Math.min(a, b), right, Math.max(a, b), name);
         const bend = (frame, at, angle) => hinge(frame, 'v', at, -sign * angle);
         if (!top && manual) {
-          // A 1-2-3 lock bottom. Cup both main panels past horizontal to open a throat,
-          // feed only the protruding tip through, then relax with the tip INSIDE the receiver.
+          // Coupled bottom: the two wings follow the outer shoulder during the press,
+          // with one caliper of separation. Independent rotations cross on rebound.
           const reach = depth / 2,
             joint = base + reach,
             press = ease(t, 0.82, 0.925) * (1 - ease(t, 0.925, 1)),
-            set = Math.min(0.085, (paper * 1.6) / reach);
+            set = Math.min(0.18, (2.1 * paper) / reach),
+            tilt = 0.185 * press;
           if (i === m.catchSide) {
-            const a = (Q + set) * ease(t, 0.38, 0.545) + 0.285 * press;
+            // Match the press angle on both sides. Independent extra rotation of the
+            // receiver makes its lip pass through the tongue halfway through rebound.
+            const a = (Q + set) * ease(t, 0.38, 0.545) + tilt;
             strip(bend(f, base, a), base, h, '扣底凹片');
           } else if (!major) {
-            const a = (Q + set * 0.52) * ease(t, 0.545, 0.67) + 0.165 * press;
-            strip(bend(f, base, a), base, h, '扣底侧翼');
+            const closed = ease(t, 0.545, 0.67),
+              right = (i + 1) % 4 === 2 - m.catchSide;
+            let wing = bend(f, base, Q * closed);
+            wing = hinge(wing, 'u', right ? r : l, (right ? 1 : -1) * tilt);
+            wing.o = add(wing.o, Y, -paper * (closed + 0.2 * press));
+            strip(wing, base, h, '扣底侧翼');
           } else {
-            // Hold the leading edge just outside the notch until the joint press begins.
             const hold = Math.asin(Math.min(0.86, Math.max(0.1, (h - joint + paper * 0.5) / reach)));
-            const a =
-              (Q - hold) * ease(t, 0.67, 0.82) + (hold + set) * ease(t, 0.82, 0.925) + 0.266 * press;
+            const a = (Q - hold) * ease(t, 0.67, 0.82) + hold * ease(t, 0.82, 0.925) + tilt;
             const heel = bend(f, base, a);
             strip(heel, base, Math.min(h, joint), '扣底凸片');
             if (h > joint) {
+              // A short bend at the neck bridges the thickness of the stacked flaps.
+              // The leading edge then lays flat *behind* the receiver, not through it.
               const guide = ease(t, 0.695, 0.813),
                 release = ease(t, 0.899, 0.986);
-              // Keep the tip almost vertical while it enters. At rest it lies above the notch.
-              const curl = guide * ((pi - a) * (1 - release) + (0.08 + set) * release);
-              strip(bend(heel, joint, curl), joint, h, '扣底凸舌');
+              const neck = Math.min((h - joint) * 0.43, 2.65 * paper);
+              const curl = guide * (pi - a + 0.025);
+              const knuckle = bend(heel, joint, curl);
+              strip(knuckle, joint, joint + neck, '扣底舌根');
+              const tip = bend(knuckle, joint + neck, release * (Q + 0.05 + tilt - a - curl));
+              strip(tip, joint + neck, h, '扣底凸舌');
             }
           }
           continue;
         }
         if (mate) {
-          // The U cut extends into the wall: detach that region from the wall's render mask.
-          const { l: x, r: x2, rim, anchor, slot } = mate.lock;
-          const open = ease(t, 0.48, 0.68) * (1 - ease(t, 0.89, 0.99)),
-            pull = -0.68 * open;
-          const carrier = bend(f, anchor, pull);
-          strip(carrier, anchor, rim, '锁扣根部', x, x2);
-          // Target a point within the real aperture, using the strip length and the opening depth.
+          // Cross-section in receiver coordinates: +u is into the box, +v below the lid.
+          // At the ready position the lock tip just reaches the aperture, not the wall.
+          const { l: x, r: x2, rim, anchor, slot } = mate.lock,
+            len = Math.abs(anchor - rim);
           const [, y0, , y1] = B.bounds([slot]),
             room = Math.max(0.1, sign * ((top ? y0 : y1) - mate.end));
-          const approach =
-            Math.abs(anchor - rim) * Math.sin(-pull) +
-            Math.max(paper, depth - Math.abs(mate.end - mate.root));
-          const offset = sign * (rim - mate.root) - Math.abs(anchor - rim) * (1 - Math.cos(pull));
-          const targetDepth = Math.min(
-            room * 0.8,
-            Math.max(
-              Math.min(room * 0.55, paper * 1.4),
-              -offset * (1 - approach / Math.abs(anchor - rim)) + 0.25,
-            ),
-          );
-          const tilt = Math.atan2(offset + targetDepth, approach);
-          const target = Q + Math.max(-0.42, Math.min(0.54, tilt));
-          const turn = (target - pull) * ease(t, 0.71, 0.9);
+          const inset = Math.max(paper, depth - Math.abs(mate.end - mate.root));
+          const depthAtRim = sign * (mate.root - rim),
+            targetY = Math.min(room * 0.77, Math.max(paper * 1.12, room * 0.54));
+          const distance = (a) =>
+            Math.hypot(inset + len * Math.sin(a), depthAtRim + len * (1 - Math.cos(a)) - targetY);
+          let lo = 0,
+            hi = Q;
+          for (let j = 0; j < 24; j++) {
+            const mid = (lo + hi) * 0.5;
+            if (distance(mid) < len) lo = mid;
+            else hi = mid;
+          }
+          // Keep both segments straight and out of the way until the lid is fully seated.
+          const pull = -hi * ease(t, 0.48, 0.61) * (1 - ease(t, 0.91, 1));
+          const carrier = bend(f, anchor, pull);
+          strip(carrier, anchor, rim, '锁扣根部', x, x2);
+          const travel = inset - len * Math.sin(pull),
+            drop = depthAtRim + len * (1 - Math.cos(pull));
+          const entry = Math.min(room * 0.92, Math.max(targetY, drop * (1 - travel / len) + 0.14));
+          const aim = Math.atan2(travel, drop - entry);
+          const turn = (aim - pull) * ease(t, 0.82, 0.91);
           strip(bend(carrier, rim, turn), rim, limit, '插锁舌', x, x2);
           continue;
         }
         if (lid) {
           const { end, lock } = lid,
-            close = ease(t, 0.65, lock ? 0.9 : 0.995),
+            close = lock ? ease(t, 0.615, 0.8) : ease(t, 0.65, 0.995),
             angle = Q * close;
           const cap = bend(f, base, angle);
           // Use the die's actual second crease. Leave a small inside clearance even for zero caliper.
@@ -199,7 +287,7 @@
           }
           strip(cap, base, end, top ? '顶盖' : '底盖');
           // Lead with an inward-curled tongue, not a rigid 90° flap sweeping outside the rear wall.
-          const lead = ease(t, 0.5, 0.74),
+          const lead = ease(t, 0.5, lock ? 0.68 : 0.74),
             curl = (Q + Math.min(0.56, (Q - angle) * 1.4)) * lead;
           const unitV = blend(f.v, f.n, -sign * angle);
           const tab = bend({ ...cap, v: unitV, o: add(cap.o, sub(cap.v, unitV), end) }, end, curl);
@@ -215,7 +303,7 @@
           continue;
         let dep = Math.abs(limit - base),
           second = 0,
-          angle = major ? Q * ease(t, 0.68, 1) : (Q + 0.024) * ease(t, 0.45, 0.69);
+          angle = major ? Q * ease(t, 0.68, 1) : (Q + 0.024) * ease(t, 0.45, 0.605);
         if (major) {
           if (type === 3 && top && p.stkxin === 2 && i === 0) {
             angle = (Q + 0.025) * ease(t, 0.51, 0.72);
@@ -253,6 +341,40 @@
                 : t < 1
                   ? '松开回弹'
                   : '扣底已合拢';
+  }
+  // The clickable bottom indicator has a separate camera action. These labels are passive.
+  function foldPhase(m, t) {
+    if (m.p.slian === 0) {
+      const phases = [
+        [0.015, '展开'],
+        [0.205, '立前后壁'],
+        [0.375, '折入前后耳'],
+        [0.475, '立外侧壁'],
+        [0.55, '翻折边'],
+        [0.665, [2, 5, 16].includes(m.p.fjhxin) ? '卷入内侧壁' : '卷边收翼'],
+        [0.855, '合上盒盖'],
+        [0.91, [2, 4, 7].includes(m.p.fjhxin) ? '盒盖就位' : '折前插耳'],
+        [1, '收前插片'],
+      ];
+      return phases.find(([end]) => t < end)?.[1] || '折叠完成';
+    }
+    if (m.lids.some((q) => q.lock))
+      return t === 0
+        ? '展开'
+        : t < 0.48
+          ? '围合盒身'
+          : t < 0.615
+            ? '锁舌让位'
+            : t < 0.8
+              ? '合上大盖'
+              : t <= 0.82
+                ? '大盖就位'
+                : t < 0.91
+                  ? '锁舌对孔'
+                  : t < 1
+                    ? '插入锁舌'
+                    : '插扣就位';
+    return '';
   }
   // Split only polygons crossing a plane. Painter sorting by the face centre alone fails on partially folded lids.
   function ordered(polys, cam, depth = 0) {
@@ -434,5 +556,5 @@
       }
     }
   }
-  Object.assign(B, { pieces, folded, stage });
+  Object.assign(B, { pieces, folded, stage, foldPhase });
 })(globalThis.Box31);
