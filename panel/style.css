@@ -1053,22 +1053,11 @@ body.focus3d[data-mode='fold'] #full {
 }
 
 /* Keep orbit controls usable in the narrow Illustrator dock. */
-.orbitTools,
-.orbitTools label {
+.orbitTools {
   display: flex;
   align-items: center;
   gap: 10px;
   white-space: nowrap;
-}
-.orbitTools label {
-  cursor: pointer;
-  gap: 5px;
-  min-height: 29px;
-}
-.orbitTools input {
-  margin: 0;
-  width: 14px;
-  height: 14px;
 }
 #fold .pane-foot {
   gap: 8px;
@@ -1095,12 +1084,12 @@ body.focus3d[data-mode='fold'] #full {
 #fold .pane-actions {
   flex-shrink: 0;
 }
-@container (max-width: 475px) {
+@container (max-width: 390px) {
   #fold .rotHint {
     display: none;
   }
 }
-@container (max-width: 396px) {
+@container (max-width: 315px) {
   #fold .hint {
     display: none;
   }

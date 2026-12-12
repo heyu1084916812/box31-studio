@@ -628,7 +628,6 @@
   function resetView() {
     takeOrbit();
     Object.assign(view, B.preset('product'));
-    $('freeOrbit').checked = true;
     $('angle').value = 'product';
     view.lens = $('projection').value = 'perspective';
     framing(progress < 1);
@@ -678,18 +677,6 @@
       $('spin').setAttribute('aria-pressed', 'false');
     }
   }
-  function pitchLimit(value) {
-    const max = $('freeOrbit').checked ? Math.PI / 2 : Math.atan(Math.SQRT1_2);
-    return Math.max(-max, Math.min(max, value));
-  }
-  $('freeOrbit').onchange = () => {
-    takeOrbit();
-    if (!$('freeOrbit').checked && pitchLimit(view.pitch) !== view.pitch) {
-      view.pitch = pitchLimit(view.pitch);
-      $('angle').value = 'custom';
-      schedule();
-    }
-  };
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   function move(id, dx, dy, pan = false) {
     if (id === 'model') {
@@ -705,7 +692,8 @@
       const step = (2 * Math.PI) / Math.max(560, $('model').clientHeight);
       const target = orbit || { yaw: view.yaw, pitch: view.pitch };
       target.yaw -= dx * step;
-      target.pitch = pitchLimit(target.pitch + dy * step);
+      // Always allow the complete bottom-to-top arc without flipping the horizon.
+      target.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, target.pitch + dy * step));
       $('angle').value = 'custom';
       if (reducedMotion.matches) {
         takeOrbit();
@@ -793,7 +781,6 @@
     takeOrbit();
     Object.assign(view, B.preset(a));
     if (a !== 'under') view.lens = $('projection').value = a === 'product' ? 'perspective' : 'parallel';
-    if (a === 'top' || a === 'bottom') $('freeOrbit').checked = true;
     if (view.wide) fitKey = {};
     schedule();
   };
