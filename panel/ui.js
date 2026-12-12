@@ -48,7 +48,7 @@
     art = { enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
   const plan = { x: 0, y: 0, z: 1, lines: true, dims: true },
-    view = { ...B.preset('product'), lens: 'perspective', wide: false, z: 1, x: 0, y: 0 };
+    view = { ...B.preset('product'), wide: false, z: 1, x: 0, y: 0 };
   let orbit = null,
     fitKey = null;
   const history = [],
@@ -90,7 +90,8 @@
   $('redo').onclick = () => travel(future, history);
   $('reset').onclick = () => {
     checkpoint();
-    p = { ...B.defaults, slian: p.slian };
+    const style = B.styleKeys[p.slian];
+    p = { ...B.defaults, slian: p.slian, ...(p.slian >= 6 ? { [style]: p[style] } : {}) };
     resetView();
     resetPlan();
     form();
@@ -173,21 +174,10 @@
     $('checkBottom').textContent = showLabel && phase ? '看盒底' : phase;
     $('checkBottom').setAttribute(
       'aria-label',
-      ($('angle').value === 'under'
-        ? view.lens === 'perspective'
-          ? '返回产品视角'
-          : '返回轴测图'
-        : '斜看盒底') +
-        ' · ' +
-        phase,
+      ($('angle').value === 'under' ? '返回产品视角' : '斜看盒底') + ' · ' + phase,
     );
     $('checkBottom').setAttribute('aria-pressed', $('angle').value === 'under');
-    $('checkBottom').title =
-      $('angle').value === 'under'
-        ? view.lens === 'perspective'
-          ? '返回产品视角'
-          : '返回轴测图'
-        : '斜看盒底 · ' + phase;
+    $('checkBottom').title = $('angle').value === 'under' ? '返回产品视角' : '斜看盒底 · ' + phase;
   }
   function field(group, key, label, wide = false, source = p) {
     const lab = document.createElement('label');
@@ -204,7 +194,7 @@
       el.onchange = () => {
         checkpoint();
         source[key] = Number(el.value);
-        if (key === 'slian') {
+        if (['slian', 'caseStyle', 'pouchStyle'].includes(key)) {
           resetView();
           resetPlan();
         }
@@ -219,13 +209,16 @@
           ? -10
           : source === art && key !== 'scale'
             ? -3000
-            : B.dimensionKeys(p.slian).includes(key)
+            : B.dimensionKeys(p.slian, p).includes(key)
               ? 10
               : key === 'scale'
                 ? 5
                 : 0;
       el.max = key === 'scale' ? 600 : 3000;
-      el.step = ['zzhd1', 'zzhd2', 'xgbc', 'xwsj', 'ckkdd', 'ckgd'].includes(key) ? 0.1 : 1;
+      el.step =
+        (source === p && p.slian >= 6) || ['zzhd1', 'zzhd2', 'xgbc', 'xwsj', 'ckkdd', 'ckgd'].includes(key)
+          ? 0.1
+          : 1;
       let recorded = false;
       el.onfocus = () => {
         recorded = false;
@@ -286,7 +279,20 @@
     field('structure', 'slian', '盒型', true);
     field('structure', key, '结构样式', true);
     if (t >= 1 && t <= 3) field('structure', ['', 'schxin', 'kdhxin', 'sthxin'][t], null, true);
-    B.dimensionKeys(t).forEach((k, i) => field('dims', k, ['长 L', '宽 W', '高 H'][i]));
+    $('dims').classList.toggle('pouch', t === 7);
+    $('sealKey').hidden = t !== 7;
+    $('creaseKey').hidden = t === 7 && !p.pouchStyle;
+    $('netHint').hidden = t < 6;
+    B.dimensionKeys(t, p).forEach((k, i) =>
+      field('dims', k, (t === 7 ? ['袋宽', '袋高'] : ['长 L', '宽 W', '高 H'])[i]),
+    );
+    if (t >= 6) {
+      $('lockTools').hidden = true;
+      const [basic, advanced] = B.catalogFields(p);
+      basic.forEach((k) => field('basic', k));
+      advanced.forEach((k) => field('advanced', k, null, !!B.options[k]));
+      return;
+    }
     const basic = [
       ['zzhd1', 'bjhd', 'ckkd', 'ckss'],
       ['zzhd2', 'zkkd2', 'gsgd', 'gsbg'],
@@ -401,8 +407,9 @@
   }
   function validate() {
     const t = p.slian,
-      [l, w, h] = B.dimensionKeys(t).map((k) => p[k]),
+      [l, w, h] = B.dimensionKeys(t, p).map((k) => p[k]),
       extra = p.scsjj ? p.csjj4 : 0;
+    if (t >= 6) return B.checkNet(p);
     if (t === 0 && [9, 13].includes(p.fjhxin) && l < 4 * p.cskd + extra)
       return '两个插锁扣需要更长的盒身，请增加长度或改为单扣。';
     if (
@@ -464,15 +471,29 @@
         try {
           m = B.prepare(B.sketch(p), art);
           $('metrics').textContent = `展开尺寸  ${B.fmt(m.w)} × ${B.fmt(m.h)} mm`;
-          $('precision').textContent =
-            p.slian === 5 && p.zxhxin % 2
-              ? '单联展开 · 仅半箱'
-              : p.slian === 1
-                ? '设计预览 · 生产前请打样'
-                : '特殊结构折叠为近似预览';
+          if (m.panels) {
+            const depth = m.panels[0].depth;
+            $('netHint').textContent =
+              `长盖 ${B.fmt(depth)} · 短翼 ${B.fmt(m.panels[1].depth)} · 搭接 ${B.fmt(2 * depth - m.dims[1])} mm`;
+          } else if (m.wrap) {
+            const widths = m.wrap.ends.slice(0, 2).map((f) => B.fmt(Math.abs(f.tip - f.root)));
+            $('netHint').textContent = `填 0 自动计算：端墙 ${widths[1]} · 副摇盖 ${widths[0]} mm`;
+          } else if (m.pouch)
+            $('netHint').textContent = m.pouch.joined
+              ? '沿底部压痕对折，背膜图稿需倒置。'
+              : `前后膜间距 ${B.fmt(m.pouch.gap)} mm，易撕口填 0 可关闭。`;
+          $('precision').textContent = m.pouch
+            ? '平袋对合 · 不模拟充填'
+            : m.panels || m.wrap
+              ? '制造尺寸 · 生产前请打样'
+              : p.slian === 5 && p.zxhxin % 2
+                ? '单联展开 · 仅半箱'
+                : p.slian === 1
+                  ? '设计预览 · 生产前请打样'
+                  : '特殊结构折叠为近似预览';
           const tc = $('thumb').getContext('2d'),
             x = m.xs[0],
-            y = p.slian === 0 ? m.ys[0] : m.ys[0],
+            y = m.ys[0],
             u = m.atlas.width / m.w,
             v = m.atlas.height / m.h;
           tc.drawImage(m.atlas, x * u, y * v, (m.xs[1] - x) * u, (m.ys[1] - y) * v, 0, 0, 96, 96);
@@ -499,7 +520,6 @@
       if (problem || !m) continue;
       if (id === 'plan') flat(c, W, H);
       else if (m.ready) {
-        ensureLens();
         if (view.wide && fitKey && (fitKey.model !== m || fitKey.W !== W || fitKey.H !== H)) {
           Object.assign(view, B.fitFrame(m, W, H, view));
           fitKey = { model: m, W, H };
@@ -527,10 +547,11 @@
       for (const it of m.slots) c.fill(new Path2D(B.path(it)));
       c.lineJoin = 'round';
       for (const item of m.lines) {
-        let fold = item.type === 'crease';
+        const fold = item.type === 'crease',
+          seal = item.type === 'seal';
         c.lineWidth = (fold ? 1.18 : 1.23) / s;
-        c.strokeStyle = fold ? '#277bdb' : '#e14b43';
-        c.setLineDash(fold ? [5 / s, 3.4 / s] : []);
+        c.strokeStyle = seal ? '#8338aa' : fold ? '#277bdb' : '#e14b43';
+        c.setLineDash(seal ? [2 / s, 2 / s] : fold ? [5 / s, 3.4 / s] : []);
         c.stroke(item.path);
       }
     }
@@ -566,7 +587,7 @@
       }
       dimension(x, y - 23, m.w * s, m.w);
       dimension(x - 22, y + m.h * s, m.h * s, m.h, true);
-      const start = p.slian === 0 ? m.xs : [m.xs[0], m.xs[1], m.xs[2]];
+      const start = m.xs.slice(0, 3);
       for (let i = 1; i < start.length; i++)
         if ((start[i] - start[i - 1]) * s > 57)
           dimension(
@@ -610,13 +631,8 @@
     Object.assign(plan, { x: 0, y: 0, z: 1 });
     schedule();
   }
-  function ensureLens() {
-    if (view.lens !== 'perspective' || B.hasPerspective()) return;
-    view.lens = $('projection').value = 'parallel';
-    if (view.wide) fitKey = {};
-    notice('当前环境无法使用 WebGL 2，已切换到正交预览。');
-  }
   window.addEventListener('box31-gpu-lost', schedule);
+  window.addEventListener('box31-gpu-restored', schedule);
   function framing(wide) {
     Object.assign(view, { wide, x: 0, y: 0, z: 1 });
     fitKey = wide ? {} : null;
@@ -629,19 +645,11 @@
     takeOrbit();
     Object.assign(view, B.preset('product'));
     $('angle').value = 'product';
-    view.lens = $('projection').value = 'perspective';
     framing(progress < 1);
   }
   $('frameAll').onclick = () => {
     takeOrbit();
     framing(!view.wide);
-  };
-  $('projection').onchange = () => {
-    takeOrbit();
-    view.lens = $('projection').value;
-    if (view.wide) fitKey = {};
-    if (['iso', 'product'].includes($('angle').value)) $('angle').value = 'custom';
-    schedule();
   };
   $('fit2d').onclick = $('scale').onclick = $('plan').ondblclick = resetPlan;
   $('fit3d').onclick = $('model').ondblclick = resetView;
@@ -780,7 +788,6 @@
     const a = $('angle').value;
     takeOrbit();
     Object.assign(view, B.preset(a));
-    if (a !== 'under') view.lens = $('projection').value = a === 'product' ? 'perspective' : 'parallel';
     if (view.wide) fitKey = {};
     schedule();
   };
@@ -800,8 +807,7 @@
     identify(B.styleKeys[p.slian], true);
   };
   $('checkBottom').onclick = () => {
-    $('angle').value =
-      $('angle').value === 'under' ? (view.lens === 'perspective' ? 'product' : 'iso') : 'under';
+    $('angle').value = $('angle').value === 'under' ? 'product' : 'under';
     $('angle').onchange();
   };
   function scrub(v) {
@@ -968,6 +974,7 @@
     if (!e.target.closest('#export')) menu(false);
   });
   window.onkeydown = (e) => {
+    if ($('catalog').open || $('guide').open) return;
     if (e.key === 'Escape') {
       menu(false);
       document.body.classList.remove('focus3d');
@@ -980,13 +987,64 @@
       }
     }
   };
+  // Generate small vector previews only while the selected category is open.
+  // No thumbnail bitmaps, extra WebGL contexts, or library-sized artwork caches.
+  B.library.forEach(([name, templates, pending], i) => {
+    const count = templates.length + pending.length;
+    $('category').add(
+      new Option(
+        `${name} · ${templates.length ? templates.length + ' / ' + count + ' 可用' : count + ' 款仅目录'}`,
+        i,
+      ),
+    );
+  });
+  function showTemplates() {
+    const [, templates, pending] = B.library[Number($('category').value)];
+    $('templates').replaceChildren();
+    $('catalogHint').textContent = !templates.length
+      ? '该分类尚无可生成的刀模。'
+      : templates[0][1].slian >= 6
+        ? '本地重建刀模。选择后载入默认尺寸，保留当前图稿。'
+        : '沿用 V3.1 近似结构与折叠，不等同于网站刀线。';
+    $('pending').textContent = pending.length ? '仅目录，未接入：' + pending.join('、') : '';
+    for (const [name, params] of templates) {
+      const model = B.sketch(params),
+        button = document.createElement('button');
+      const paths = model.list
+        .map(
+          (it) =>
+            `<path d="${B.path(it)}" stroke="${it.type === 'cut' ? '#c94139' : it.type === 'seal' ? '#8338aa' : '#3374bf'}" vector-effect="non-scaling-stroke" stroke-width="0.9"/>`,
+        )
+        .join('');
+      button.innerHTML = `<svg aria-hidden="true" fill="none" viewBox="-4 -4 ${model.w + 8} ${model.h + 8}">${paths}</svg><span><strong>${name}</strong><small>${(model.printDims || model.dims).join(' × ')} mm</small></span>`;
+      button.onclick = () => {
+        checkpoint();
+        stop();
+        p = { ...B.defaults, ...params };
+        $('catalog').close();
+        form();
+        resetView();
+        resetPlan();
+        refresh();
+      };
+      $('templates').append(button);
+    }
+  }
+  $('category').onchange = showTemplates;
+  $('library').onclick = () => {
+    showTemplates();
+    $('catalog').showModal();
+  };
+  $('closeCatalog').onclick = () => $('catalog').close();
+  $('catalog').onclose = () => $('templates').replaceChildren();
   $('help').onclick = () => $('guide').showModal();
   $('dismiss').onclick = () => $('guide').close();
   async function save(kind) {
     try {
       if (dirty) paint();
       if (problem || !m) return;
-      const name = B.options.slian[p.slian] + '_' + m.dims.join('x') + '_' + kind;
+      const name =
+        (m.title || B.options.slian[p.slian]) + '_' + (m.printDims || m.dims).join('x') + '_' + kind;
       if (kind === '刀模') return await host.save(B.svg(m), name + '.svg');
       if (!m.ready) return;
       let a;
@@ -995,7 +1053,6 @@
         a = document.createElement('canvas');
         a.width = 2000;
         a.height = 2000;
-        ensureLens();
         const shot = { ...view, ...B.fitFrame(m, a.width, a.height, view, progress) };
         B.folded(a.getContext('2d'), m, m.atlas, a.width, a.height, shot, progress, shot.z);
       }

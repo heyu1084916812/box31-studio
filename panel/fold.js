@@ -75,6 +75,87 @@
       parts.push(piece);
       return piece;
     }
+    if (m.panels) {
+      const tube = ease(t, 0, 0.42),
+        angle = Q * tube;
+      let wall = flat;
+      for (const [i, { l, r, a, b, depth }] of m.panels.entries()) {
+        if (i) wall = hinge(wall, 'u', l, -angle);
+        put(wall, l, a, r, b, ['正面', '右侧', '背面', '左侧'][i]);
+        const inner = i % 2 === 1,
+          lower = i === 2 && p.caseStyle !== 0;
+        const close = inner
+          ? ease(t, 0.42, 0.63)
+          : lower
+            ? ease(t, 0.63, 0.81)
+            : ease(t, p.caseStyle ? 0.81 : 0.63, 1);
+        for (const sign of [-1, 1]) {
+          const base = sign < 0 ? a : b,
+            end = base + sign * depth;
+          const flap = hinge(wall, 'v', base, -sign * Q * close);
+          put(
+            flap,
+            l + m.pad,
+            Math.min(base, end),
+            r - m.pad,
+            Math.max(base, end),
+            (sign < 0 ? '顶' : '底') + ['前盖', '右翼', '后盖', '左翼'][i],
+          );
+        }
+      }
+      const right = p.seamSide,
+        root = m.panels[right ? 3 : 0];
+      const tab = hinge(right ? wall : flat, 'u', right ? root.r : root.l, right ? -angle : angle);
+      // Keep the bond offset in the moving tab frame, never in world Z:
+      // a world-space offset cuts back through the rotating last wall.
+      tab.o = add(tab.o, tab.n, -p.board * tube * 0.5);
+      put(tab, ...m.glueBounds, '粘口');
+      return parts;
+    }
+    if (m.wrap) {
+      const { a, u, v, b, ends } = m.wrap,
+        [l, r] = xs,
+        g = p.board;
+      const base = hinge(flat, 'v', h / 2, -Q * ease(t, 0, 0.38));
+      put(base, l, u, r, v, '底板');
+      const sides = [];
+      for (const sign of [-1, 1]) {
+        const near = sign < 0,
+          wall = hinge(base, 'v', near ? u : v, -sign * Q * ease(t, 0, 0.38));
+        sides.push(wall);
+        put(wall, l + g, near ? a : v, r - g, near ? u : b, near ? '正面' : '背面');
+        const cover = hinge(wall, 'v', near ? a : b, -sign * Q * ease(t, 0.78, 1));
+        put(cover, l, near ? 0 : b, r, near ? a : h, near ? '前半盖' : '后半盖');
+      }
+      for (const { root, tip, y, z, kind, side } of ends) {
+        const main = kind === 1,
+          parent = main ? base : sides[kind / 2];
+        const fold = main ? ease(t, 0.58, 0.78) : ease(t, 0.38, 0.58);
+        put(
+          hinge(parent, 'u', root, -side * Q * fold),
+          Math.min(root, tip),
+          y,
+          Math.max(root, tip),
+          z,
+          (side < 0 ? '左' : '右') + ['前副翼', '端墙', '后副翼'][kind],
+        );
+      }
+      return parts;
+    }
+    if (m.pouch) {
+      const { joined, gap } = m.pouch,
+        [W, , H] = m.dims,
+        fold = ease(t, 0, 0.92);
+      put(flat, 0, 0, W, H, '正面');
+      // Independent films turn about the gap midpoint, not a fictitious crease.
+      // Keep the backing film just behind the front without altering either UV.
+      const back = joined
+        ? hinge(flat, 'v', H, -(pi - 0.1 / H) * fold)
+        : hinge(flat, 'u', W + gap / 2, -pi * fold);
+      if (!joined) back.o = add(back.o, Z, -0.1 * fold);
+      put(back, joined ? 0 : W + gap, joined ? H : 0, w, h, '背面');
+      return parts;
+    }
     if (type === 0) {
       // Roll-end mailer, in the base's moving frame. End tabs occupy the channel
       // between the outer side wall and its return; lid dust flaps go INSIDE that return.
@@ -442,6 +523,42 @@
   }
   // The clickable bottom indicator has a separate camera action. These labels are passive.
   function foldPhase(m, t) {
+    if (m.pouch)
+      return t === 0
+        ? '展开'
+        : t < 0.92
+          ? m.pouch.joined
+            ? '沿底折合'
+            : '翻转背膜'
+          : t < 1
+            ? '对齐封边'
+            : '平袋合拢';
+    if (m.wrap)
+      return t === 0
+        ? '展开'
+        : t < 0.38
+          ? '立前后壁'
+          : t < 0.58
+            ? '收副摇盖'
+            : t < 0.78
+              ? '合端墙'
+              : t < 1
+                ? '双盖对中'
+                : '中缝合拢';
+    if (m.panels)
+      return t === 0
+        ? '展开'
+        : t < 0.42
+          ? '围合箱身'
+          : t < 0.63
+            ? '收左右短翼'
+            : t === 1
+              ? '摇盖合拢'
+              : m.p.caseStyle === 0
+                ? '长盖对口'
+                : t < 0.81
+                  ? '落内长盖'
+                  : '合外长盖';
     if (m.p.slian === 0) {
       const phases = [
         [0.015, '展开'],
@@ -545,12 +662,13 @@
     const last = poseCache.get(m);
     if (last?.t === t) return last;
     const faces = pieces(m, t),
-      ring = (m.outline || B.outline(m)).rings[0] || [];
+      rings = (m.outline || B.outline(m)).rings.slice(0, m.pouch?.sheets.length || 1);
     const points = [];
-    for (const f of faces) {
-      const uv = material(ring, f.rect);
-      if (uv.length >= 3) for (const q of uv) points.push(pos(f, ...q));
-    }
+    for (const f of faces)
+      for (const ring of rings) {
+        const uv = material(ring, f.rect);
+        if (uv.length >= 3) for (const q of uv) points.push(pos(f, ...q));
+      }
     if (!points.length) for (const f of faces) points.push(...f.poly);
     const frame = { faces, points, t };
     poseCache.set(m, frame);
@@ -562,7 +680,7 @@
       mailer = m.p.slian === 0;
     const x = (m.xs[0] + m.xs[1]) / 2,
       y = mailer ? m.ys[2] : (m.ys[0] + m.ys[1]) / 2;
-    const center = [x, mailer ? y - height / 2 : y, -depth / 2];
+    const center = m.center || [x, mailer ? y - height / 2 : y, -depth / 2];
     let radius = Math.max(0.01, Math.hypot(...m.dims) / 2);
     for (const p of pose(m, 1).points) radius = Math.max(radius, Math.hypot(...sub(p, center)));
     // A hinge cannot increase the sheet path from its fixed anchor. Keep even
@@ -573,9 +691,7 @@
     bodies.set(m, result);
     return result;
   }
-  // In parallel projection, |screen(X)|² = 1 - sin²(yaw) cos²(pitch),
-  // |screen(Y)|² = cos²(pitch). Match them without scaling any single axis.
-  // Mirroring the pitch then shows the bottom instead of the lid at the same size.
+  // Matched upper and lower viewing directions with the same perspective camera.
   const productPitch = pi / 6;
   const productYaw = Math.asin(Math.tan(productPitch));
   const views = {
@@ -603,12 +719,10 @@
       normal = [Math.sin(yaw), 0, Math.cos(yaw)];
     const down = blend(Y, normal, el),
       cam = blend(normal, Y, -el);
-    const proj = (p) => [dot(p, right), dot(p, down)];
-    const perspective = view.lens === 'perspective';
     const focal = Math.min(W, H) / (2 * Math.tan((35 * pi) / 360));
-    const scale = ((perspective ? 0.42 : 0.445) * Math.min(W, H)) / radius;
-    const distance = perspective ? Math.max(focal / scale, (view.wide ? 2.35 : 1.12) * reach) : Infinity;
-    const s = (perspective ? focal / distance : scale) * zoom;
+    const scale = (0.42 * Math.min(W, H)) / radius;
+    const distance = Math.max(focal / scale, (view.wide ? 2.35 : 1.12) * reach);
+    const s = (focal / distance) * zoom;
     const cx = W / 2 + (view.x || 0),
       cy = H / 2 + (view.y || 0);
     const project = (q) => {
@@ -636,7 +750,6 @@
       right,
       down,
       cam,
-      proj,
       s,
       toScreen,
       project,
@@ -672,7 +785,7 @@
   }
   function folded(c, m, atlas, W, H, view, t, zoom = 1, mark = null) {
     const frame = camera(m, W, H, view, t, zoom);
-    const { faces, points, turn, proj, s, toScreen, facing, shade } = frame;
+    const { faces, points, turn, toScreen, facing } = frame;
     const sorted = ordered(faces, facing);
     if (t > 0.15) {
       // Projected bounds affect only the soft contact shadow, never the camera.
@@ -697,65 +810,7 @@
       c.fillRect(-1, -1, 2, 2);
       c.restore();
     }
-    if (view.lens === 'perspective') {
-      B.renderPerspective(c, m, atlas, W, H, frame, sorted, mark, t);
-    } else {
-      for (const f of sorted) {
-        const front = facing(f),
-          u = proj(f.u),
-          v = proj(f.v),
-          o = toScreen(f.o);
-        if (Math.abs(front) < 0.0001) continue;
-        c.save();
-        c.beginPath();
-        f.poly.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](...toScreen(q)));
-        c.closePath();
-        c.clip();
-        c.transform(u[0] * s, u[1] * s, v[0] * s, v[1] * s, ...o);
-        c.clip(m.clip, 'evenodd');
-        if (f.exclude) {
-          c.beginPath();
-          c.rect(-1, -1, m.w + 2, m.h + 2);
-          for (const rect of f.exclude) c.rect(...rect);
-          c.clip('evenodd');
-        }
-        const [x, y, w, h] = f.rect;
-        if (front < 0) {
-          c.fillStyle = '#e9e5d9';
-          c.fillRect(x - 0.2, y - 0.2, w + 0.4, h + 0.4);
-        } else c.drawImage(atlas, 0, 0, m.w, m.h);
-        const dark = shade(f, front);
-        c.fillStyle = `rgba(23,26,36,${dark})`;
-        c.fillRect(x - 0.25, y - 0.25, w + 0.5, h + 0.5);
-        c.lineWidth = 0.86 / s;
-        c.strokeStyle = 'rgba(53,40,26,.20)';
-        c.strokeRect(...(f.boundary || f.rect));
-        c.stroke(m.clip);
-        if (mark) B.highlight(c, m, mark, s);
-        c.restore();
-      }
-      // Dashed through-view for hidden flaps. Clip each UV mark to its own moving face.
-      if (mark?.used && mark.xray && t > 0.18)
-        for (const f of faces) {
-          const u = proj(f.u),
-            v = proj(f.v);
-          if (Math.abs(facing(f)) < 0.01) continue;
-          c.save();
-          c.transform(u[0] * s, u[1] * s, v[0] * s, v[1] * s, ...toScreen(f.o));
-          c.beginPath();
-          c.rect(...f.rect);
-          if (f.exclude)
-            for (const [x, y, w, h] of f.exclude) {
-              const y0 = Math.max(f.rect[1], y),
-                y1 = Math.min(f.rect[1] + f.rect[3], y + h);
-              if (y1 > y0) c.rect(x, y0, w, y1 - y0);
-            }
-          c.clip('evenodd');
-          if (!mark.pins.length) c.clip(m.clip, 'evenodd');
-          B.highlight(c, m, mark, s, true);
-          c.restore();
-        }
-    }
+    B.renderPerspective(c, m, atlas, W, H, frame, sorted, mark, t);
     if (mark?.pins.length) {
       for (const [x, y] of mark.pins) {
         const owner = faces.find(({ rect: [l, b, w, h] }) => x >= l && x <= l + w && y >= b && y <= b + h);

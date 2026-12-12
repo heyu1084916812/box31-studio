@@ -1,0 +1,443 @@
+// Local parametric nets. All marks, scores, UV boundaries and exports use sheet millimetres.
+(function (B) {
+  'use strict';
+  B.options.slian.push('瓦楞坑箱', '软包装袋');
+  B.styleKeys.push('caseStyle', 'pouchStyle');
+  Object.assign(B.options, {
+    caseStyle: ['0201 平口对口', '0202 搭接开槽', '0203 全叠开槽', '中封纸箱'],
+    seamSide: ['左粘口', '右粘口'],
+    pouchStyle: ['三边封袋 · 双片', '三边封袋 · 底折连片'],
+    zipper: ['无拉链', '带拉链'],
+    hang: ['无挂孔', '圆形挂孔', '飞机孔'],
+  });
+  Object.assign(B.defaults, {
+    caseStyle: 0,
+    caseL: 280,
+    caseW: 180,
+    caseH: 160,
+    board: 2.5,
+    seamSide: 0,
+    glue: 30,
+    slot: 6,
+    overlap: 20,
+    wrapL: 350,
+    wrapW: 200,
+    wrapH: 50,
+    endDepth: 0,
+    wingDepth: 0,
+    endRadius: 10,
+    wingRadius: 5,
+    pouchStyle: 0,
+    bagW: 150,
+    bagH: 200,
+    seal: 5,
+    tear: 20,
+    doubleCut: 5,
+    bagRadius: 0,
+    zipper: 0,
+    zipY: 35,
+    zipW: 12,
+    hang: 0,
+    holeY: 5,
+  });
+  Object.assign(B.labels, {
+    board: '瓦楞纸厚',
+    glue: '糊口宽 G',
+    slot: '槽宽',
+    overlap: '摇盖搭接 OL',
+    seamSide: '粘口位置',
+    endDepth: '端墙宽 F',
+    wingDepth: '副摇盖宽 F1',
+    endRadius: '端墙圆角',
+    wingRadius: '副翼圆角',
+    seal: '边封宽 K',
+    tear: '易撕口距顶',
+    doubleCut: '双刀位 F',
+    bagRadius: '袋角半径',
+    zipper: '拉链',
+    zipY: '拉链距顶',
+    zipW: '拉链宽度',
+    hang: '挂孔',
+    holeY: '孔顶距边',
+  });
+  Object.assign(B.tips, {
+    slot: '相邻摇盖之间的切除宽度，含两侧各半槽。',
+    overlap: '两片外摇盖合拢后相互覆盖的宽度。',
+    endDepth: '0 表示跟随箱高。',
+    wingDepth: '0 表示随箱高和纸厚计算，两翼不相交。',
+    doubleCut: '前后膜净间距为两倍 F。',
+    tear: '距袋口的距离；0 关闭易撕口。',
+    bagRadius: '0 为直角。',
+    holeY: '从袋口量至孔顶。圆孔直径 6 mm，飞机孔 32 × 9 mm。',
+  });
+  const dims = B.dimensionKeys;
+  B.dimensionKeys = (t, p = B.defaults) =>
+    t === 6
+      ? p.caseStyle === 3
+        ? ['wrapL', 'wrapW', 'wrapH']
+        : ['caseL', 'caseW', 'caseH']
+      : t === 7
+        ? ['bagW', 'bagH']
+        : dims(t);
+  // Only presets with a usable local net are selectable. The other names are
+  // an inventory, not aliases for geometrically different boxes.
+  const paper = [
+    ['反插盒', { slian: 1, hegk: 0, schxin: 1 }],
+    ['直插盒', { slian: 1, hegk: 0, schxin: 0 }],
+    ['管盖自动锁底盒', { slian: 2, hegk3: 0, kdhxin: 4 }],
+    ['管盖锁底盒', { slian: 2, hegk3: 0, kdhxin: 0 }],
+  ];
+  const flute = [
+    ['一体成型盒', { slian: 0, fjhxin: 0, zzhd1: 1.5 }],
+    ...paper.slice(0, 2),
+    ['安全扣盒', { slian: 2, hegk3: 5, kdhxin: 0 }],
+    ['吊口盒', { slian: 2, hegk3: 4, kdhxin: 3 }],
+    ['手动锁底盒', { slian: 2, hegk3: 0, kdhxin: 0 }],
+    ['管式自动锁底盒', { slian: 2, hegk3: 0, kdhxin: 4 }],
+  ].map(([name, p]) => [name, { ...p, zzhd2: 1.5 }]);
+  B.library = [
+    ['瓦楞坑箱', B.options.caseStyle.map((name, caseStyle) => [name, { slian: 6, caseStyle }]), []],
+    [
+      '软包装袋',
+      B.options.pouchStyle.map((name, pouchStyle) => [name, { slian: 7, pouchStyle }]),
+      ['自立袋', '中封袋', '风琴中封袋', '侧边立体封袋', '四边封袋', '八边封袋'],
+    ],
+    ['卡纸盒', paper, ['卡盒天地盖', '卡盒抽屉盒', '一体成型盒']],
+    ['微坑盒', flute, ['展示盒', '手提箱盒']],
+    ['胶片盒', [], ['管式盒', '直插盒', '反插盒', '自动锁底盒', '扣底盒']],
+    ['手提纸袋', [], ['自动折底手提袋', '斜插底手提袋', '封口手提袋']],
+    [
+      '精装硬盒',
+      [],
+      ['半穿灰板天地盖礼盒', '抽屉型精品盒', '天包地天地盒', '平口天地盒（卡纸围条）', '折叠式书型精品盒'],
+    ],
+  ];
+  function groups(p) {
+    if (p.slian === 7)
+      return [
+        ['seal', 'tear', ...(p.pouchStyle ? [] : ['doubleCut']), 'bagRadius'],
+        ['zipper', ...(p.zipper ? ['zipY', 'zipW'] : []), 'hang', ...(p.hang ? ['holeY'] : [])],
+      ];
+    if (p.caseStyle === 3)
+      return [
+        ['board', 'endDepth', 'wingDepth'],
+        ['endRadius', 'wingRadius'],
+      ];
+    return [['board', 'glue', 'slot', ...(p.caseStyle === 1 ? ['overlap'] : [])], ['seamSide']];
+  }
+  B.catalogFields = groups;
+  B.checkNet = (p) => {
+    const [L, W, H] = B.dimensionKeys(p.slian, p).map((k) => p[k]);
+    if (
+      ![...B.dimensionKeys(p.slian, p), ...groups(p).flat()].every(
+        (key) => Number.isFinite(p[key]) && p[key] >= 0,
+      )
+    )
+      return '请检查结构参数。';
+    if (p.slian === 7) {
+      const { seal: k, bagRadius: r, tear: e, zipper, zipW, zipY, hang, holeY } = p;
+      if (
+        Math.min(L, W) < 45 ||
+        k < 3 ||
+        k > 20 ||
+        k * 2 + 10 >= Math.min(L, W) ||
+        r > Math.min(10, k * 2) ||
+        (!p.pouchStyle && (p.doubleCut < 2 || p.doubleCut > 10))
+      )
+        return '袋宽和袋高至少 45 mm；边封 3–20 mm，双刀位 2–10 mm，圆角不能超过 10 mm 或两倍边封。';
+      if (e && (e <= Math.max(k, r) + 2 || e >= W - Math.max(r, k) - 2))
+        return '易撕口应避开上下封边和圆角，填 0 可关闭。';
+      const holeHeight = hang === 2 ? 9 : 6;
+      if (hang === 2 && L - 2 * k < 34) return '飞机孔需要至少 34 mm 的封边内净宽。';
+      if (hang && (holeY < 3 || holeY + holeHeight >= (e || W - k)))
+        return '挂孔须离袋口至少 3 mm，并位于易撕口上方。';
+      if (
+        zipper &&
+        (zipW < 6 ||
+          zipW > 20 ||
+          zipY < Math.max(k, e + 2, hang ? holeY + holeHeight + 1 : 0) ||
+          zipY + zipW >= W - k)
+      )
+        return '拉链宽度应为 6–20 mm，放在易撕口与底封之间。';
+      return '';
+    }
+    const { board: g, caseStyle: j, slot, overlap, glue } = p;
+    if (Math.min(L, W, H) < 10 || g < 1 || g > 9 || Math.min(L, W, H) < 6 * g)
+      return '瓦楞纸厚须为 1–9 mm，长宽高均不小于 6 倍纸厚。';
+    if (j === 3) {
+      const [end, wing] = wrapDepths(p);
+      if (end > H || wing * 2 > W || Math.min(end, wing) <= g)
+        return '端墙宽不能超过箱高，副摇盖宽不能超过箱宽的一半，两者都应大于纸厚。';
+      if (p.endRadius > Math.min(end, (W - g) / 2) || p.wingRadius > Math.min(wing, (H - g) / 2))
+        return '端墙或副翼圆角超出折片，请减小半径。';
+    } else {
+      if (L < W || glue < 1 || glue >= W || slot < 1 || slot >= W / 3)
+        return '长须不小于宽，糊口须小于箱宽，槽宽须在 1 mm 到箱宽的三分之一之间。';
+      if (j === 1 && (overlap < 1 || overlap >= W))
+        return '搭接量应至少 1 mm 且小于箱宽；全叠请选择 0203。';
+    }
+    return '';
+  };
+  function add(m, type, points, closed = false, tag = '') {
+    const line = { type, closed, tag, ps: points.map((q) => [q, q, q]) };
+    m.list.push(line);
+    return line;
+  }
+  // Round selected convex corners, keeping the two score endpoints on their exact axes.
+  function contour(m, points, tag = '') {
+    const item = add(m, 'cut', [], true, tag),
+      k = 0.5522847498307936;
+    points.forEach(([x, y, r], i) => {
+      const corner = [x, y];
+      if (!r) {
+        item.ps.push([corner, corner, corner]);
+        return;
+      }
+      function toward(j, d) {
+        const [u, v] = points[(i + j + points.length) % points.length],
+          len = Math.hypot(u - x, v - y);
+        return [x + (d * (u - x)) / len, y + (d * (v - y)) / len];
+      }
+      const a = toward(-1, r),
+        b = toward(1, r);
+      item.ps.push([a, a, toward(-1, r * (1 - k))], [b, toward(1, r * (1 - k)), b]);
+    });
+    return item;
+  }
+  function crease(m, x, y, u, v) {
+    add(m, 'crease', [
+      [x, y],
+      [u, v],
+    ]);
+  }
+  function slotted(m) {
+    const { caseStyle: j, caseL: L, caseW: W, caseH: H, glue: G, slot, board: g, seamSide: right } = m.p;
+    const cover = (W + [0, m.p.overlap, W][j]) / 2,
+      short = Math.min(cover, L / 2),
+      pad = slot / 2;
+    const x = right ? 0 : G,
+      xs = [x, x + L, x + L + W, x + 2 * L + W, x + 2 * (L + W)],
+      a = cover,
+      b = a + H,
+      h = b + cover;
+    // Score offsets put the smaller pairs inside. The second major flap is
+    // one caliper above the first only on cartons that actually overlap.
+    const offsets = [0, j ? 2 * g : g, j ? g : 0, j ? 2 * g : g];
+    const panels = offsets.map((inset, i) => ({
+      l: xs[i],
+      r: xs[i + 1],
+      a: a + inset,
+      b: b - inset,
+      depth: i % 2 ? short : cover,
+    }));
+    const edge = [];
+    for (const [i, f] of panels.entries()) {
+      const { l, r, a, b, depth } = f;
+      edge.push([l, a], [l + pad, a], [l + pad, a - depth], [r - pad, a - depth], [r - pad, a], [r, a]);
+      for (const y of [a, b]) crease(m, l + pad, y, r - pad, y);
+      if (i) crease(m, l, Math.max(a, panels[i - 1].a), l, Math.min(b, panels[i - 1].b));
+    }
+    const rootX = right ? xs[4] : xs[0],
+      outer = right ? xs[4] + G : 0;
+    const from = panels[1].a + g * 0.2,
+      to = h - from,
+      bevel = Math.min(0.25 * G, (to - from) / 4);
+    const glue = [
+      [rootX, from],
+      [outer, from + bevel],
+      [outer, to - bevel],
+      [rootX, to],
+    ];
+    crease(m, rootX, from, rootX, to);
+    m.glueBounds = [Math.min(rootX, outer), from, Math.max(rootX, outer), to];
+    const lower = edge.map(([x, y]) => [x, h - y]).reverse();
+    contour(m, right ? [...edge, ...glue, ...lower] : [...edge, ...lower, ...glue.reverse()]);
+    Object.assign(m, { xs, ys: [a, b], w: 2 * (L + W) + G, h, panels, pad });
+  }
+  const wrapDepths = (p) => [
+    p.endDepth || p.wrapH,
+    p.wingDepth || Math.min(p.wrapH + 0.8 * p.board, p.wrapW / 2 - p.board),
+  ];
+  function wrap(m) {
+    const { wrapL: L, wrapW: W, wrapH: H, board: g, endRadius: R, wingRadius: r } = m.p;
+    const [F, F1] = wrapDepths(m.p),
+      l = Math.max(F, F1 - g),
+      right = l + L,
+      w = l + right,
+      a = W / 2,
+      u = a + H,
+      v = u + W,
+      b = v + H,
+      h = b + a,
+      pad = g / 2;
+    // Work from the centre floor. Main end panels close OUTSIDE the shorter
+    // return tabs; the tabs' vertical scores are inset by one board thickness.
+    const ends = [];
+    function edge(side) {
+      const x = side < 0 ? l : right,
+        near = x - side * g;
+      const path = [
+        [x, 0],
+        [x, a],
+        [near, a],
+      ];
+      function tab(root, y, z, d, rad, kind) {
+        const tip = root + side * d;
+        path.push([root, y], [tip, y, rad], [tip, z, rad], [root, z]);
+        crease(m, root, y, root, z);
+        ends.push({ root, tip, y, z, kind, side });
+      }
+      tab(near, a + pad, u - pad, F1, r, 0);
+      path.push([near, u], [x, u]);
+      tab(x, u + pad, v - pad, F, R, 1);
+      path.push([x, v], [near, v]);
+      tab(near, v + pad, b - pad, F1, r, 2);
+      path.push([near, b], [x, b], [x, h]);
+      return path;
+    }
+    contour(m, [...edge(-1), ...edge(1).reverse()]);
+    for (const y of [a, u, v, b]) crease(m, l + g, y, right - g, y);
+    Object.assign(m, {
+      wrap: { ends, a, u, v, b },
+      xs: [l, right],
+      ys: [u, v],
+      w,
+      h,
+      center: [w / 2, h / 2 - H / 2, 0],
+    });
+  }
+  function pouch(m) {
+    const {
+      bagW: W,
+      bagH: H,
+      pouchStyle: joined,
+      seal: k,
+      bagRadius: r,
+      tear: e,
+      doubleCut: F,
+      zipper,
+      zipY,
+      zipW,
+      hang,
+      holeY,
+    } = m.p;
+    const gap = joined ? 0 : F * 2,
+      w = joined ? W : 2 * W + gap,
+      h = joined ? 2 * H : H;
+    const sheets = joined
+      ? [[0, 0, W, h]]
+      : [
+          [0, 0, W, H],
+          [W + gap, 0, w, H],
+        ];
+    const d = Math.min(2, k / 2),
+      notches = [];
+    for (const [x, y, right, bottom] of sheets) {
+      const heights = e ? (joined ? [e, h - e] : [e]) : [];
+      const notch = (at, dir, ys) =>
+        ys.flatMap((y) => {
+          notches.push([at, y, dir]);
+          return [
+            [at, y - dir * d],
+            [at - dir * d, y],
+            [at, y + dir * d],
+          ];
+        });
+      contour(m, [
+        [x, y, r],
+        [right, y, r],
+        ...notch(right, 1, heights),
+        [right, bottom, r],
+        [x, bottom, r],
+        ...notch(x, -1, heights.reverse()),
+      ]);
+      // Two separate films are sealed on three edges with an open mouth.
+      // On a folded web the two end seals coincide at the mouth after folding.
+      const top = joined ? y + k : y;
+      add(
+        m,
+        'seal',
+        [
+          [x + k, top],
+          [x + k, bottom - k],
+          [right - k, bottom - k],
+          [right - k, top],
+        ],
+        !!joined,
+        'seal',
+      );
+    }
+    if (joined) crease(m, 0, H, W, H);
+    for (let i = 0; i < 2; i++) {
+      const x = i && !joined ? W + gap : 0,
+        y = (value) => (i && joined ? h - value : value);
+      if (zipper)
+        for (const pos of [zipY, zipY + zipW])
+          add(
+            m,
+            'seal',
+            [
+              [x + k, y(pos)],
+              [x + W - k, y(pos)],
+            ],
+            false,
+            'zip',
+          );
+      if (hang) {
+        const cx = x + W / 2,
+          top = holeY,
+          ctrl = 3 * 0.5522847498307936;
+        const hole = add(m, 'cut', [], true, 'hole');
+        // Map handles as well as anchors through the bottom fold so both cuts register.
+        function point(dx, dy, ix = 0, iy = 0, ox = 0, oy = 0) {
+          const at = (u, v) => [cx + dx + u, y(top + dy + v)];
+          hole.ps.push([at(0, 0), at(ix, iy), at(ox, oy)]);
+        }
+        if (hang === 2) {
+          point(-13, 3, -ctrl, 0);
+          point(-3, 3, 0, 0, 0, -ctrl);
+          point(0, 0, -ctrl, 0, ctrl, 0);
+          point(3, 3, 0, -ctrl);
+          point(13, 3, 0, 0, ctrl, 0);
+          point(16, 6, 0, -ctrl, 0, ctrl);
+          point(13, 9, ctrl, 0);
+          point(-13, 9, 0, 0, -ctrl, 0);
+          point(-16, 6, 0, ctrl, 0, -ctrl);
+        } else {
+          point(3, 3, 0, -ctrl, 0, ctrl);
+          point(0, 6, ctrl, 0, -ctrl, 0);
+          point(-3, 3, 0, ctrl, 0, -ctrl);
+          point(0, 0, -ctrl, 0, ctrl, 0);
+        }
+        m.slots.push(hole);
+      }
+    }
+    Object.assign(m, {
+      w,
+      h,
+      xs: [0, W],
+      ys: [0, H],
+      pouch: { joined, sheets, notches, gap },
+      center: [W / 2, H / 2, 0],
+      dims: [W, 0, H],
+    });
+  }
+  B.catalogNet = (p) => {
+    const error = B.checkNet(p);
+    if (error) throw Error(error);
+    const dims = B.dimensionKeys(p.slian, p).map((k) => p[k]);
+    const m = {
+      p,
+      list: [],
+      lids: [],
+      slots: [],
+      dims,
+      printDims: dims,
+      title: B.options[B.styleKeys[p.slian]][p[B.styleKeys[p.slian]]],
+    };
+    if (p.slian === 7) pouch(m);
+    else if (p.caseStyle === 3) wrap(m);
+    else slotted(m);
+    return m;
+  };
+})(globalThis.Box31);

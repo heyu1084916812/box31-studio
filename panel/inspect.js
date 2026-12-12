@@ -5,7 +5,7 @@
     const { p, xs, ys, w, h } = m,
       type = p.slian,
       [a, b] = type === 0 ? ys.slice(2) : ys,
-      axis = B.dimensionKeys(type).indexOf(key),
+      axis = B.dimensionKeys(type, p).indexOf(key),
       stroke = new Path2D(),
       fill = new Path2D(),
       pins = [];
@@ -45,6 +45,82 @@
           );
           if (path) trace(path, true);
         }
+    }
+    if ((m.panels || m.wrap || m.pouch) && !['scale', 'x', 'y'].includes(key)) {
+      xray = false;
+      if (['caseStyle', 'pouchStyle', 'slian'].includes(key)) {
+        stroke.addPath(m.clip);
+        used = true;
+      } else if (key === 'board') {
+        for (const it of m.list) if (it.type === 'crease') trace(it);
+      } else if (m.panels) {
+        if (['glue', 'seamSide'].includes(key)) {
+          box(...m.glueBounds);
+          xray = true;
+        }
+        for (const [i, f] of m.panels.entries()) {
+          const { l, r, a, b, depth } = f;
+          if (axis === 2) line(l, a, l, b);
+          if (axis === i % 2) for (const y of [a, b]) line(l, y, r, y);
+          if (key === 'slot')
+            for (const x of [l + m.pad, r - m.pad]) {
+              line(x, a, x, a - depth);
+              line(x, b, x, b + depth);
+            }
+          if (key === 'overlap' && i % 2 === 0) {
+            box(l + m.pad, a - depth, r - m.pad, a - depth + p.overlap);
+            box(l + m.pad, b + depth - p.overlap, r - m.pad, b + depth);
+            xray = true;
+          }
+        }
+      } else if (m.wrap) {
+        const { ends, a, u, v, b } = m.wrap,
+          [l, r] = xs;
+        if (axis === 0) for (const y of [u, v]) line(l, y, r, y);
+        if (axis === 1) for (const x of [l, r]) line(x, u, x, v);
+        if (axis === 2) {
+          box(l, a, r, u);
+          box(l, v, r, b);
+        }
+        if (key.startsWith('end') || key.startsWith('wing')) {
+          xray = true;
+          for (const { root, tip, y, z, kind } of ends)
+            if ((kind === 1) === key.startsWith('end')) box(Math.min(root, tip), y, Math.max(root, tip), z);
+        }
+      } else {
+        const { sheets, notches, joined } = m.pouch;
+        if (axis !== -1)
+          for (const [l, y, r, b] of sheets) {
+            if (axis === 0) for (const v of [y, b]) line(l, v, r, v);
+            else for (const x of [l, r]) line(x, y, x, b);
+          }
+        if (key === 'doubleCut' && !joined) {
+          line(xs[1], 0, xs[1], h);
+          line(w - xs[1], 0, w - xs[1], h);
+        }
+        if (key === 'tear')
+          for (const [x, y, dir] of notches) {
+            line(x, y, x - dir * 5, y);
+            pins.push([x, y]);
+          }
+        if (key === 'bagRadius')
+          for (const [l, y, r, b] of sheets)
+            for (const x of [l, r])
+              for (const v of [y, b]) {
+                const d = Math.max(3, p.bagRadius);
+                box(x - d, v - d, x + d, v + d);
+              }
+        const tag =
+          key === 'seal'
+            ? 'seal'
+            : key.startsWith('zip')
+              ? 'zip'
+              : ['hang', 'holeY'].includes(key)
+                ? 'hole'
+                : '';
+        if (tag) for (const it of m.list) if (it.tag === tag) trace(it, tag === 'hole');
+      }
+      return { stroke, fill, used, xray, key, pins };
     }
     if (axis !== -1) {
       xray = false;

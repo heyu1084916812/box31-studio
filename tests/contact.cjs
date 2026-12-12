@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 let cases = 0,
   frames = 0,
   pairs = 0;
-for (const k of ['engine', 'paper', 'contour', 'fold']) require('../panel/' + k);
+for (const k of ['engine', 'paper', 'catalog', 'contour', 'fold']) require('../panel/' + k);
 const B = Box31;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   sub = (a, b) => a.map((x, i) => x - b[i]),
@@ -85,6 +85,16 @@ function cut(a, b, rings) {
   }
 }
 for (const p of [
+  ...[0, 1, 2].flatMap((caseStyle) =>
+    [0, 1].flatMap((seamSide) => [
+      { slian: 6, caseStyle, seamSide },
+      { slian: 6, caseStyle, seamSide, caseL: 150, caseW: 150, caseH: 65, board: 6, overlap: 60 },
+    ]),
+  ),
+  { slian: 6, caseStyle: 3 },
+  { slian: 6, caseStyle: 3, wrapW: 125, wrapH: 95, board: 4 },
+  { slian: 7, pouchStyle: 0, hang: 1, bagRadius: 4 },
+  { slian: 7, pouchStyle: 1, hang: 1, bagRadius: 4 },
   // The receiver on a short mirrored carton must clear the inside glue seam.
   { slian: 2, hzcd2: 70, hzkd2: 45, zzhd2: 0.25, kdhxin: 3 },
   { slian: 2, hzcd2: 130, hzkd2: 45, zzhd2: 1.5, kdhxin: 3 },
@@ -110,7 +120,7 @@ for (const p of [
   const m = B.sketch(p),
     r = B.outline(m).rings;
   cases++;
-  for (let i = 380; i <= 1000; i += 5) {
+  for (let i = p.slian >= 6 ? 0 : 380; i <= 1000; i += 5) {
     const fs = B.pieces(m, i / 1000);
     for (let j = 0; j < fs.length; j++)
       for (let k = 0; k < j; k++) {

@@ -1,6 +1,6 @@
 // Independent Illustrator adapter. No dependency on the original JSXBIN or its data folders.
 var Box31Host = (function () {
-    var mm=72/25.4, cutName='盒型工作台 · 刀线', creaseName='盒型工作台 · 压痕';
+    var mm=72/25.4, cutName='盒型工作台 · 刀线', creaseName='盒型工作台 · 压痕', sealName='盒型工作台 · 热封';
     function fail(e){return 'ERROR:'+(e.message||e);}
     function color(r,g,b){var rgb=new RGBColor();rgb.red=r;rgb.green=g;rgb.blue=b;return rgb;}
     function create(data){
@@ -13,14 +13,17 @@ var Box31Host = (function () {
             function xy(q){return [rect[0]+q[0]*mm,rect[1]-q[1]*mm];}
             var art=doc.layers[0];art.name='图稿';
             var fold=doc.layers.add(),cut=doc.layers.add();cut.name=cutName;fold.name=creaseName;
-            var red=color(224,65,57),blue=color(39,110,209);
+            var red=color(224,65,57),blue=color(39,110,209),purple=color(131,56,170),seal=null;
             for(var i=0;i<data.list.length;i++){
-                var item=data.list[i],isCut=item.type==='cut',layer=isCut?cut:fold,ps=item.ps,path=layer.pathItems.add(),points=[];
+                var item=data.list[i],isCut=item.type==='cut',isSeal=item.type==='seal';
+                if(isSeal&&!seal){seal=doc.layers.add();seal.name=sealName;}
+                var layer=isCut?cut:(isSeal?seal:fold),ps=item.ps,path=layer.pathItems.add(),points=[];
                 for(var j=0;j<ps.length;j++)points.push(xy(ps[j][0]));
-                path.setEntirePath(points);path.closed=item.closed;path.filled=false;path.stroked=true;path.strokeWidth=.4;path.strokeColor=isCut?red:blue;
-                if(!isCut)path.strokeDashes=[5,3];
+                path.setEntirePath(points);path.closed=item.closed;path.filled=false;path.stroked=true;path.strokeWidth=.4;path.strokeColor=isCut?red:(isSeal?purple:blue);
+                if(!isCut)path.strokeDashes=isSeal?[2,2]:[5,3];
                 for(var k=0;k<ps.length;k++){var p=path.pathPoints[k];p.leftDirection=xy(ps[k][1]);p.rightDirection=xy(ps[k][2]);}
             }
+            if(seal){seal.printable=false;seal.locked=true;}
             cut.printable=false;fold.printable=false;cut.locked=true;fold.locked=true;doc.activeLayer=art;doc.selection=null;app.redraw();
             return 'OK:已新建刀模文档，请在「图稿」层设计。';
         }catch(e){if(doc)try{doc.close(SaveOptions.DONOTSAVECHANGES);}catch(ignore){}return fail(e);}
@@ -43,7 +46,7 @@ var Box31Host = (function () {
             for(i=0;i<doc.layers.length;i++){
                 ly=doc.layers[i];
                 var cut=ly.name===cutName||ly.name==='刀线图层';
-                if(cut||ly.name===creaseName||ly.name==='标注图层')layers.push(ly);
+                if(cut||ly.name===creaseName||ly.name===sealName||ly.name==='标注图层')layers.push(ly);
                 if(cut&&mode==='auto')cuts.push(ly);
             }
             if(cuts.length>1)throw Error('检测到多个刀线图层，请仅保留一个专用层名，或改用画板截取。');

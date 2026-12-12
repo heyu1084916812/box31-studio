@@ -554,6 +554,12 @@ body[data-mode='flat'] #playbar {
 .legend span + span:before {
   border-bottom: 2px dashed #367dc7;
 }
+#sealKey:before {
+  border-bottom: 2px dotted #8338aa;
+}
+#dims.pouch {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .zoom,
 .view {
   background: white;
@@ -704,6 +710,55 @@ dialog {
   max-height: 85vh;
   color: var(--ink);
   box-shadow: 0 20px 80px #11223325;
+}
+#catalog {
+  width: 430px;
+}
+#category {
+  margin: 15px 0 8px;
+  width: 100%;
+}
+#templates button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 16px;
+  padding: 10px 8px;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  white-space: normal;
+}
+#templates button:hover {
+  background: #f1f6ff;
+  color: var(--blue);
+}
+#templates svg {
+  width: 24%;
+  height: 48px;
+}
+#templates strong,
+#templates small {
+  display: block;
+}
+#templates small {
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 2px;
+}
+#catalogHint,
+#pending {
+  font-size: 12px;
+  margin: 6px 0 10px;
+}
+#pending:not(:empty) {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#library {
+  color: var(--blue);
+}
+#netHint {
+  margin-top: 8px;
 }
 dialog::backdrop {
   background: #18253855;
@@ -1071,9 +1126,6 @@ body.focus3d[data-mode='fold'] #full {
 }
 #fold .rotHint {
   white-space: pre;
-}
-#projection {
-  min-width: 64px;
 }
 #fold .pane-foot {
   container-type: inline-size;

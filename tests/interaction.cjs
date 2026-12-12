@@ -221,8 +221,11 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(leaks, 0, 'magenta glue visible over the side art');
     // Use independent color swatches on the printed UVs, not just face normals.
     // Sample the same material locations before, during and after each overlap.
-    for (const lens of ['parallel', 'perspective']) {
-      const layers = await page.evaluate((lens) => {
+    for (const backend of ['software', 'webgl']) {
+      const layers = await page.evaluate((backend) => {
+        const hardware = Box31.hasWebGL;
+        if (backend === 'software') Box31.hasWebGL = () => false;
+        else if (!hardware()) throw Error('Expected WebGL 2 in Chrome');
         const B = Box31,
           N = 520,
           cn = document.createElement('canvas');
@@ -245,7 +248,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
             ctx.fillRect(x, 0, w, yt);
           }
           function render(t, yaw, pitch) {
-            const view = { yaw, pitch, lens };
+            const view = { yaw, pitch };
             c.clearRect(0, 0, N, N);
             B.folded(c, m, m.atlas, N, N, view, t, 1.05);
             const camera = B.camera(m, N, N, view, t, 1.05);
@@ -294,13 +297,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
               for (const x of [left + 12, right - 12]) sample([x, yt, -D / 2], t === 0.615 ? 1 : 0);
             }
         }
+        Box31.hasWebGL = hardware;
         return checks;
-      }, lens);
-      console.log('Verified rendered overlaps:', lens, layers);
+      }, backend);
+      console.log('Verified rendered overlaps:', backend, layers);
     }
     // Screen-space affine interpolation can pass all the corner checks yet slide
     // the middle of a texture by dozens of pixels. Probe small printed crosses.
-    const uvChecks = await page.evaluate(() => {
+    const checkUV = () => {
       const B = Box31,
         m = B.prepare(B.sketch({ slian: 2 }), { enabled: false });
       const a = m.atlas.getContext('2d'),
@@ -324,7 +328,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
         [0.8, -0.22],
         [-0.49, 0.55],
       ]) {
-        const view = { yaw, pitch, lens: 'perspective', x: 8, y: -5 };
+        const view = { yaw, pitch, x: 8, y: -5 };
         for (const z of [0.91, 1.23]) {
           const f = B.camera(m, c.width, c.height, view, 1, z);
           out.clearRect(0, 0, c.width, c.height);
@@ -339,7 +343,8 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
         }
       }
       return count;
-    });
+    };
+    const uvChecks = await page.evaluate(checkUV);
     assert.equal(uvChecks, 72);
     console.log('Perspective UV marks:', uvChecks);
     // Measure the transforms used for the round fruit in physical sheet units.
@@ -382,6 +387,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
           window.shot = {
             ...view,
             scale: f.s,
+            distance: f.distance,
             orientation: f.cam,
             center: f.toScreen(f.center),
             point: f.toScreen(f.faces[1].poly[0]),
@@ -405,8 +411,8 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       await page.waitForFunction(() => !document.querySelector('#model').dataset.orbit);
       await wait();
     };
-    assert.equal(first.lens, 'perspective');
-    assert.equal(await page.inputValue('#projection'), 'perspective');
+    assert(Number.isFinite(first.distance));
+    assert.equal(await page.locator('#projection').count(), 0);
     for (const t of [0, 12, 38, 58, 82, 90, 95, 100]) {
       await stage(t);
       assert.deepEqual(await read(), first, 'camera/face moved during manual scrub');
@@ -423,11 +429,11 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await page.keyboard.press('f');
     await wait();
     assert.deepEqual(await read(), first);
-    await page.selectOption('#projection', 'parallel');
-    await wait();
-    assert.equal((await read()).lens, 'parallel');
-    await page.selectOption('#projection', 'perspective');
-    await wait();
+    for (const name of ['iso', 'front', 'back', 'top', 'bottom', 'under', 'product']) {
+      await page.selectOption('#angle', name);
+      await wait();
+      assert.equal((await read()).distance, first.distance, 'preset changed the lens: ' + name);
+    }
     assert.deepEqual(await read(), first);
     await page.keyboard.down('Alt');
     await swipe('right', 30, 0);
@@ -491,9 +497,9 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert(close((await read()).pitch, -Math.PI / 2), 'folding changed the viewing angle');
     await page.selectOption('#angle', 'front');
     await wait();
-    assert.equal((await read()).lens, 'parallel');
+    assert.equal((await read()).distance, first.distance);
     await swipe('left', 0, poleDrag);
-    assert(close((await read()).pitch, Math.PI / 2), 'parallel stopped short of top');
+    assert(close((await read()).pitch, Math.PI / 2), 'front preset stopped short of top');
     await stage(100);
     await page.selectOption('#angle', 'bottom');
     await wait();
@@ -575,7 +581,9 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       };
     });
     await host.goto(url);
-    await host.waitForFunction(() => document.querySelector('#projection').value === 'parallel');
+    await host.waitForFunction(() => document.querySelector('#metrics').textContent.includes('374.5'));
+    assert.equal(await host.evaluate(() => Box31.hasWebGL()), false);
+    assert.equal(await host.evaluate(checkUV), 72, 'software projection lost artwork registration');
     await host.check('#live');
     await host.waitForSelector('#syncState[data-live="true"]', { timeout: 2000 });
     await host.fill('#opt-scale', '125');

@@ -1,5 +1,4 @@
-// Single offline WebGL2 pass for perspective-correct artwork. The CPU supplies
-// the same millimetre faces and BSP order as the parallel Canvas renderer.
+// One perspective pipeline for WebGL 2 and software-only Illustrator hosts.
 (function (B) {
   'use strict';
   const vertex = `#version 300 es
@@ -42,6 +41,62 @@
       result = vec4(color * ink.a, ink.a);
     }`;
 
+  // Highlight paths stay separate from the printable artwork. Two half-textures
+  // hold the regular overlay and its dashed through-view for hidden folds.
+  function overlay(m, mark, s) {
+    const k = 1152 / Math.max(m.w, m.h),
+      a = document.createElement('canvas');
+    a.width = Math.max(1, Math.round(m.w * k));
+    a.height = 2 * Math.max(1, Math.round(m.h * k));
+    const ctx = a.getContext('2d');
+    ctx.scale(a.width / m.w, a.height / (2 * m.h));
+    for (const ghost of [false, true]) {
+      if (ghost && !mark.xray) break;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, m.w, m.h);
+      ctx.clip();
+      B.highlight(ctx, m, mark, s, ghost);
+      ctx.restore();
+      ctx.translate(0, m.h);
+    }
+    return a;
+  }
+  function mesh(W, H, frame, sorted, mark, t) {
+    const vertices = [],
+      calls = [];
+    function append(f) {
+      const side = frame.facing(f);
+      if (Math.abs(side) < 0.0001) return;
+      const first = vertices.length / 5;
+      // Invert the actual tangent basis, not a unit-vector approximation:
+      // BSP intersections, caliper relief and flexible tabs share the same UVs.
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const uu = dot(f.u, f.u),
+        vv = dot(f.v, f.v),
+        uv = dot(f.u, f.v),
+        det = uu * vv - uv * uv;
+      if (det < 1e-12) return;
+      for (const p of f.poly) {
+        const [x, y, w] = frame.project(p),
+          d = p.map((v, i) => v - f.o[i]);
+        const du = dot(d, f.u),
+          dv = dot(d, f.v);
+        vertices.push(
+          ((2 * frame.cx) / W - 1) * w + (2 * x) / W,
+          (1 - (2 * frame.cy) / H) * w - (2 * y) / H,
+          w,
+          (du * vv - dv * uv) / det,
+          (dv * uu - du * uv) / det,
+        );
+      }
+      calls.push({ f, first, side });
+    }
+    sorted.forEach(append);
+    const n = calls.length;
+    if (mark?.used && mark.xray && t > 0.18) frame.faces.forEach(append);
+    return { vertices, calls, n };
+  }
   function create() {
     const surface = document.createElement('canvas');
     const gl = surface.getContext('webgl2', { alpha: true, antialias: true, depth: false, stencil: false });
@@ -53,6 +108,7 @@
     });
     surface.addEventListener('webglcontextrestored', () => {
       renderer = undefined;
+      window.dispatchEvent(new Event('box31-gpu-restored'));
     });
     const program = gl.createProgram();
     for (const [type, src] of [
@@ -114,27 +170,9 @@
       if (!unit) gl.generateMipmap(gl.TEXTURE_2D);
       image.width = image.height = 1;
     }
-    // Highlight paths stay separate from the printable artwork. Two half-textures
-    // hold the regular overlay and its dashed through-view for hidden folds.
     function labels(m, mark, s) {
       if (!mark?.used || (lastMark === mark && s === lastScale)) return;
-      const k = 1152 / Math.max(m.w, m.h),
-        a = document.createElement('canvas');
-      a.width = Math.max(1, Math.round(m.w * k));
-      a.height = 2 * Math.max(1, Math.round(m.h * k));
-      const ctx = a.getContext('2d');
-      ctx.scale(a.width / m.w, a.height / (2 * m.h));
-      for (const ghost of [false, true]) {
-        if (ghost && !mark.xray) break;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, m.w, m.h);
-        ctx.clip();
-        B.highlight(ctx, m, mark, s, ghost);
-        ctx.restore();
-        ctx.translate(0, m.h);
-      }
-      upload(1, a);
+      upload(1, overlay(m, mark, s));
       lastMark = mark;
       lastScale = s;
     }
@@ -155,38 +193,7 @@
       labels(m, mark, frame.s);
       gl.uniform2f(u.sheet, m.w, m.h);
       gl.uniform1i(u.marked, mark?.used ? 1 : 0);
-      const vertices = [],
-        calls = [];
-      function append(f) {
-        const side = frame.facing(f);
-        if (Math.abs(side) < 0.0001) return;
-        const first = vertices.length / 5;
-        // Invert the actual tangent basis, not a unit-vector approximation:
-        // BSP intersections, caliper relief and flexible tabs share the same UVs.
-        const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        const uu = dot(f.u, f.u),
-          vv = dot(f.v, f.v),
-          uv = dot(f.u, f.v),
-          det = uu * vv - uv * uv;
-        if (det < 1e-12) return;
-        for (const p of f.poly) {
-          const [x, y, w] = frame.project(p),
-            d = p.map((v, i) => v - f.o[i]);
-          const du = dot(d, f.u),
-            dv = dot(d, f.v);
-          vertices.push(
-            ((2 * frame.cx) / W - 1) * w + (2 * x) / W,
-            (1 - (2 * frame.cy) / H) * w - (2 * y) / H,
-            w,
-            (du * vv - dv * uv) / det,
-            (dv * uu - du * uv) / det,
-          );
-        }
-        calls.push({ f, first, side });
-      }
-      sorted.forEach(append);
-      const n = calls.length;
-      if (mark?.used && mark.xray && t > 0.18) frame.faces.forEach(append);
+      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STREAM_DRAW);
       gl.uniform1i(u.ghost, 0);
       calls.forEach(({ f, first, side }, i) => {
@@ -204,7 +211,7 @@
     };
   }
   let renderer;
-  B.hasPerspective = () => {
+  B.hasWebGL = () => {
     if (renderer === undefined) {
       try {
         renderer = create();
@@ -215,5 +222,126 @@
     }
     return !!renderer;
   };
-  B.renderPerspective = (...args) => renderer(...args);
+  // Convex BSP fragments: interpolate (u/w, v/w, 1/w) across each scanline.
+  // No affine texture approximation and no second camera on hosts without WebGL.
+  function pixels(canvas) {
+    const { width, height } = canvas;
+    const data = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+    canvas.width = canvas.height = 1;
+    return { data, width, height };
+  }
+  function software() {
+    const canvas = document.createElement('canvas'),
+      ctx = canvas.getContext('2d');
+    let buffer, source, ink, label, lastMark, scale;
+    return (c, m, atlas, W, H, frame, sorted, mark, t) => {
+      const tr = c.getTransform(),
+        preview = c.canvas.isConnected;
+      const k = preview ? Math.min(1, Math.sqrt(1000000 / (W * H * tr.a * tr.d))) : 1;
+      const width = Math.max(1, Math.round(W * tr.a * k)),
+        height = Math.max(1, Math.round(H * tr.d * k));
+      if (!buffer || canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+        buffer = ctx.createImageData(width, height);
+      } else buffer.data.fill(0);
+      if (source !== atlas) {
+        source = atlas;
+        ink = pixels(B.cropped({ ...m, atlas }));
+      }
+      if (mark?.used && (lastMark !== mark || scale !== frame.s)) {
+        label = pixels(overlay(m, mark, frame.s));
+        lastMark = mark;
+        scale = frame.s;
+      } else if (!mark?.used) label = lastMark = null;
+      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t),
+        out = buffer.data;
+      const mix = (a, b, r) => a + (b - a) * r;
+      const hit = (r, u, v) => r && u >= r[0] && v >= r[1] && u <= r[0] + r[2] && v <= r[1] + r[3];
+      calls.forEach(({ f, first, side }, index) => {
+        const ghost = index >= n,
+          dark = frame.shade(f, side);
+        const pts = f.poly.map((_, j) => {
+          const i = (first + j) * 5,
+            inv = 1 / vertices[i + 2];
+          return [
+            ((1 + vertices[i] * inv) * width) / 2,
+            ((1 - vertices[i + 1] * inv) * height) / 2,
+            vertices[i + 3] * inv,
+            vertices[i + 4] * inv,
+            inv,
+          ];
+        });
+        const ys = pts.map((p) => p[1]),
+          end = Math.min(height, Math.ceil(Math.max(...ys) - 0.5));
+        for (let y = Math.max(0, Math.ceil(Math.min(...ys) - 0.5)); y < end; y++) {
+          let l, r;
+          for (let i = 0; i < pts.length; i++) {
+            const a = pts[i],
+              b = pts[(i + 1) % pts.length];
+            if (a[1] > y + 0.5 === b[1] > y + 0.5) continue;
+            const t = (y + 0.5 - a[1]) / (b[1] - a[1]);
+            const q = [mix(a[0], b[0], t), mix(a[2], b[2], t), mix(a[3], b[3], t), mix(a[4], b[4], t)];
+            if (!l) l = q;
+            else r = q;
+          }
+          if (!r) continue;
+          if (l[0] > r[0]) [l, r] = [r, l];
+          const until = Math.min(width, Math.ceil(r[0] - 0.5));
+          for (let x = Math.max(0, Math.ceil(l[0] - 0.5)); x < until; x++) {
+            const t = (x + 0.5 - l[0]) / (r[0] - l[0]),
+              w = 1 / mix(l[3], r[3], t);
+            const u = mix(l[1], r[1], t) * w,
+              v = mix(l[2], r[2], t) * w;
+            if (
+              u < 0 ||
+              u >= m.w ||
+              v < 0 ||
+              v >= m.h ||
+              hit(f.exclude?.[0], u, v) ||
+              hit(f.exclude?.[1], u, v)
+            )
+              continue;
+            const a = u / m.w,
+              b = v / m.h,
+              d = (y * width + x) * 4;
+            if (!ghost) {
+              const i = (Math.floor(b * ink.height) * ink.width + Math.floor(a * ink.width)) * 4;
+              if (ink.data[i + 3] < 128) continue;
+              out[d] = mix(side < 0 ? 233 : ink.data[i], 23, dark);
+              out[d + 1] = mix(side < 0 ? 229 : ink.data[i + 1], 26, dark);
+              out[d + 2] = mix(side < 0 ? 217 : ink.data[i + 2], 36, dark);
+              out[d + 3] = 255;
+            }
+            if (label) {
+              const j =
+                (Math.floor(((b + Number(ghost)) * label.height) / 2) * label.width +
+                  Math.floor(a * label.width)) *
+                4;
+              const opacity = label.data[j + 3] / 255;
+              if (!opacity) continue;
+              const alpha = opacity + ((1 - opacity) * out[d + 3]) / 255;
+              for (let q = 0; q < 3; q++) out[d + q] = mix(out[d + q], label.data[j + q], opacity / alpha);
+              out[d + 3] = alpha * 255;
+            }
+          }
+        }
+      });
+      ctx.putImageData(buffer, 0, 0);
+      c.drawImage(canvas, 0, 0, W, H);
+      if (!preview && width * height > 1000000) {
+        canvas.width = canvas.height = 1;
+        buffer = null;
+      }
+    };
+  }
+  let fallback;
+  B.renderPerspective = (...args) => {
+    if (B.hasWebGL()) {
+      fallback = null;
+      return renderer(...args);
+    }
+    if (!fallback) fallback = software();
+    return fallback(...args);
+  };
 })(globalThis.Box31);

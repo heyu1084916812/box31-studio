@@ -282,7 +282,7 @@ for (const slian of [0, 1, 2, 3, 4, 5]) {
             [f.cam, 0, 0],
           ]) {
             const [x, y] = f.toScreen(axis.map((v, i) => v + f.center[i]));
-            assert(near(x - cx, dx) && near(y - cy, dy), 'non-uniform orthographic scale');
+            assert(near(x - cx, dx) && near(y - cy, dy), 'non-uniform scale at orbit centre');
           }
           views++;
         }
@@ -306,7 +306,15 @@ for (const [hzcd2, hzkd2, hzgd2] of [
       for (const preset of ['iso', 'under', 'front', 'back']) {
         const f = B.camera(m, 862, 930, { ...B.preset(preset), x: 19, y: -23 }, t, zoom);
         const front = f.faces.find((q) => q.name === '正面');
-        const [a, b, c] = front.poly.map(f.toScreen);
+        // Remove only the independently computed perspective divide to compare
+        // foreshortening. Near and far edges are NOT equal in screen pixels.
+        const [a, b, c] = front.poly.map((point) => {
+          const [x, y] = f.toScreen(point),
+            depth = point.reduce((n, v, i) => n + (v - f.center[i]) * f.cam[i], 0);
+          const w = 1 - depth / f.distance;
+          assert(Number.isFinite(f.distance) && w > 0);
+          return [(x - f.cx) * w, (y - f.cy) * w];
+        });
         const length = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
         const w = length(a, b) / front.rect[2],
           h = length(b, c) / front.rect[3];
@@ -328,8 +336,8 @@ let stable = 0;
 for (const slian of [0, 1, 2, 3, 4, 5]) {
   const m = B.sketch({ slian });
   m.outline = B.outline(m);
-  for (const lens of ['perspective', 'parallel']) {
-    const v = { ...B.preset('product'), lens, x: 23, y: -14 },
+  for (const preset of ['product', 'under']) {
+    const v = { ...B.preset(preset), x: 23, y: -14 },
       W = 613.4,
       H = 452;
     const first = B.camera(m, W, H, v, 1);
@@ -339,7 +347,7 @@ for (const slian of [0, 1, 2, 3, 4, 5]) {
     const portrait = B.camera(m, H, W, v, 1);
     assert.equal(first.distance, portrait.distance, 'resizing changed the camera distance');
     assert.equal(first.s, portrait.s, 'rotating viewport stretched the model');
-    if (lens === 'perspective') {
+    {
       assert(near(first.distance * first.s, H / (2 * Math.tan((35 * Math.PI) / 360))), '35 degree gate');
       const at = (z) => first.center.map((x, i) => x + first.cam[i] * z + first.right[i] * 10);
       assert(first.toScreen(at(5))[0] > first.toScreen(at(-5))[0], 'missing perspective divide');

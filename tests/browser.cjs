@@ -59,6 +59,92 @@ const { pathToFileURL } = require('url');
       assert(!(await page.locator('#play').isDisabled()));
       if (t === 0) await snap('airplane');
     }
+    await page.click('#library');
+    assert.equal(await page.locator('#category option').count(), 7);
+    assert.equal(await page.locator('#templates button').count(), 4);
+    await snap('library');
+    await page.click('#templates button:has-text("0202")');
+    await wait();
+    assert.match(await page.innerText('#metrics'), /950 × 360/);
+    await page.fill('#opt-overlap', '44');
+    await wait();
+    assert.match(await page.innerText('#metrics'), /950 × 384/);
+    assert.match(await page.innerText('#flat .inspect'), /搭接.*44/);
+    await snap('overlap');
+    await page.click('#undo');
+    await wait();
+    assert.equal(await page.inputValue('#opt-overlap'), '20');
+    await page.fill('#opt-overlap', '182');
+    await wait();
+    assert(await page.isDisabled('#export'));
+    await page.fill('#opt-overlap', '24');
+    await wait();
+    assert(!(await page.isDisabled('#export')));
+    await page.selectOption('#opt-caseStyle', '3');
+    await page.click('#closeBox');
+    await snap('wrap');
+    await page.click('#library');
+    await page.selectOption('#category', '1');
+    await page.click('#templates button:has-text("双片")');
+    await wait();
+    assert.match(await page.innerText('#metrics'), /310 × 200/);
+    assert((await page.isVisible('#sealKey')) && (await page.isHidden('#creaseKey')));
+    await page.click('#extra summary');
+    await page.selectOption('#opt-hang', '1');
+    await page.selectOption('#opt-zipper', '1');
+    await page.fill('#opt-bagRadius', '5');
+    await page.keyboard.press('Enter');
+    await snap('pouch');
+    await page.selectOption('#opt-pouchStyle', '1');
+    await page.click('#closeBox');
+    await wait();
+    assert.match(await page.innerText('#metrics'), /150 × 400/);
+    assert((await page.isVisible('#sealKey')) && (await page.isVisible('#creaseKey')));
+    const checks = await page.evaluate(() => {
+      const B = Box31;
+      let marks = 0;
+      for (const [, templates] of B.library)
+        for (const [, params] of templates) {
+          if (params.slian < 6) continue;
+          const m = B.prepare(B.sketch({ ...params, zipper: 1, hang: 1, bagRadius: 4 }), {
+            enabled: true,
+            sample: true,
+          });
+          for (const key of [...B.dimensionKeys(params.slian, m.p), ...B.catalogFields(m.p).flat()]) {
+            if (!B.inspect(m, key).used) throw Error('missing inspection: ' + key);
+            marks++;
+          }
+          if (!m.pouch) continue;
+          const crop = B.cropped(m),
+            ctx = crop.getContext('2d');
+          function alpha(x, y) {
+            return ctx.getImageData((x * crop.width) / m.w, (y * crop.height) / m.h, 1, 1).data[3];
+          }
+          if (alpha(75, 8) !== 0 || alpha(75, 40) !== 255) throw Error('pouch hole mask');
+          if (m.pouch.joined) {
+            if (alpha(75, 392) !== 0) throw Error('back hole');
+          } else if (alpha(155, 100) !== 0 || alpha(235, 8) !== 0 || alpha(235, 40) !== 255)
+            throw Error('pouch film mask');
+        }
+      return marks;
+    });
+    console.log('New controls, highlights and film alpha:', checks);
+    await page.click('#extra summary');
+    await page.setViewportSize({ width: 345, height: 580 });
+    await page.click('#library');
+    await page.selectOption('#category', '3');
+    await snap('library-narrow');
+    assert(
+      await page.evaluate(() => {
+        const d = document.querySelector('#catalog');
+        return d.scrollWidth <= d.clientWidth;
+      }),
+    );
+    await page.click('#templates button:has-text("吊口盒")');
+    await wait();
+    assert(!(await page.isDisabled('#play')));
+    await page.setViewportSize({ width: 1500, height: 930 });
+    await page.click('#reset');
     await page.selectOption('#opt-slian', '1');
     await page.setInputFiles('#fileInput', {
       name: '对位测试.svg',
@@ -103,4 +189,3 @@ const { pathToFileURL } = require('url');
   console.error(e);
   process.exitCode = 1;
 });
-

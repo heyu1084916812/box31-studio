@@ -277,8 +277,9 @@
   const dimensionKeys = (t) =>
     t === 0 ? ['hzcd', 'hzkd', 'hzgd'] : t === 5 ? ['zxcd', 'zxkd', 'zxgd'] : ['hzcd2', 'hzkd2', 'hzgd2'];
   function sketch(input = {}) {
-    const p = { ...B.defaults, ...input },
-      paper = makePaper(),
+    const p = { ...B.defaults, ...input };
+    if (p.slian === 6 || p.slian === 7) return B.catalogNet(p);
+    const paper = makePaper(),
       { v, xs, ys } = B.compute(p, paper);
     const list = paper.list
       .filter((o) => o.ps.length > 1)
@@ -331,12 +332,12 @@
       h = fmt(m.h);
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" overflow="visible" fill="none" stroke-width="0.14" stroke-linejoin="round">
-<title>${B.options.slian[m.p.slian]} ${m.dims.join(' × ')} mm</title>
+<title>${m.title || B.options.slian[m.p.slian]} ${(m.printDims || m.dims).join(' × ')} mm</title>
 <metadata>DESIGN_TEMPLATE · REQUIRES_MANUFACTURER_REVIEW</metadata>
-${['cut', 'crease']
+${(m.pouch ? ['cut', 'crease', 'seal'] : ['cut', 'crease'])
   .map(
     (t) =>
-      `<g id="${t === 'cut' ? 'LAYER_CUT' : 'LAYER_CREASE'}" stroke="${t === 'cut' ? '#e24d45' : '#247dcc'}" ${t === 'crease' ? 'stroke-dasharray="2 1"' : ''}>\n` +
+      `<g id="LAYER_${t.toUpperCase()}" stroke="${t === 'cut' ? '#e24d45' : t === 'seal' ? '#8338aa' : '#247dcc'}" ${t !== 'cut' ? 'stroke-dasharray="2 1"' : ''}>\n` +
       m.list
         .filter((it) => it.type === t)
         .map((it, i) => `<path id="${t}_${i + 1}" d="${path(it)}"/>`)

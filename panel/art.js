@@ -161,6 +161,33 @@
       for (const d of [-43, 43]) star(w / 2 + d, h / 2, 4, cream);
     }
     rect(0, 0, m.w, m.h, orange);
+    if (m.pouch) {
+      const [W, , H] = m.dims;
+      unit(0, 0, W, H, front);
+      if (m.pouch.joined) unit(0, H, W, H, back, Math.PI);
+      else unit(W + m.pouch.gap, 0, W, H, back);
+      return;
+    }
+    if (m.wrap) {
+      const [l, r] = m.xs,
+        { a, u, v, b } = m.wrap;
+      unit(l, 0, r - l, a, lid);
+      unit(l, a, r - l, u - a, front);
+      unit(l, u, r - l, v - u, back, Math.PI);
+      unit(l, v, r - l, b - v, front, Math.PI);
+      unit(l, b, r - l, m.h - b, lid, Math.PI);
+      return;
+    }
+    if (m.panels) {
+      for (const [i, { l, r, a, b, depth }] of m.panels.entries()) {
+        unit(l, a, r - l, b - a, [front, side, back, side][i]);
+        for (const y of [a - depth, b]) {
+          if (i % 2) rect(l, y, r - l, depth, lime);
+          else unit(l, y, r - l, depth, lid, (i === 2) === (y === b) ? 0 : Math.PI);
+        }
+      }
+      return;
+    }
     if (m.p.slian === 0) {
       const [l, r] = m.xs,
         [a, b, d, e] = m.ys;
