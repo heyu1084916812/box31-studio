@@ -1051,3 +1051,56 @@ body.focus3d[data-mode='fold'] #full {
 #seeLock:hover {
   background: #dfeaff;
 }
+
+/* Keep orbit controls usable in the narrow Illustrator dock. */
+.orbitTools,
+.orbitTools label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.orbitTools label {
+  cursor: pointer;
+  gap: 5px;
+  min-height: 29px;
+}
+.orbitTools input {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+}
+#fold .pane-foot {
+  gap: 8px;
+}
+#fold .hint {
+  white-space: nowrap;
+  gap: 0;
+}
+#fold .hint i {
+  margin-right: 6px;
+}
+#fold .rotHint {
+  white-space: pre;
+}
+@media (max-width: 1160px) {
+  body[data-mode='both'] .rotHint {
+    display: none;
+  }
+}
+@media (max-width: 408px) {
+  #fold .rotHint {
+    display: none;
+  }
+  .orbitTools {
+    gap: 7px;
+  }
+}
+@media (max-width: 335px) {
+  #fold .hint {
+    font-size: 10px;
+  }
+  #fold .pane-foot {
+    padding: 0 8px;
+  }
+}

@@ -90,7 +90,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
               m.atlas,
               360,
               380,
-              custom || { yaw: under ? -0.25 : 2, pitch: under ? -1.55 : 0.18 },
+              custom || (under ? B.preset('under') : { yaw: 2.57, pitch: 0.58 }),
               t,
               1.19,
             );
@@ -105,8 +105,8 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
         render(0, true, [0.52, 0.665, 0.76, 0.82, 0.86, 0.925, 0.955, 1]),
         render(2, false, [0.6, 0.72, 0.78, 0.83, 0.87, 0.92, 0.95, 1]),
         render(0, false, [0.58, 0.72, 0.78, 0.83, 0.87, 0.92, 0.95, 1]),
-        render(0, false, [0.27, 0.395, 0.51, 0.64, 0.735, 0.81, 0.94, 1], { yaw: 0.17, pitch: 0.04 }),
-        render(0, false, [0.69, 0.727, 0.757, 0.79, 0.83, 0.88, 0.955, 1], { yaw: 0.86, pitch: -0.27 }),
+        render(0, false, [0.27, 0.395, 0.51, 0.64, 0.735, 0.81, 0.94, 1], { yaw: 0.74, pitch: 0.44 }),
+        render(0, false, [0.69, 0.727, 0.757, 0.79, 0.83, 0.88, 0.955, 1], { yaw: 1.43, pitch: 0.13 }),
       ];
     });
     for (let i = 0; i < imgs.length; i++)
@@ -122,14 +122,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#f1f3f7';
       ctx.fillRect(0, 0, c.width, c.height);
-      const bottomView = { yaw: -0.32, pitch: -1.68 };
+      const bottomView = { yaw: 0.25, pitch: -1.28 };
       const rows = [
         [[0.545, 0.625, 0.67], ['凹片先折入', '左右侧翼向内折', '两翼覆盖凹片两端'], bottomView],
         [[0.82, 0.925, 1], ['凸片压在两翼外侧', '一起下压，凸舌入凹口', '回弹后凸舌留在内侧'], bottomView],
         [
           [0.85, 0.93, 1],
           ['大盖落向已收拢的侧翼', '盖舌贴内壁滑入', '上盖合拢'],
-          { yaw: 1.93, pitch: 0.08 },
+          { yaw: 2.5, pitch: 0.48 },
         ],
       ];
       rows.forEach(([times, labels, view], r) => {
@@ -211,7 +211,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       let leak = 0;
       for (const yaw of [-Math.PI / 2, -1, -2.2]) {
         out.clearRect(0, 0, 540, 540);
-        B.folded(out, m, m.atlas, 540, 540, { yaw: yaw - 0.57, pitch: -0.4 }, 1, 1.1);
+        B.folded(out, m, m.atlas, 540, 540, { yaw, pitch: 0 }, 1, 1.1);
         const data = out.getImageData(0, 0, 540, 540).data;
         for (let i = 0; i < data.length; i += 4)
           if (data[i] > 100 && data[i + 1] < 50 && data[i + 2] > 95 && data[i + 3] > 220) leak++;
@@ -244,7 +244,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
           ctx.fillRect(x, 0, w, yt);
         }
         function render(t, yaw, pitch) {
-          const view = { yaw: yaw - 0.57, pitch: pitch - 0.4 };
+          const view = { yaw, pitch };
           c.clearRect(0, 0, N, N);
           B.folded(c, m, m.atlas, N, N, view, t, 1.05);
           const camera = B.camera(m, N, N, view, t, 1.05);
@@ -296,6 +296,34 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       return checks;
     });
     console.log('Verified rendered overlaps:', layers);
+    // Measure the transforms used for the round fruit in physical sheet units.
+    // This detects distortions baked into the sample before 3D projection.
+    const motifs = await page.evaluate(() => {
+      const proto = CanvasRenderingContext2D.prototype,
+        ellipse = proto.ellipse;
+      let sheet,
+        count = 0;
+      try {
+        proto.ellipse = function (...args) {
+          const { a, b, c, d } = this.getTransform();
+          const sx = sheet.w / this.canvas.width,
+            sy = sheet.h / this.canvas.height;
+          if (Math.abs(Math.hypot(a * sx, b * sy) - Math.hypot(c * sx, d * sy)) > 1e-6)
+            throw Error('stretched sample motif');
+          count++;
+          return ellipse.apply(this, args);
+        };
+        for (const hzgd2 of [90, 160, 225]) {
+          sheet = Box31.sketch({ slian: 2, hzgd2 });
+          Box31.prepare(sheet, { enabled: true, sample: true });
+        }
+      } finally {
+        proto.ellipse = ellipse;
+      }
+      return count;
+    });
+    assert(motifs > 100);
+    console.log('Uniform sample transforms:', motifs);
     // Exercise real pointer capture and native wheel events, not just the matrix math.
     await page.selectOption('#angle', 'iso');
     await stage(100);
@@ -308,6 +336,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
           window.shot = {
             ...view,
             scale: f.s,
+            orientation: f.cam,
             center: f.toScreen(f.center),
             point: f.toScreen(f.faces[1].poly[0]),
           };
@@ -366,6 +395,41 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await page.mouse.dblclick(x, y);
     await wait();
     assert.deepEqual(await read(), first, 'reset did not restore view');
+    // Reproduce the actual footer selector and the shortcut above the preview.
+    await page.click('#checkBottom');
+    await wait();
+    assert.equal(await page.inputValue('#angle'), 'under');
+    const under = await read();
+    assert(close(under.orientation[1], 0.5), 'bottom preset too steep');
+    await stage(16);
+    assert.deepEqual((await read()).orientation, under.orientation, 'fold slider rotated the chosen view');
+    await stage(100);
+    await swipe('left', 0, -131);
+    assert(Math.abs((await read()).pitch) < 0.62, 'orbit guard failed');
+    await page.check('#freeOrbit');
+    await swipe('left', 0, -106);
+    assert((await read()).pitch < -1.16, 'free orbit did not reach the underside');
+    await page.uncheck('#freeOrbit');
+    await wait();
+    assert(Math.abs((await read()).pitch) < 0.62);
+    await page.selectOption('#angle', 'bottom');
+    await wait();
+    assert(close((await read()).orientation[1], 1));
+    await page.selectOption('#angle', 'top');
+    await wait();
+    assert(close((await read()).orientation[1], -1));
+    await page.click('#fit3d');
+    await stage(16);
+    const startAngle = await read();
+    await swipe('left', 15, 0);
+    const held = await read();
+    assert(close(held.orientation[1], startAngle.orientation[1]), 'jump when taking over');
+    await stage(100);
+    assert.deepEqual((await read()).orientation, held.orientation, 'manual angle drifted during folding');
+    await page.click('#fit3d');
+    await wait();
+    assert.deepEqual(await read(), first, 'restore after custom orbit');
+    assert.equal(await page.isChecked('#freeOrbit'), false);
     await page.click('#spin');
     await wait();
     await swipe('left', 22, 0);
@@ -392,6 +456,10 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await page.setViewportSize({ width: 320, height: 500 });
     await page.click('nav button[data-mode=fold]');
     await snap('narrowBottom');
+    assert(
+      await page.locator('#fold .pane-foot').evaluate((el) => el.scrollWidth <= el.clientWidth),
+      'orbit controls overflow the narrow dock',
+    );
     assert(!errors.length, errors.join(','));
     console.log('Slot alpha, highlights, folding views OK');
     const host = await browser.newPage({ viewport: { width: 1100, height: 755 } });

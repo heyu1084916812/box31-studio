@@ -48,7 +48,7 @@
     art = { enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
   const plan = { x: 0, y: 0, z: 1, lines: true, dims: true },
-    view = { yaw: 0, pitch: 0, z: 1, x: 0, y: 0 };
+    view = { ...B.preset('iso'), intro: true, z: 1, x: 0, y: 0 };
   const history = [],
     future = [];
   let toastTimer,
@@ -591,7 +591,8 @@
     schedule();
   }
   function resetView() {
-    Object.assign(view, { yaw: 0, pitch: 0, z: 1, x: 0, y: 0 });
+    Object.assign(view, B.preset('iso'), { intro: true, z: 1, x: 0, y: 0 });
+    $('freeOrbit').checked = false;
     $('angle').value = 'iso';
     spinning = false;
     $('spin').setAttribute('aria-pressed', 'false');
@@ -609,6 +610,7 @@
     };
   // Pan is in CSS pixels; camera scale is independent of devicePixelRatio.
   function zoom(obj, factor, x = 0, y = 0) {
+    if (obj === view) takeOrbit();
     const z = Math.max(0.25, Math.min(6, obj.z * factor)),
       ratio = z / obj.z;
     obj.x = x + (obj.x - x) * ratio;
@@ -618,7 +620,23 @@
   }
   $('plus').onclick = () => zoom(plan, 1.2);
   $('minus').onclick = () => zoom(plan, 1 / 1.2);
+  // Store the actual on-screen angles when taking over an in-progress fold.
+  function takeOrbit() {
+    if (view.intro) Object.assign(view, B.orientation(view, progress), { intro: false });
+  }
+  function pitchLimit(value) {
+    const max = $('freeOrbit').checked ? Math.PI / 2 : Math.atan(Math.SQRT1_2);
+    return Math.max(-max, Math.min(max, value));
+  }
+  $('freeOrbit').onchange = () => {
+    if (!$('freeOrbit').checked && pitchLimit(view.pitch) !== view.pitch) {
+      view.pitch = pitchLimit(view.pitch);
+      $('angle').value = 'custom';
+      schedule();
+    }
+  };
   function move(id, dx, dy, pan = false) {
+    if (id === 'model') takeOrbit();
     if (id === 'plan' || pan) {
       const target = id === 'plan' ? plan : view;
       target.x += dx;
@@ -628,8 +646,8 @@
         spinning = false;
         $('spin').setAttribute('aria-pressed', 'false');
       }
-      view.yaw -= dx * 0.011;
-      view.pitch = Math.max(-Math.PI / 2 - 0.4, Math.min(Math.PI / 2 - 0.4, view.pitch + dy * 0.011));
+      view.yaw -= dx * 0.009;
+      view.pitch = pitchLimit(view.pitch + dy * 0.006);
       $('angle').value = 'custom';
     }
     schedule();
@@ -692,16 +710,8 @@
     const a = $('angle').value;
     resetView();
     $('angle').value = a;
-    const q = {
-      iso: [0.57, 0.4],
-      front: [0, 0],
-      back: [Math.PI, 0],
-      top: [0, Math.PI / 2 - 0.001],
-      bottom: [0, -Math.PI / 2 + 0.001],
-      under: [0.36, -1.08],
-    }[a];
-    view.yaw = q[0] - 0.57;
-    view.pitch = q[1] - 0.4;
+    Object.assign(view, B.preset(a), { intro: false });
+    $('freeOrbit').checked = a === 'top' || a === 'bottom';
     schedule();
   };
   $('seeLock').onclick = () => {
@@ -711,8 +721,8 @@
     if (!lid) return notice('当前参数没有匹配的插锁舌与开口。');
     stop();
     resetView();
-    view.yaw = (lid.side === 0 ? Math.PI - 0.5 : 0.5) - 0.57;
-    view.pitch = -lid.sign * 0.89 - 0.4;
+    Object.assign(view, B.preset(lid.sign < 0 ? 'iso' : 'under'), { intro: false });
+    if (lid.side === 0) view.yaw = Math.PI - view.yaw;
     $('angle').value = 'custom';
     if (mode === 'flat') setMode(narrow ? 'fold' : 'both');
     scrub(0.82);
@@ -753,6 +763,7 @@
         if (progress >= 1) pause();
       }
       if (spinning) {
+        takeOrbit();
         view.yaw += dt * 0.00055;
         $('angle').value = 'custom';
         schedule();

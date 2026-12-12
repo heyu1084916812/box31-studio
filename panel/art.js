@@ -98,52 +98,67 @@
       c.clip();
       c.translate(x + w / 2, y + h / 2);
       c.rotate(rotate);
-      c.scale(w / 120, h / 160);
-      c.translate(-60, -80);
-      paint();
+      // Responsive layout for the built-in print only. Scale both axes by the
+      // same amount, then re-anchor the motifs in the available space. Never
+      // stretch a 120 x 160 illustration over a shallow lid or a narrow side.
+      const k = Math.min(w / (paint === side ? 60 : 120), h / (paint === lid ? 60 : 160));
+      c.translate(-w / 2, -h / 2);
+      c.scale(k, k);
+      paint(w / k, h / k);
       c.restore();
     }
-    function front() {
-      rect(0, 0, 120, 160, cream);
+    function front(w, h) {
+      rect(0, 0, w, h, cream);
+      const wide = w >= 200;
+      c.save();
+      c.translate(wide ? w * 0.29 - 60 : w / 2 - 60, wide ? h / 2 - 46 : (h - 160) * 0.29);
       star(18, 16, 5, leaf);
       word('C I T R U S   C L U B', 60, 18, 53, 5.3);
       star(102, 16, 5, leaf);
       word('yuzu', 60, 58, 103, 56);
       word('柚 子 气 泡 水', 60, 78, 45, 7, leaf, 700, 'Microsoft YaHei');
+      c.restore();
+      c.save();
+      if (wide) {
+        c.translate(w * 0.76 - 54, h * 0.56 - 116);
+        c.rotate(-0.14);
+      } else c.translate(w / 2 - 60, h - 160);
       fruit(35, 129, 41, 0.28);
       citrus(98, 135, 43, -0.21);
       petal(52, 147, 46, 2.48, leaf);
       star(72, 113, 12, cream);
       star(103, 87, 8, leaf);
       star(9, 90, 6, leaf);
+      c.restore();
     }
-    function side() {
-      rect(0, 0, 120, 160, orange);
-      star(60, 21, 15, cream);
-      word('yuzu', 60, 49, 78, 24, leaf);
-      word('C I T R U S', 60, 62, 53, 5.8);
-      rect(21, 73, 78, 0.8, leaf);
-      for (let i = 0; i < 5; i++) rect(21, 81 + 4 * i, i === 4 ? 43 : 78, 0.8, leaf);
-      fruit(104, 128, 25, 0.18);
-      petal(69, 135, 27, -2.38, leaf);
-      rect(20, 126, 47, 22, cream);
-      for (let i = 0; i < 39; i += 2 + (i % 3)) rect(24 + i, 129, 1 + (i % 2) * 0.7, 15, leaf);
+    function side(w, h) {
+      rect(0, 0, w, h, orange);
+      const x = w / 2;
+      star(x, h * 0.12, 9, cream);
+      word('yuzu', x, h * 0.3, 39, 20, leaf);
+      word('C I T R U S', x, h * 0.38, 27, 5);
+      rect(x - 20, h * 0.45, 40, 0.8, leaf);
+      for (let i = 0; i < 5; i++) rect(x - 20, h * 0.5 + 4 * i, i === 4 ? 22 : 40, 0.8, leaf);
+      fruit(w - 5, h - 31, 18, -0.18);
+      petal(w - 14, h - 24, 18, -2.38, leaf);
+      rect(10, h - 34, 24, 22, cream);
+      for (let i = 0; i < 39; i += 2 + (i % 3)) rect(12 + i / 2, h - 31, 0.5 + (i % 2) * 0.35, 15, leaf);
     }
-    function back() {
-      rect(0, 0, 120, 160, cream);
-      citrus(95, 11, 45, 0.23);
-      petal(74, 37, 31, 3.18, leaf);
-      word('yuzu', 51, 78, 81, 39);
-      word('C I T R U S   C L U B', 51, 96, 61, 6);
-      star(104, 85, 8, leaf);
-      fruit(77, 156, 41, -0.23);
-      citrus(6, 155, 38, 0);
+    function back(w, h) {
+      rect(0, 0, w, h, cream);
+      citrus(w - 25, 11, 45, 0.23);
+      petal(w - 46, 37, 31, 3.18, leaf);
+      const x = w / 2 - 9;
+      word('yuzu', x, h / 2 - 2, 81, 39);
+      word('C I T R U S   C L U B', x, h / 2 + 16, 61, 6);
+      star(x + 53, h / 2 + 5, 8, leaf);
+      fruit(w - 43, h - 4, 41, -0.23);
+      citrus(6, h - 5, 38, 0);
     }
-    function lid() {
-      rect(0, 0, 120, 160, leaf);
-      word('yuzu', 60, 98, 57, 58, cream);
-      star(17, 80, 7, cream);
-      star(103, 80, 7, cream);
+    function lid(w, h) {
+      rect(0, 0, w, h, leaf);
+      word('yuzu', w / 2, h / 2 + 7, 57, 25, cream);
+      for (const d of [-43, 43]) star(w / 2 + d, h / 2, 4, cream);
     }
     rect(0, 0, m.w, m.h, orange);
     if (m.p.slian === 0) {

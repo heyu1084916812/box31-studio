@@ -289,3 +289,35 @@ for (const slian of [0, 1, 2, 3, 4, 5]) {
     }
 }
 console.log('Camera:', views, 'projections, fixed pivot and uniform scale');
+
+// The reported 120 x 60 x 160 carton used to project the front's height at
+// just cos(1.08) = 47.1% of its scale. Test the actual face edges, not only
+// orthonormal camera axes (which also passed for the old, very steep preset).
+let measured = 0;
+for (const [hzcd2, hzkd2, hzgd2] of [
+  [120, 60, 160],
+  [220, 65, 90],
+  [65, 40, 248],
+]) {
+  const m = B.sketch({ slian: 2, hzcd2, hzkd2, hzgd2 });
+  for (const t of [0, 0.15, 0.38, 0.545, 0.67, 0.82, 0.925, 1])
+    for (const zoom of [0.4, 1, 4]) {
+      const sizes = [];
+      for (const preset of ['iso', 'under', 'front', 'back']) {
+        const f = B.camera(m, 862, 930, { ...B.preset(preset), x: 19, y: -23 }, t, zoom);
+        const front = f.faces.find((q) => q.name === '正面');
+        const [a, b, c] = front.poly.map(f.toScreen);
+        const length = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+        const w = length(a, b) / front.rect[2],
+          h = length(b, c) / front.rect[3];
+        assert(near(w, h), `${preset} changed proportions at ${t}: ${w} vs ${h}`);
+        assert(h > f.s * 0.86, 'excessive foreshortening');
+        if (preset === 'under') assert(near(f.cam[1], 0.5));
+        if (preset === 'iso') assert(near(f.cam[1], -0.5));
+        sizes.push([w, h]);
+        measured++;
+      }
+      assert(near(sizes[0][0], sizes[1][0]) && near(sizes[0][1], sizes[1][1]));
+    }
+}
+console.log('Product views:', measured, 'measurements of projected face proportions');

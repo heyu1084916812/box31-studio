@@ -566,11 +566,34 @@
     poseCache.set(m, frame);
     return frame;
   }
+  // In parallel projection, |screen(X)|² = 1 - sin²(yaw) cos²(pitch),
+  // |screen(Y)|² = cos²(pitch). Match them without scaling any single axis.
+  // Mirroring the pitch then shows the bottom instead of the lid at the same size.
+  const productPitch = pi / 6;
+  const productYaw = Math.asin(Math.tan(productPitch));
+  const views = {
+    iso: [productYaw, productPitch],
+    under: [productYaw, -productPitch],
+    front: [0, 0],
+    back: [pi, 0],
+    top: [0, Q],
+    bottom: [0, -Q],
+  };
+  function preset(name) {
+    const [yaw, pitch] = views[name] || views.iso;
+    return { yaw, pitch };
+  }
+  // Only the initial flat-to-assembled animation moves the camera. Once a
+  // view is chosen, the angles are absolute, including during reverse scrubs.
+  function orientation(view, t) {
+    if (!view.intro) return { yaw: view.yaw, pitch: view.pitch };
+    const pitch = productPitch * ease(t, 0, 0.38);
+    return { yaw: Math.asin(Math.tan(pitch)), pitch };
+  }
   function camera(m, W, H, view, t, zoom = 1) {
     const { faces, points, center, radius } = pose(m, t),
       turn = ease(t, 0, 0.53);
-    const yaw = view.yaw + 0.57 * turn,
-      el = view.pitch + 0.4 * turn;
+    const { yaw, pitch: el } = orientation(view, t);
     const right = [Math.cos(yaw), 0, -Math.sin(yaw)],
       normal = [Math.sin(yaw), 0, Math.cos(yaw)];
     const down = blend(Y, normal, el),
@@ -681,5 +704,5 @@
       }
     }
   }
-  Object.assign(B, { pieces, folded, stage, foldPhase, camera });
+  Object.assign(B, { pieces, folded, stage, foldPhase, camera, preset, orientation });
 })(globalThis.Box31);
