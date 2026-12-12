@@ -75,6 +75,10 @@
       parts.push(piece);
       return piece;
     }
+    if (m.kit) {
+      B.assemblyPieces(m, t, { flat, hinge, put, ease, add, Q });
+      return parts;
+    }
     if (m.panels) {
       const tube = ease(t, 0, 0.42),
         angle = Q * tube;
@@ -144,15 +148,16 @@
     }
     if (m.pouch) {
       const { joined, gap } = m.pouch,
+        gauge = p.filmGauge,
         [W, , H] = m.dims,
         fold = ease(t, 0, 0.92);
       put(flat, 0, 0, W, H, '正面');
       // Independent films turn about the gap midpoint, not a fictitious crease.
       // Keep the backing film just behind the front without altering either UV.
       const back = joined
-        ? hinge(flat, 'v', H, -(pi - 0.1 / H) * fold)
+        ? hinge(flat, 'v', H, -(pi - gauge / H) * fold)
         : hinge(flat, 'u', W + gap / 2, -pi * fold);
-      if (!joined) back.o = add(back.o, Z, -0.1 * fold);
+      if (!joined) back.o = add(back.o, Z, -gauge * fold);
       put(back, joined ? 0 : W + gap, joined ? H : 0, w, h, '背面');
       return parts;
     }
@@ -523,6 +528,7 @@
   }
   // The clickable bottom indicator has a separate camera action. These labels are passive.
   function foldPhase(m, t) {
+    if (m.kit) return B.assemblyPhase(m.kit.style, t);
     if (m.pouch)
       return t === 0
         ? '展开'
@@ -662,7 +668,10 @@
     const last = poseCache.get(m);
     if (last?.t === t) return last;
     const faces = pieces(m, t),
-      rings = (m.outline || B.outline(m)).rings.slice(0, m.pouch?.sheets.length || 1);
+      rings = (m.outline || B.outline(m)).rings.slice(
+        0,
+        m.kit?.sheets.length || m.pouch?.sheets.length || 1,
+      );
     const points = [];
     for (const f of faces)
       for (const ring of rings) {

@@ -161,6 +161,23 @@
       for (const d of [-43, 43]) star(w / 2 + d, h / 2, 4, cream);
     }
     rect(0, 0, m.w, m.h, orange);
+    if (m.kit) {
+      for (const [i, s] of m.kit.sheets.entries()) {
+        const { x, y, w, h, l, r, a, b, ys } = s;
+        rect(x, y, w, h, i ? leaf : orange);
+        if (!ys) {
+          unit(l, a, r - l, b - a, i ? front : back, i ? 0 : Math.PI);
+          unit(l, y, r - l, a - y, lid, i ? Math.PI : 0);
+          unit(l, b, r - l, y + h - b, lid, i ? 0 : Math.PI);
+        } else {
+          unit(l, ys[0], w, ys[1] - ys[0], back, Math.PI);
+          unit(l, ys[1], w, ys[2] - ys[1], lid, Math.PI);
+          unit(l, ys[2], w, ys[3] - ys[2], front);
+          if (ys.length > 4) unit(l, ys[3], w, ys[4] - ys[3], lid);
+        }
+      }
+      return;
+    }
     if (m.pouch) {
       const [W, , H] = m.dims;
       unit(0, 0, W, H, front);
@@ -215,6 +232,7 @@
     }
   }
   function prepare(m, art) {
+    m.stock = B.stockOf(m.p);
     m.outline = B.outline(m);
     m.clip = new Path2D();
     m.ready = m.outline.ratio > 0.1;
@@ -244,9 +262,20 @@
       }
       w *= art.scale / 100;
       h *= art.scale / 100;
+      c.save();
       c.translate(m.w / 2 + art.x, m.h / 2 + art.y);
       c.drawImage(im, -w / 2, -h / 2, w, h);
+      c.restore();
     } else if (art.enabled && art.sample) sample(c, m);
+    if (art.enabled && m.kit && art.patches) {
+      for (const { name, x, y, w, h } of m.kit.sheets) {
+        const patch = art.patches[name];
+        if (!patch) continue;
+        c.fillStyle = '#fffefa';
+        c.fillRect(x, y, w, h);
+        c.drawImage(patch.image, x, y, w, h);
+      }
+    }
     m.atlas = a;
     return m;
   }

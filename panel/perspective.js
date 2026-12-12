@@ -15,7 +15,8 @@
     uniform sampler2D art, overlay;
     uniform vec2 sheet;
     uniform vec4 border, hole0, hole1;
-    uniform float dark;
+    uniform vec3 faceTint, liner, rib;
+    uniform float dark, shine;
     uniform bool inside, marked, ghost;
     out vec4 result;
     bool excluded(vec4 r) {
@@ -31,8 +32,10 @@
         return;
       }
       if (ink.a < .015) discard;
-      vec3 color = inside ? vec3(233.,229.,217.) / 255. : ink.rgb / ink.a;
+      vec3 color = inside ? liner : faceTint * ink.rgb / ink.a;
+      if (rib.z>0.) color *= 1. + rib.z * sin(dot(uv,rib.xy));
       color = mix(color, vec3(23.,26.,36.) / 255., dark);
+      color = mix(color, vec3(1.), shine);
       color = mix(color, vec3(.21,.16,.10), .22 * (1. - smoothstep(0., .8, min(edge.x,edge.y))));
       if (marked) {
         vec4 label = texture(overlay, vec2(st.x, st.y * .5));
@@ -135,6 +138,10 @@
       'ghost',
       'border',
       'dark',
+      'faceTint',
+      'liner',
+      'shine',
+      'rib',
       'hole0',
       'hole1',
     ])
@@ -192,6 +199,15 @@
       }
       labels(m, mark, frame.s);
       gl.uniform2f(u.sheet, m.w, m.h);
+      gl.uniform3fv(u.rib, B.surface(m.stock, frame));
+      gl.uniform3fv(
+        u.faceTint,
+        m.stock.face.map((n) => n / 255),
+      );
+      gl.uniform3fv(
+        u.liner,
+        m.stock.back.map((n) => n / 255),
+      );
       gl.uniform1i(u.marked, mark?.used ? 1 : 0);
       const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STREAM_DRAW);
@@ -200,6 +216,7 @@
         if (i === n) gl.uniform1i(u.ghost, 1);
         gl.uniform1i(u.inside, side < 0 ? 1 : 0);
         gl.uniform1f(u.dark, frame.shade(f, side));
+        gl.uniform1f(u.shine, B.sheen(m.stock, f, frame, side));
         rect(u.border, f.boundary || f.rect);
         rect(u.hole0, f.exclude?.[0]);
         rect(u.hole1, f.exclude?.[1]);
@@ -256,9 +273,13 @@
       } else if (!mark?.used) label = lastMark = null;
       const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t),
         out = buffer.data;
+      const [rx, ry, depth] = B.surface(m.stock, frame);
       const mix = (a, b, r) => a + (b - a) * r;
       const hit = (r, u, v) => r && u >= r[0] && v >= r[1] && u <= r[0] + r[2] && v <= r[1] + r[3];
       calls.forEach(({ f, first, side }, index) => {
+        const tint = m.stock.face,
+          liner = m.stock.back,
+          shine = B.sheen(m.stock, f, frame, side);
         const ghost = index >= n,
           dark = frame.shade(f, side);
         const pts = f.poly.map((_, j) => {
@@ -308,9 +329,12 @@
             if (!ghost) {
               const i = (Math.floor(b * ink.height) * ink.width + Math.floor(a * ink.width)) * 4;
               if (ink.data[i + 3] < 128) continue;
-              out[d] = mix(side < 0 ? 233 : ink.data[i], 23, dark);
-              out[d + 1] = mix(side < 0 ? 229 : ink.data[i + 1], 26, dark);
-              out[d + 2] = mix(side < 0 ? 217 : ink.data[i + 2], 36, dark);
+              const grain = depth ? 1 + depth * Math.sin(rx * u + ry * v) : 1;
+              for (let channel = 0; channel < 3; channel++) {
+                const base = side < 0 ? liner[channel] : (ink.data[i + channel] * tint[channel]) / 255;
+                const shadow = channel === 0 ? 23 : channel === 1 ? 26 : 36;
+                out[d + channel] = mix(mix(base * grain, shadow, dark), 255, shine);
+              }
               out[d + 3] = 255;
             }
             if (label) {

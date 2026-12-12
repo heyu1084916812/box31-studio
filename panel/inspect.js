@@ -46,9 +46,40 @@
           if (path) trace(path, true);
         }
     }
+    if (m.kit && !['scale', 'x', 'y'].includes(key)) {
+      const [base, cover] = m.kit.sheets;
+      const { l, r, a, b } = base;
+      xray = false;
+      if (key === 'kitGauge') {
+        for (const it of m.list) if (it.type === 'crease') trace(it);
+      } else if (key === 'sheetGap') {
+        line(base.w, base.y, base.w, base.y + base.h);
+        line(cover.x, cover.y, cover.x, cover.y + cover.h);
+      } else if (key === 'clearance') {
+        for (const it of m.list) if (it.type === 'cut' && it.part === cover.name) trace(it);
+      } else if (key === 'sleeveTab') {
+        xray = true;
+        box(cover.l, cover.ys[4], cover.r, cover.b);
+      } else if (axis === 0 || axis === 1) {
+        xray = true;
+        if (axis === 0) for (const y of [a, b]) line(l, y, r, y);
+        else for (const x of [l, r]) line(x, a, x, b);
+      } else if (axis === 2 || key === 'lidDrop') {
+        xray = true;
+        const part = axis === 2 ? base : cover;
+        box(part.l, part.y, part.r, part.a);
+        box(part.l, part.b, part.r, part.y + part.h);
+        for (const end of part.ends)
+          if (end.kind === 1) box(Math.min(end.root, end.tip), end.y, Math.max(end.root, end.tip), end.z);
+      } else {
+        stroke.addPath(m.clip);
+        used = true;
+      }
+      return { stroke, fill, used, xray, key, pins };
+    }
     if ((m.panels || m.wrap || m.pouch) && !['scale', 'x', 'y'].includes(key)) {
       xray = false;
-      if (['caseStyle', 'pouchStyle', 'slian'].includes(key)) {
+      if (['caseStyle', 'pouchStyle', 'slian', 'filmGauge'].includes(key)) {
         stroke.addPath(m.clip);
         used = true;
       } else if (key === 'board') {

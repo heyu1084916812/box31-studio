@@ -27,6 +27,14 @@ const { pathToFileURL } = require('url');
       page.evaluate(
         () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
       );
+    const choose = async (t, j = 0) => {
+      await page.click('#library');
+      await page.selectOption('#category', String(t));
+      await page.click(`#templates [data-style="${t}-${j}"]`);
+      await wait();
+      assert.equal(await page.locator('#opt-slian,#opt-hegk,#opt-caseStyle,#opt-kitStyle').count(), 0);
+      assert.equal(await page.locator('#dieIcon svg').count(), 1);
+    };
     const snap = async (name) => {
       await wait();
       await page.screenshot({ path: 'tests/results/' + name + '.png' });
@@ -40,13 +48,84 @@ const { pathToFileURL } = require('url');
     await page.click('#undo');
     await wait();
     assert((await page.locator('#metrics').textContent()).includes('374.5'));
+    const pixels = (id) => page.locator('#' + id).evaluate((c) => c.toDataURL());
+    const meanColor = () =>
+      page.locator('#model').evaluate((c) => {
+        const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0,
+          red = 0,
+          green = 0,
+          blue = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i + 3] === 255) {
+            red += data[i];
+            green += data[i + 1];
+            blue += data[i + 2];
+            n++;
+          }
+        return [red / n, green / n, blue / n];
+      });
+    const plan = await pixels('plan'),
+      white = await meanColor();
+    assert(await page.isHidden('#grain'));
+    await page.selectOption('#stock', 'kraft');
+    await snap('kraft');
+    assert((await pixels('plan')) === plan, 'material changed the artwork');
+    const natural = await meanColor();
+    assert(natural[1] < white[1] - 15, 'no kraft tint');
+    await page.selectOption('#finish', 'gloss');
+    await wait();
+    const gloss = await meanColor();
+    console.log('finish', natural, gloss);
+    assert(gloss[1] > natural[1] + 2, 'no reflection change');
+    await page.click('#undo');
+    await wait();
+    const undoColor = await meanColor();
+    console.log('3D white, kraft, gloss, undo', white, natural, gloss, undoColor);
+    assert.equal(await page.inputValue('#finish'), 'natural');
+    assert(
+      undoColor.every((v, i) => Math.abs(v - natural[i]) < 0.3),
+      'undo changed material color',
+    );
+    await page.click('#redo');
+    await wait();
+    assert.equal(await page.inputValue('#finish'), 'gloss');
+    await page.fill('#opt-zzhd2', '50');
+    await wait();
+    assert(await page.isDisabled('#export'));
+    await page.fill('#opt-zzhd2', '0.65');
+    await wait();
+    assert(await page.isVisible('#restoreGauge'));
+    assert.match(await page.innerText('#flat .inspect'), /^厚度 · 0.65 mm$/);
+    await page.click('#restoreGauge');
+    await wait();
+    assert.equal(await page.inputValue('#opt-zzhd2'), '0.5');
+    await page.fill('#opt-hzcd2', '149');
+    await choose(1, 1);
+    assert.equal(await page.inputValue('#opt-hzcd2'), '149');
+    assert.equal(await page.inputValue('#stock'), 'kraft');
+    await choose(1, 1);
+    assert.equal(await page.inputValue('#opt-hzcd2'), '149');
+    await choose(8);
+    await page.fill('#opt-kitL', '188');
+    await page.selectOption('#stock', 'rigid');
+    await choose(1);
+    await page.click('#reset');
+    await wait();
+    assert.equal(await page.inputValue('#stock'), 'white');
+    assert.equal(await page.inputValue('#opt-hzcd2'), '120');
+    await choose(8);
+    assert.equal(await page.inputValue('#opt-kitL'), '188');
+    assert.equal(await page.inputValue('#stock'), 'rigid');
+    await page.click('#reset');
+    await choose(1);
     await page.locator('#progress').evaluate((e) => {
       e.value = 46;
       e.dispatchEvent(new Event('input'));
     });
     await snap('half');
     for (let t = 0; t < 6; t++) {
-      await page.selectOption('#opt-slian', String(t));
+      await choose(t);
       await wait();
       await page.click('#closeBox');
       await wait();
@@ -60,12 +139,44 @@ const { pathToFileURL } = require('url');
       if (t === 0) await snap('airplane');
     }
     await page.click('#library');
-    assert.equal(await page.locator('#category option').count(), 7);
+    assert.equal(await page.locator('#category option').count(), 9);
+    const ids = [];
+    for (let t = 0; t < 9; t++) {
+      await page.selectOption('#category', String(t));
+      ids.push(
+        ...(await page
+          .locator('#templates button')
+          .evaluateAll((buttons) => buttons.map((b) => b.dataset.style))),
+      );
+    }
+    assert.equal(ids.length, 61);
+    assert.equal(new Set(ids).size, 61);
+    await page.selectOption('#category', '6');
     assert.equal(await page.locator('#templates button').count(), 4);
     await snap('library');
     await page.click('#templates button:has-text("0202")');
     await wait();
     assert.match(await page.innerText('#metrics'), /950 × 360/);
+    assert(await page.isVisible('#grain'));
+    const flatBoard = await pixels('plan'),
+      vertical = await pixels('model');
+    await page.selectOption('#grain', 'horizontal');
+    await wait();
+    assert((await pixels('plan')) === flatBoard, 'grain changed flat artwork');
+    assert((await pixels('model')) !== vertical, 'missing corrugated grain');
+    await page.selectOption('#stock', 'auto');
+    await page.fill('#opt-caseL', '550');
+    await wait();
+    assert.equal(await page.inputValue('#opt-board'), '3.5');
+    assert.match(await page.innerText('#stockNote'), /C 瓦/);
+    await page.fill('#opt-board', '3.2');
+    await page.fill('#opt-caseL', '280');
+    await wait();
+    assert.equal(await page.inputValue('#stock'), 'c');
+    assert.equal(await page.inputValue('#opt-board'), '3.2');
+    await page.click('#reset');
+    await wait();
+    assert.match(await page.innerText('#styleName'), /0202/);
     await page.fill('#opt-overlap', '44');
     await wait();
     assert.match(await page.innerText('#metrics'), /950 × 384/);
@@ -80,11 +191,11 @@ const { pathToFileURL } = require('url');
     await page.fill('#opt-overlap', '24');
     await wait();
     assert(!(await page.isDisabled('#export')));
-    await page.selectOption('#opt-caseStyle', '3');
+    await choose(6, 3);
     await page.click('#closeBox');
     await snap('wrap');
     await page.click('#library');
-    await page.selectOption('#category', '1');
+    await page.selectOption('#category', '7');
     await page.click('#templates button:has-text("双片")');
     await wait();
     assert.match(await page.innerText('#metrics'), /310 × 200/);
@@ -95,7 +206,7 @@ const { pathToFileURL } = require('url');
     await page.fill('#opt-bagRadius', '5');
     await page.keyboard.press('Enter');
     await snap('pouch');
-    await page.selectOption('#opt-pouchStyle', '1');
+    await choose(7, 1);
     await page.click('#closeBox');
     await wait();
     assert.match(await page.innerText('#metrics'), /150 × 400/);
@@ -103,14 +214,19 @@ const { pathToFileURL } = require('url');
     const checks = await page.evaluate(() => {
       const B = Box31;
       let marks = 0;
-      for (const [, templates] of B.library)
-        for (const [, params] of templates) {
+      for (const family of B.families)
+        for (const style of family.styles) {
+          const params = B.selectStyle(B.defaults, style);
           if (params.slian < 6) continue;
           const m = B.prepare(B.sketch({ ...params, zipper: 1, hang: 1, bagRadius: 4 }), {
             enabled: true,
             sample: true,
           });
-          for (const key of [...B.dimensionKeys(params.slian, m.p), ...B.catalogFields(m.p).flat()]) {
+          for (const key of [
+            ...B.dimensionKeys(params.slian, m.p),
+            ...B.catalogFields(m.p).flat(),
+            m.stock.key,
+          ]) {
             if (!B.inspect(m, key).used) throw Error('missing inspection: ' + key);
             marks++;
           }
@@ -130,9 +246,72 @@ const { pathToFileURL } = require('url');
     });
     console.log('New controls, highlights and film alpha:', checks);
     await page.click('#extra summary');
+    await page.click('#library');
+    await page.fill('#query', '天地盖');
+    assert.equal(await page.locator('#templates button').count(), 1);
+    await page.click('#templates button');
+    await wait();
+    assert.equal(await page.innerText('#styleName'), '天地盖');
+    await page.selectOption('#stock', 'grey');
+    await wait();
+    assert.equal(await page.inputValue('#opt-kitGauge'), '1.5');
+    const patch = async (part, color) => {
+      const event = page.waitForEvent('filechooser');
+      await page.click(`[data-part="${part}"]`);
+      const picker = await event;
+      await picker.setFiles({
+        name: part + '.svg',
+        mimeType: 'image/svg+xml',
+        buffer: Buffer.from(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="350" height="200"><path fill="${color}" d="M0 0H350V200H0Z"/></svg>`,
+        ),
+      });
+      await page.waitForSelector(`[aria-label="移除${part}图稿"]`);
+      await wait();
+    };
+    await patch('底托', '#e61f28');
+    await patch('上盖', '#205dd9');
+    const sample = async () =>
+      page
+        .locator('#model')
+        .evaluate((c) => Array.from(c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data));
+    await page.selectOption('#angle', 'top');
+    await wait();
+    let px = await sample();
+    assert(px[2] > px[0] * 2);
+    await page.selectOption('#angle', 'bottom');
+    await wait();
+    px = await sample();
+    assert(px[0] > px[2] * 2);
+    await page.click('[aria-label="移除上盖图稿"]');
+    await page.click('[aria-label="移除底托图稿"]');
+    for (const [j, stage, name] of [
+      [0, 93, 'lid'],
+      [1, 90, 'drawer'],
+      [2, 94, 'book'],
+    ]) {
+      await choose(8, j);
+      await page.locator('#progress').evaluate((e, t) => {
+        e.value = t;
+        e.dispatchEvent(new Event('input'));
+      }, stage);
+      await wait();
+      await page.click('#fit3d');
+      await page.click('#frameAll');
+      await wait();
+      await page.click('#closeBox');
+      await wait();
+      await page.locator('#progress').evaluate((e, t) => {
+        e.value = t;
+        e.dispatchEvent(new Event('input'));
+      }, stage);
+      await snap(name);
+      assert(!(await page.isDisabled('#play')));
+    }
+    await page.click('#closeBox');
     await page.setViewportSize({ width: 345, height: 580 });
     await page.click('#library');
-    await page.selectOption('#category', '3');
+    await page.selectOption('#category', '2');
     await snap('library-narrow');
     assert(
       await page.evaluate(() => {
@@ -140,12 +319,14 @@ const { pathToFileURL } = require('url');
         return d.scrollWidth <= d.clientWidth;
       }),
     );
-    await page.click('#templates button:has-text("吊口盒")');
+    await page.click('#templates [data-style="2-4"]');
+    await page.selectOption('#stock', 'paperE');
+    assert.equal(await page.inputValue('#opt-kdhxin'), '3');
     await wait();
     assert(!(await page.isDisabled('#play')));
     await page.setViewportSize({ width: 1500, height: 930 });
     await page.click('#reset');
-    await page.selectOption('#opt-slian', '1');
+    await choose(1);
     await page.setInputFiles('#fileInput', {
       name: '对位测试.svg',
       mimeType: 'image/svg+xml',
@@ -166,6 +347,7 @@ const { pathToFileURL } = require('url');
     await page.setViewportSize({ width: 1130, height: 740 });
     await snap('panel');
     await page.setViewportSize({ width: 390, height: 810 });
+    await page.locator('aside').evaluate((el) => (el.scrollTop = 0));
     await snap('narrow');
     await page.click('nav [data-mode=fold]');
     await page.click('#play');

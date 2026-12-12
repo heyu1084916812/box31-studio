@@ -18,6 +18,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await page.goto(url);
     const wait = () =>
       page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const choose = async (t, j = 0) => {
+      await page.click('#library');
+      await page.selectOption('#category', String(t));
+      await page.click(`#templates [data-style="${t}-${j}"]`);
+      await wait();
+      assert.equal(await page.locator('#opt-slian,#opt-hegk,#opt-caseStyle,#opt-kitStyle').count(), 0);
+      assert.equal(await page.locator('#dieIcon svg').count(), 1);
+    };
     const snap = async (name) => {
       await wait();
       await page.screenshot({ path: 'tests/results/' + name + '.png' });
@@ -29,13 +37,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       }, t);
       await wait();
     };
-    await page.selectOption('#opt-slian', '2');
-    assert.equal(await page.locator('#structure select').count(), 3);
+    await choose(2);
+    assert.equal(await page.locator('#structure select').count(), 1);
     await stage(95);
     await snap('tuck95');
-    await page.selectOption('#opt-hegk3', '2');
+    await choose(2, 2);
     await page.click('#seeLock');
     await snap('check-lock');
+    assert.match(await page.innerText('#flat .inspect'), /插孔样式/);
     assert.equal(await page.inputValue('#progress'), '82');
     assert.equal(await page.innerText('#foldPhase'), '大盖就位');
     await stage(84);
@@ -344,6 +353,46 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       }
       return count;
     };
+    // Compare actual pixels in the middle of the front wall, away from edge AA.
+    // A directional variance test catches a missing UV frequency or swapped axes.
+    const checkFinish = () => {
+      const B = Box31,
+        c = document.createElement('canvas');
+      c.width = c.height = 384;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      const paper = B.prepare(B.sketch({ slian: 1 }), { enabled: false });
+      const flute = B.prepare(B.sketch({ slian: 6 }), { enabled: false });
+      const render = (m, id, finish = 'natural', grain = 'vertical') => {
+        const chosen = B.chooseStock(m.p, id),
+          key = B.stockOf(chosen).key;
+        m.stock = B.stockOf({ ...chosen, [key + 'Finish']: finish, [key + 'Grain']: grain });
+        ctx.clearRect(0, 0, 384, 384);
+        B.folded(ctx, m, m.atlas, 384, 384, B.preset(m === paper ? 'product' : 'front'), 1, 1.5);
+        const data = ctx.getImageData(176, 176, 32, 32).data;
+        let value = 0,
+          dx = 0,
+          dy = 0;
+        for (let i = 1; i < data.length; i += 4) {
+          if (data[i + 2] !== 255) throw Error('missing front wall');
+          value += data[i];
+          if (i % 128 >= 4) dx += Math.abs(data[i] - data[i - 4]);
+          if (i >= 128) dy += Math.abs(data[i] - data[i - 128]);
+        }
+        return [value, dx, dy].map((v) => v / 1024);
+      };
+      const white = render(paper, 'white')[0],
+        kraft = render(paper, 'kraft')[0],
+        matte = render(paper, 'kraft', 'matte')[0],
+        gloss = render(paper, 'kraft', 'gloss')[0];
+      const v = render(flute, 'b'),
+        h = render(flute, 'b', 'natural', 'horizontal');
+      if (
+        !(white > kraft + 30 && gloss > kraft + 3 && kraft >= matte && v[1] > v[2] + 1 && h[2] > h[1] + 1)
+      )
+        throw Error(JSON.stringify({ white, kraft, matte, gloss, v, h }));
+      return [white, kraft, matte, gloss, ...v, ...h];
+    };
+    const gpuStock = await page.evaluate(checkFinish);
     const uvChecks = await page.evaluate(checkUV);
     assert.equal(uvChecks, 72);
     console.log('Perspective UV marks:', uvChecks);
@@ -584,6 +633,12 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.waitForFunction(() => document.querySelector('#metrics').textContent.includes('374.5'));
     assert.equal(await host.evaluate(() => Box31.hasWebGL()), false);
     assert.equal(await host.evaluate(checkUV), 72, 'software projection lost artwork registration');
+    const cpuStock = await host.evaluate(checkFinish);
+    assert(
+      cpuStock.every((x, i) => Math.abs(x - gpuStock[i]) < 1.5),
+      `WebGL / software material mismatch ${gpuStock} vs ${cpuStock}`,
+    );
+    console.log('Material and flute pixel samples (WebGL / software):', gpuStock, cpuStock);
     await host.check('#live');
     await host.waitForSelector('#syncState[data-live="true"]', { timeout: 2000 });
     await host.fill('#opt-scale', '125');
@@ -598,6 +653,15 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(calls.length, 2);
     assert(calls[0].includes('bind') && calls[1].includes('refresh'));
     await host.screenshot({ path: 'tests/results/linked.png' });
+    await host.selectOption('#stock', 'kraft');
+    await host.selectOption('#finish', 'gloss');
+    assert(await host.isChecked('#live'), 'same thickness/finish must not drop the live artwork');
+    await host.click('#undo');
+    assert(await host.isChecked('#live'));
+    await host.selectOption('#stock', 'light');
+    assert(!(await host.isChecked('#live')), 'changed gauge must detach live artwork');
+    await host.check('#live');
+    await host.waitForSelector('#syncState[data-live="true"]');
     await host.fill('#opt-hzcd2', '135');
     assert(!(await host.isChecked('#live')));
     assert(!errors.length, errors.join(','));

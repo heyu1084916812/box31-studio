@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 let cases = 0,
   frames = 0,
   pairs = 0;
-for (const k of ['engine', 'paper', 'catalog', 'contour', 'fold']) require('../panel/' + k);
+for (const k of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'fold'])
+  require('../panel/' + k);
 const B = Box31;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   sub = (a, b) => a.map((x, i) => x - b[i]),
@@ -85,6 +86,11 @@ function cut(a, b, rings) {
   }
 }
 for (const p of [
+  ...[0, 1, 2].flatMap((kitStyle) => [
+    { slian: 8, kitStyle },
+    { slian: 8, kitStyle, kitGauge: 2, kitH: 75, kitW: 90, clearance: 0.3 },
+    { slian: 8, kitStyle, kitL: 90, kitW: 60, kitH: 25, kitGauge: 1.5, clearance: 0, sheetGap: 1 },
+  ]),
   ...[0, 1, 2].flatMap((caseStyle) =>
     [0, 1].flatMap((seamSide) => [
       { slian: 6, caseStyle, seamSide },

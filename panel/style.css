@@ -711,30 +711,170 @@ dialog {
   color: var(--ink);
   box-shadow: 0 20px 80px #11223325;
 }
-#catalog {
-  width: 430px;
-}
-#category {
-  margin: 15px 0 8px;
+#library {
   width: 100%;
+  margin-top: 8px;
+  padding: 8px 10px;
+  gap: 12px;
+  text-align: left;
+  border: 1px solid #d7dce4;
+  white-space: normal;
+}
+#library:hover {
+  border-color: #94aada;
+  background: #f7faff;
+}
+#library i {
+  margin-left: auto;
+  color: var(--sub);
+}
+#dieIcon {
+  width: 64px;
+  flex-shrink: 0;
+}
+#dieIcon svg {
+  width: 100%;
+  height: 39px;
+}
+#library strong,
+#library small {
+  display: block;
+}
+#library small {
+  margin-top: 1px;
+}
+#basic.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+#basic.one {
+  grid-template-columns: 1fr;
+}
+#basic.three label {
+  font-size: 12px;
+}
+.stockName {
+  position: relative;
+  margin-top: 9px;
+}
+#swatch {
+  position: absolute;
+  left: 10px;
+  top: 9px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #26334540;
+  border-radius: 3px;
+  pointer-events: none;
+}
+#stock {
+  padding-left: 34px;
+}
+#grainRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 10px;
+}
+#grain {
+  width: calc(50% - 5.5px);
+}
+#swatch {
+  transform: rotate(-7deg);
+  border-radius: 2px;
+  box-shadow: 1px 2px 0 #aeb6c3;
+}
+#stockControls {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+#stockNote,
+#netHint {
+  margin-top: 8px;
+  line-height: 1.55;
+}
+#parts {
+  margin-top: 8px;
+}
+#parts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+#parts button:first-child {
+  color: var(--blue);
+  min-width: 0;
+  text-align: left;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#catalog {
+  width: min(630px, 94%);
+  max-width: none;
+  padding: 20px 22px 12px;
+  overflow: hidden;
+}
+#catalog[open] {
+  display: flex;
+  flex-direction: column;
+}
+#filters {
+  display: grid;
+  grid-template-columns: minmax(145px, 1fr) minmax(0, 1.5fr);
+  gap: 10px;
+  margin: 14px 0 9px;
+}
+#query {
+  border: 1px solid #d7dce4;
+  border-radius: 6px;
+  padding: 0 10px;
+  min-width: 0;
+  height: 34px;
+  user-select: text;
+}
+#query:focus-visible {
+  outline: 2px solid var(--blue);
+}
+#catalogHint {
+  font-size: 12px;
+  margin: 0 0 10px;
+}
+#templates {
+  display: grid;
+  grid-auto-rows: max-content;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  overflow: auto;
+  min-height: 0;
+  scroll-padding: 8px;
 }
 #templates button {
   width: 100%;
   justify-content: flex-start;
   text-align: left;
-  gap: 16px;
-  padding: 10px 8px;
+  gap: 12px;
+  padding: 12px 9px;
   border-radius: 0;
   border-top: 1px solid var(--line);
   white-space: normal;
+}
+#templates button:focus-visible {
+  outline-offset: -2px;
 }
 #templates button:hover {
   background: #f1f6ff;
   color: var(--blue);
 }
+#templates button[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--blue);
+}
 #templates svg {
-  width: 24%;
-  height: 48px;
+  width: 33%;
+  height: 54px;
 }
 #templates strong,
 #templates small {
@@ -743,22 +883,27 @@ dialog {
 #templates small {
   font-size: 12px;
   color: var(--sub);
-  margin-top: 2px;
+  margin-top: 3px;
 }
-#catalogHint,
-#pending {
-  font-size: 12px;
-  margin: 6px 0 10px;
-}
-#pending:not(:empty) {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-#library {
-  color: var(--blue);
-}
-#netHint {
-  margin-top: 8px;
+@media (max-width: 600px) {
+  #catalog {
+    padding: 12px 14px;
+    max-height: 92vh;
+  }
+  #filters {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  #templates {
+    grid-template-columns: 1fr;
+  }
+  #templates button {
+    padding: 8px;
+  }
+  #templates svg {
+    height: 42px;
+  }
 }
 dialog::backdrop {
   background: #18253855;
@@ -912,17 +1057,22 @@ p {
     margin-top: 7px;
     gap: 7px 9px;
   }
-  #structure {
-    grid-template-columns: 1fr 1fr;
+  #library {
+    margin-top: 4px;
+    padding: 5px 9px;
   }
-  #structure label.wide:first-child {
-    grid-column: auto;
+  #library strong,
+  #library small {
+    display: inline;
   }
-  #structure label.wide:nth-child(2) {
-    grid-column: auto;
+  #library small {
+    margin-left: 8px;
   }
-  #basic {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  #dieIcon svg {
+    height: 28px;
+  }
+  #stockNote {
+    font-size: 11px;
   }
   .pane-head {
     height: 39px;

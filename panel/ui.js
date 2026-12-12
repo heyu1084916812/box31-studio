@@ -45,7 +45,7 @@
     problem = '',
     mode = 'both',
     lastWide = 'both',
-    art = { enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
+    art = { patches: {}, enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
   const plan = { x: 0, y: 0, z: 1, lines: true, dims: true },
     view = { ...B.preset('product'), wide: false, z: 1, x: 0, y: 0 };
@@ -65,8 +65,8 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => ($('toast').hidden = true), 4200);
   }
-  function checkpoint() {
-    changedDie();
+  function checkpoint(geometry = true) {
+    if (geometry) changedDie();
     history.push({ ...p });
     if (history.length > 70) history.shift();
     future.length = 0;
@@ -76,30 +76,52 @@
     $('undo').disabled = !history.length;
     $('redo').disabled = !future.length;
   }
-  function travel(src, dst) {
-    if (src.length) {
-      changedDie();
-      dst.push(p);
-      p = src.pop();
-      form();
-      refresh();
-      buttons();
+  function applyParameters(next, record = true, reset = false) {
+    const geometry = B.dieChanged(p, next),
+      switched = B.currentStyle(p) !== B.currentStyle(next);
+    if (record) checkpoint(geometry);
+    else if (geometry) changedDie();
+    const old = p;
+    p = next;
+    if (switched || reset) {
+      stop();
+      resetView();
+      resetPlan();
+      document.querySelector('aside').scrollTop = 0;
     }
+    form();
+    if (old.kdhxin !== p.kdhxin && p.slian === 2 && p.zzhd2 >= 0.8 && [3, 4].includes(p.hegk3))
+      notice('厚板吊孔已改用可闭合的右盖方向。');
+    if (geometry || dirty || !m) refresh();
+    else {
+      // Tint/finish changes reuse the uploaded sheet and keep AI capture bound.
+      m.p = { ...p };
+      m.stock = B.stockOf(p);
+      schedule();
+    }
+  }
+  function travel(src, dst) {
+    if (!src.length) return;
+    dst.push(p);
+    applyParameters(src.pop(), false);
+    buttons();
   }
   $('undo').onclick = () => travel(history, future);
   $('redo').onclick = () => travel(future, history);
   $('reset').onclick = () => {
-    checkpoint();
-    const style = B.styleKeys[p.slian];
-    p = { ...B.defaults, slian: p.slian, ...(p.slian >= 6 ? { [style]: p[style] } : {}) };
-    resetView();
-    resetPlan();
-    form();
-    refresh();
+    // Reset the editable structure, not a different stock/dimension group or the artwork.
+    const next = { ...p },
+      stock = B.stockOf(p);
+    for (const input of document.querySelectorAll('aside [id^="opt-"]')) {
+      const key = input.id.slice(4);
+      if (key in B.defaults) next[key] = B.defaults[key];
+    }
+    for (const suffix of ['Stock', 'Finish', 'Grain'])
+      next[stock.key + suffix] = B.defaults[stock.key + suffix];
+    applyParameters(B.selectStyle(next, B.currentStyle(p)), true, true);
   };
   const custom = {
     zzhd1: '纸张厚度',
-    slian: '盒型',
     schxin: '盒盖方向',
     sthxin: '盒底样式',
     kdhxin: '盒盖与盒底',
@@ -156,7 +178,7 @@
     for (const tag of all('.inspect')) {
       tag.hidden = !mark;
       if (mark) {
-        const label = input.parentElement.firstChild.nodeValue.replace(' %', '');
+        const label = input.parentElement.firstChild.nodeValue.replace(/ (?:%|mm)$/, '');
         const value =
           input.tagName === 'SELECT'
             ? input.selectedOptions[0].textContent
@@ -192,15 +214,8 @@
         el.add(new Option(name === '锁扣吊孔-无' ? '常规（无锁扣、吊孔）' : name, i)),
       );
       el.onchange = () => {
-        checkpoint();
-        source[key] = Number(el.value);
-        if (['slian', 'caseStyle', 'pouchStyle'].includes(key)) {
-          resetView();
-          resetPlan();
-        }
-        form();
-        if (key !== 'slian') identify(key, true);
-        refresh();
+        applyParameters(B.changeValue({ ...p }, key, Number(el.value)));
+        identify(key, true);
       };
     } else {
       el.type = 'number';
@@ -219,6 +234,10 @@
         (source === p && p.slian >= 6) || ['zzhd1', 'zzhd2', 'xgbc', 'xwsj', 'ckkdd', 'ckgd'].includes(key)
           ? 0.1
           : 1;
+      if (B.gaugeRange[key]) {
+        el.step = key === 'filmGauge' ? 0.01 : 0.05;
+        [el.min, el.max] = B.gaugeRange[key];
+      }
       let recorded = false;
       el.onfocus = () => {
         recorded = false;
@@ -233,11 +252,18 @@
         }
         el.classList.remove('invalid');
         el.removeAttribute('aria-invalid');
+        if (source[key] === val) {
+          updateWarnings();
+          return;
+        }
         if (source === p && !recorded) {
           checkpoint();
           recorded = true;
         }
-        source[key] = val;
+        if (source === p) {
+          B.changeValue(p, key, val);
+          syncStockFields();
+        } else source[key] = val;
         refresh();
       };
       el.onblur = () => {
@@ -270,15 +296,67 @@
     lab.append(el);
     $(group).append(lab);
   }
+  function stockFields() {
+    const stock = B.stockOf(p),
+      select = $('stock');
+    select.replaceChildren(new Option('自动 · 按最长边', 'auto'));
+    for (const option of stock.choices) select.add(new Option(option.name, option.id));
+    $('stockControls').querySelector('input')?.parentElement.remove();
+    field('stockControls', stock.key, stock.key === 'filmGauge' ? '膜厚 mm' : '厚度 mm');
+    $('stockControls').prepend($('opt-' + stock.key).parentElement);
+  }
+  function syncStockFields() {
+    const stock = B.stockOf(p),
+      input = $('opt-' + stock.key);
+    if (document.activeElement !== input) input.value = p[stock.key];
+    $('grainRow').hidden = !stock.flute;
+    $('grain').value = stock.grain;
+    $('stock').value = stock.selected;
+    $('finish').value = stock.finish;
+    $('swatch').style.backgroundColor = `rgb(${stock.face.join(',')})`;
+    $('restoreGauge').hidden = !stock.custom;
+    const thickHanger = p.slian === 2 && [3, 4].includes(p.hegk3) && p.zzhd2 >= 0.8;
+    if ($('opt-kdhxin')) {
+      $('opt-kdhxin').value = p.kdhxin;
+      for (const o of $('opt-kdhxin').options)
+        o.disabled = thickHanger && [0, 1, 4].includes(Number(o.value));
+    }
+    $('stockNote').textContent =
+      (stock.selected === 'auto'
+        ? stock.name + ' · '
+        : stock.custom
+          ? '自定厚度 · 标称 ' + B.fmt(stock.gauge) + ' mm · '
+          : '') +
+      (thickHanger
+        ? '厚板吊孔限右盖。'
+        : stock.flute
+          ? '厚度参与结构计算，楞向仅作 3D 示意。'
+          : stock.key === 'filmGauge'
+            ? '膜厚用于对合，底色和光泽仅影响 3D。'
+            : '厚度参与结构计算，底色和光泽仅影响 3D。');
+  }
+  $('stock').onchange = () => applyParameters(B.chooseStock(p, $('stock').value));
+  $('restoreGauge').onclick = () => applyParameters(B.chooseStock(p, B.stockOf(p).id));
+  $('grain').onchange = () => applyParameters({ ...p, [B.stockOf(p).key + 'Grain']: $('grain').value });
+  $('finish').onchange = () => applyParameters({ ...p, [B.stockOf(p).key + 'Finish']: $('finish').value });
   function form() {
     identify();
     const t = p.slian,
       key = B.styleKeys[t],
       j = p[key];
     for (const id of ['structure', 'dims', 'basic', 'advanced']) $(id).replaceChildren();
-    field('structure', 'slian', '盒型', true);
-    field('structure', key, '结构样式', true);
+    $('lockTools').querySelector('label')?.remove();
+    $('familyName').textContent = B.families[t].name;
+    $('styleName').textContent = B.currentStyle(p).label;
+    $('library').setAttribute(
+      'aria-label',
+      '更换结构：' + B.families[t].name + ' · ' + B.currentStyle(p).label,
+    );
+    if (!m || B.currentStyle(m.p) !== B.currentStyle(p)) $('dieIcon').replaceChildren();
+    stockFields();
+    partControls();
     if (t >= 1 && t <= 3) field('structure', ['', 'schxin', 'kdhxin', 'sthxin'][t], null, true);
+    syncStockFields();
     $('dims').classList.toggle('pouch', t === 7);
     $('sealKey').hidden = t !== 7;
     $('creaseKey').hidden = t === 7 && !p.pouchStyle;
@@ -291,16 +369,20 @@
       const [basic, advanced] = B.catalogFields(p);
       basic.forEach((k) => field('basic', k));
       advanced.forEach((k) => field('advanced', k, null, !!B.options[k]));
+      $('basic').classList.toggle('three', basic.length === 3);
+      $('basic').classList.toggle('one', basic.length === 1);
       return;
     }
     const basic = [
-      ['zzhd1', 'bjhd', 'ckkd', 'ckss'],
-      ['zzhd2', 'zkkd2', 'gsgd', 'gsbg'],
-      ['zzhd2', 'zkkd2', 'gsgd', 'gsbg'],
-      ['zzhd2', 'zkkd2', 'stkd', 'stgd'],
-      ['zzhd2', 'zkkd2', 'kckd5', 'ngjg5'],
-      ['zzhd1', 'zkkd', 'kckd', 'xgbc'],
+      ['bjhd', 'ckkd', 'ckss'],
+      ['zkkd2', 'gsgd', 'gsbg'],
+      ['zkkd2', 'gsgd', 'gsbg'],
+      ['zkkd2', 'stkd', 'stgd'],
+      ['zkkd2', 'kckd5', 'ngjg5'],
+      ['zkkd', 'kckd', 'xgbc'],
     ][t];
+    $('basic').classList.add('three');
+    $('basic').classList.remove('one');
     basic.forEach((k) => field('basic', k));
     const adv = [
       [
@@ -384,7 +466,6 @@
     ][t];
     const showLock = (t === 1 && [2, 5, 6].includes(j)) || (t === 2 && j === 2);
     $('lockTools').hidden = !showLock;
-    $('lockTools').querySelector('label')?.remove();
     if (showLock) {
       field('lockTools', 'csk');
       if (adv.includes('csk')) adv.splice(adv.indexOf('csk'), 1);
@@ -471,7 +552,13 @@
         try {
           m = B.prepare(B.sketch(p), art);
           $('metrics').textContent = `展开尺寸  ${B.fmt(m.w)} × ${B.fmt(m.h)} mm`;
-          if (m.panels) {
+          $('dieIcon').innerHTML = thumbnail(m);
+          if (m.kit) {
+            const [, outer] = m.kit.sheets;
+            $('netHint').textContent =
+              `左：底托 · 右：${outer.name} ${B.fmt(outer.w)} × ${B.fmt(outer.h)} mm` +
+              (p.kitStyle === 0 && !p.lidDrop ? ` · 自动盖深 ${B.fmt(outer.depth)} mm` : '');
+          } else if (m.panels) {
             const depth = m.panels[0].depth;
             $('netHint').textContent =
               `长盖 ${B.fmt(depth)} · 短翼 ${B.fmt(m.panels[1].depth)} · 搭接 ${B.fmt(2 * depth - m.dims[1])} mm`;
@@ -482,15 +569,17 @@
             $('netHint').textContent = m.pouch.joined
               ? '沿底部压痕对折，背膜图稿需倒置。'
               : `前后膜间距 ${B.fmt(m.pouch.gap)} mm，易撕口填 0 可关闭。`;
-          $('precision').textContent = m.pouch
-            ? '平袋对合 · 不模拟充填'
-            : m.panels || m.wrap
-              ? '制造尺寸 · 生产前请打样'
-              : p.slian === 5 && p.zxhxin % 2
-                ? '单联展开 · 仅半箱'
-                : p.slian === 1
-                  ? '设计预览 · 生产前请打样'
-                  : '特殊结构折叠为近似预览';
+          $('precision').textContent = m.kit
+            ? '双片装配 · 结构示意'
+            : m.pouch
+              ? '平袋对合 · 不模拟充填'
+              : m.panels || m.wrap
+                ? '制造尺寸 · 生产前请打样'
+                : p.slian === 5 && p.zxhxin % 2
+                  ? '单联展开 · 仅半箱'
+                  : p.slian === 1
+                    ? '设计预览 · 生产前请打样'
+                    : '特殊结构折叠为近似预览';
           const tc = $('thumb').getContext('2d'),
             x = m.xs[0],
             y = m.ys[0],
@@ -502,6 +591,11 @@
           console.error(e);
         }
       updateWarnings();
+      if (problem) {
+        $('metrics').textContent = '等待有效尺寸';
+        $('dieIcon').replaceChildren();
+        $('netHint').hidden = true;
+      } else $('netHint').hidden = p.slian < 6;
       if (problem || !m?.ready) stop();
     }
     updateInspection();
@@ -619,6 +713,7 @@
   let narrow = innerWidth <= 980;
   window.addEventListener('resize', () => {
     if (narrow !== innerWidth <= 980) {
+      document.querySelector('aside').scrollTop = 0;
       narrow = !narrow;
       setMode(narrow ? (mode === 'both' ? 'flat' : mode) : lastWide);
     }
@@ -804,7 +899,7 @@
     $('angle').value = 'custom';
     if (mode === 'flat') setMode(narrow ? 'fold' : 'both');
     scrub(0.82);
-    identify(B.styleKeys[p.slian], true);
+    identify('csk', true);
   };
   $('checkBottom').onclick = () => {
     $('angle').value = $('angle').value === 'under' ? 'product' : 'under';
@@ -835,7 +930,8 @@
       const dt = Math.max(0, Math.min(70, now - last));
       last = now;
       if (playing) {
-        const detailed = m.catchSide !== undefined || m.p.slian === 0 || m.lids.some((q) => q.lock);
+        const detailed =
+          !!m.kit || m.catchSide !== undefined || m.p.slian === 0 || m.lids.some((q) => q.lock);
         scrub(progress + dt / (detailed ? 7400 : 4800));
         if (progress >= 1) pause();
       }
@@ -890,7 +986,76 @@
     if (view.wide) framing(false);
     scrub(1);
   };
-  function showArt(image, name) {
+  let targetPart = '';
+  function partControls() {
+    const group = $('parts');
+    group.hidden = p.slian !== 8;
+    group.replaceChildren();
+    if (group.hidden) return;
+    for (const part of ['底托', ['上盖', '外套', '书壳'][p.kitStyle]]) {
+      const patch = art.patches[part],
+        row = document.createElement('div'),
+        pick = document.createElement('button');
+      pick.className = 'text';
+      pick.textContent = patch ? part + ' · ' + patch.name : '导入' + part + '图稿';
+      pick.title = part + '：按该片展开边界铺满，覆盖整稿对应区域';
+      pick.dataset.part = part;
+      pick.onclick = () => {
+        targetPart = part;
+        $('partFile').click();
+      };
+      row.append(pick);
+      if (patch) {
+        const clear = document.createElement('button');
+        clear.textContent = '移除';
+        clear.className = 'text';
+        clear.setAttribute('aria-label', '移除' + part + '图稿');
+        clear.onclick = () => {
+          delete art.patches[part];
+          partControls();
+          refresh();
+        };
+        row.append(clear);
+      }
+      group.append(row);
+    }
+  }
+  $('partFile').onchange = async (e) => {
+    const file = e.target.files[0],
+      part = targetPart;
+    e.target.value = '';
+    if (!file || !part) return;
+    if (file.size > 45 * 1024 * 1024) return notice('单片图稿不能大于 45 MB。');
+    const id = ++loadingID,
+      url = URL.createObjectURL(file);
+    try {
+      const im = new Image();
+      im.src = url;
+      await im.decode();
+      if (id !== loadingID || !m?.kit?.sheets.some((s) => s.name === part)) return;
+      if (!im.naturalWidth || !im.naturalHeight || im.naturalWidth * im.naturalHeight > 8e7) throw Error();
+      const k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight)),
+        image = document.createElement('canvas');
+      image.width = Math.max(1, Math.round(im.naturalWidth * k));
+      image.height = Math.max(1, Math.round(im.naturalHeight * k));
+      image.getContext('2d').drawImage(im, 0, 0, image.width, image.height);
+      unbind();
+      art.patches[part] = { image, name: file.name };
+      art.enabled = $('enabled').checked = true;
+      partControls();
+      refresh();
+    } catch (_) {
+      notice('单片图稿读取失败，请选择尺寸合适的图片。');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+  function showArt(image, name, keepParts = false) {
+    if (!keepParts) {
+      art.patches = {};
+      partControls();
+    }
+
     Object.assign(art, { image, sample: !image, enabled: true, fit: 'fill', x: 0, y: 0, scale: 100 });
     $('enabled').checked = true;
     $('align').hidden = !image;
@@ -940,7 +1105,7 @@
     art.fit = e.target.value;
     refresh();
   };
-  $('realign').onclick = () => showArt(art.image, $('artName').textContent);
+  $('realign').onclick = () => showArt(art.image, $('artName').textContent, true);
   $('restoreArt').onclick = () => {
     unbind();
     loadingID++;
@@ -987,56 +1152,68 @@
       }
     }
   };
-  // Generate small vector previews only while the selected category is open.
-  // No thumbnail bitmaps, extra WebGL contexts, or library-sized artwork caches.
-  B.library.forEach(([name, templates, pending], i) => {
-    const count = templates.length + pending.length;
-    $('category').add(
-      new Option(
-        `${name} · ${templates.length ? templates.length + ' / ' + count + ' 可用' : count + ' 款仅目录'}`,
-        i,
-      ),
-    );
-  });
-  function showTemplates() {
-    const [, templates, pending] = B.library[Number($('category').value)];
-    $('templates').replaceChildren();
-    $('catalogHint').textContent = !templates.length
-      ? '该分类尚无可生成的刀模。'
-      : templates[0][1].slian >= 6
-        ? '本地重建刀模。选择后载入默认尺寸，保留当前图稿。'
-        : '沿用 V3.1 近似结构与折叠，不等同于网站刀线。';
-    $('pending').textContent = pending.length ? '仅目录，未接入：' + pending.join('、') : '';
-    for (const [name, params] of templates) {
-      const model = B.sketch(params),
-        button = document.createElement('button');
-      const paths = model.list
-        .map(
-          (it) =>
-            `<path d="${B.path(it)}" stroke="${it.type === 'cut' ? '#c94139' : it.type === 'seal' ? '#8338aa' : '#3374bf'}" vector-effect="non-scaling-stroke" stroke-width="0.9"/>`,
-        )
-        .join('');
-      button.innerHTML = `<svg aria-hidden="true" fill="none" viewBox="-4 -4 ${model.w + 8} ${model.h + 8}">${paths}</svg><span><strong>${name}</strong><small>${(model.printDims || model.dims).join(' × ')} mm</small></span>`;
-      button.onclick = () => {
-        checkpoint();
-        stop();
-        p = { ...B.defaults, ...params };
-        $('catalog').close();
-        form();
-        resetView();
-        resetPlan();
-        refresh();
-      };
-      $('templates').append(button);
-    }
+  // Keep one canonical selector. Each thumbnail comes from the same parameters
+  // that will be used on selection. No network, preview bitmaps or extra atlases.
+  function thumbnail(model) {
+    const paths = model.list
+      .map(
+        (it) =>
+          `<path d="${B.path(it)}" stroke="${it.type === 'cut' ? '#ca433b' : it.type === 'seal' ? '#8338aa' : '#3374bf'}" vector-effect="non-scaling-stroke" stroke-width="0.95"/>`,
+      )
+      .join('');
+    return `<svg aria-hidden="true" fill="none" viewBox="-4 -4 ${model.w + 8} ${model.h + 8}">${paths}</svg>`;
   }
-  $('category').onchange = showTemplates;
+  B.families.forEach((family, i) => $('category').add(new Option(family.name, i)));
+  function showTemplates() {
+    const query = $('query').value.trim().toLowerCase();
+    const groups = query ? B.families : [B.families[Number($('category').value)]];
+    const current = B.currentStyle(p);
+    $('templates').replaceChildren();
+    for (const { name, styles } of groups)
+      for (const style of styles) {
+        if (query && style.id !== query && !(name + style.label).toLowerCase().includes(query)) continue;
+        const next = B.selectStyle(p, style),
+          button = document.createElement('button');
+        let model,
+          hint = '';
+        try {
+          model = B.sketch(next);
+          if (next.hzcd2 !== p.hzcd2) hint = `长度改为 ${B.fmt(next.hzcd2)} mm`;
+        } catch (_) {
+          model = B.sketch(B.selectStyle(p, style, true));
+          hint = '需调整参数';
+        }
+        button.dataset.style = style.id;
+        button.setAttribute('aria-pressed', style === current);
+        button.innerHTML = `${thumbnail(model)}<span><strong>${style.label}</strong><small>${hint || (query ? name + ' · ' : '') + (model.printDims || model.dims).map(B.fmt).join(' × ') + ' mm'}</small></span>`;
+        button.onclick = () => {
+          $('catalog').close();
+          if (style !== current) applyParameters(next);
+        };
+        $('templates').append(button);
+      }
+    const n = $('templates').childElementCount;
+    $('catalogHint').textContent = n
+      ? `${n} 款 · ${query ? '全部分类' : '同组保留尺寸与材质'}，选中后保留图稿`
+      : '没有找到结构，试试“抽屉”或“0202”。';
+    $('templates').scrollTop = 0;
+  }
+  $('category').onchange = () => {
+    $('query').value = '';
+    showTemplates();
+  };
+  $('query').oninput = showTemplates;
   $('library').onclick = () => {
+    $('category').value = p.slian;
+    $('query').value = '';
     showTemplates();
     $('catalog').showModal();
+    $('templates').querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   };
   $('closeCatalog').onclick = () => $('catalog').close();
-  $('catalog').onclose = () => $('templates').replaceChildren();
+  $('catalog').onclose = () => {
+    if (!$('catalog').open) $('templates').replaceChildren();
+  };
   $('help').onclick = () => $('guide').showModal();
   $('dismiss').onclick = () => $('guide').close();
   async function save(kind) {

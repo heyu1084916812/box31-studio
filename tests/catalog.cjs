@@ -1,34 +1,31 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-for (const name of ['engine', 'paper', 'catalog', 'contour', 'fold']) require('../panel/' + name);
+for (const name of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'fold'])
+  require('../panel/' + name);
 const B = Box31;
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 const extent = (face, axis) => [
   Math.min(...face.poly.map((q) => q[axis])),
   Math.max(...face.poly.map((q) => q[axis])),
 ];
-assert.equal(B.library.length, 7);
-assert.equal(
-  B.library.reduce((s, [, ready, todo]) => s + ready.length + todo.length, 0),
-  41,
-);
-let available = 0;
-for (const [, templates] of B.library)
-  for (const [name, p] of templates) {
-    const m = B.sketch(p);
-    assert(B.outline(m).ratio > 0.1, name + ' outline');
-    assert(B.pieces(m, 1).length >= 2);
-    available++;
-  }
-assert.equal(available, 17);
+const styles = B.families.flatMap((f) => f.styles);
+assert.equal(styles.length, 61);
+assert.equal(new Set(styles.map((s) => s.id)).size, 61);
+for (const style of styles) {
+  const p = B.selectStyle(B.defaults, style),
+    m = B.sketch(p);
+  assert.equal(B.currentStyle(p), style);
+  assert(B.outline(m).ratio > 0.1, style.id + ' outline');
+  assert(B.pieces(m, 1).length >= 2);
+}
 let nets = 0;
 function check(p) {
   const m = B.sketch(p),
     o = B.outline(m),
     svg = B.svg(m);
   assert(o.ratio > 0.1);
-  assert.equal(o.rings.length, (m.pouch?.sheets.length || 1) + m.slots.length);
+  assert.equal(o.rings.length, (m.kit?.sheets.length || m.pouch?.sheets.length || 1) + m.slots.length);
   assert.equal((svg.match(/<path /g) || []).length, m.list.length);
   assert(!/NaN|Infinity/.test(svg));
   assert(B.bounds(m.list).every((n, i) => near(n, [0, 0, m.w, m.h][i])));
@@ -63,6 +60,41 @@ function check(p) {
   nets++;
   return m;
 }
+for (const kitStyle of [0, 1, 2])
+  for (const kitGauge of [0.5, 1.5, 2]) {
+    const m = check({ slian: 8, kitStyle, kitGauge }),
+      [base, cover] = m.kit.sheets;
+    assert.equal(m.list.filter((it) => it.closed).length, 2);
+    for (const {
+      rect: [x, y, w, h],
+      poly,
+    } of B.pieces(m, 0)) {
+      const sheet = [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h],
+      ];
+      assert(
+        poly.every(([a, b, z], i) => near(a, sheet[i][0]) && near(b, sheet[i][1]) && near(z, 0)),
+        'assembled blank changed its unfolded UV',
+      );
+    }
+    assert.equal(cover.x - base.w, 12);
+    assert.equal(m.list.filter((it) => it.type === 'crease').length, [16, 12, 10][kitStyle]);
+    const final = B.pieces(m, 1),
+      floor = final[0],
+      top = final.find((f) => ['上盖面板', '外套顶板', '书壳翻盖'].includes(f.name));
+    assert(near(floor.n[1], 1) && near(top.n[1], -1));
+    assert(near(floor.poly[0][1] - top.poly[0][1], m.p.kitH + m.kit.margin));
+    for (const axis of [0, 2]) {
+      const a = extent(floor, axis),
+        b = extent(top, axis);
+      assert(b[0] < a[0] && b[1] > a[1]);
+      assert(near(a[0] + a[1], b[0] + b[1]));
+    }
+    assert(B.pieces(m, 0.56)[9].poly[0][0] > extent(floor, 0)[1]);
+  }
 for (const caseStyle of [0, 1, 2])
   for (const seamSide of [0, 1])
     for (const board of [1.5, 2.5, 5]) {
@@ -177,9 +209,9 @@ doc.imageCapture = () => {
 assert.match(sandbox.Box31Host.capture('auto', bag.w, bag.h), /^OK:/);
 assert(captured && layers.slice(1).every((l) => l.visible && l.locked));
 console.log(
-  'Library: 7 groups, 41 entries,',
-  available,
-  'selectable;',
+  'Library:',
+  styles.length,
+  'unique styles;',
   nets,
   'net variants, UV ownership, folding, SVG and simulated AI layers OK',
 );

@@ -278,7 +278,8 @@
     t === 0 ? ['hzcd', 'hzkd', 'hzgd'] : t === 5 ? ['zxcd', 'zxkd', 'zxgd'] : ['hzcd2', 'hzkd2', 'hzgd2'];
   function sketch(input = {}) {
     const p = { ...B.defaults, ...input };
-    if (p.slian === 6 || p.slian === 7) return B.catalogNet(p);
+    if (B.syncStock) B.syncStock(p);
+    if (p.slian >= 6) return B.catalogNet(p);
     const paper = makePaper(),
       { v, xs, ys } = B.compute(p, paper);
     const list = paper.list

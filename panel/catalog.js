@@ -1,9 +1,10 @@
 // Local parametric nets. All marks, scores, UV boundaries and exports use sheet millimetres.
 (function (B) {
   'use strict';
-  B.options.slian.push('瓦楞坑箱', '软包装袋');
-  B.styleKeys.push('caseStyle', 'pouchStyle');
+  B.options.slian.push('瓦楞坑箱', '软包装袋', '组合盒');
+  B.styleKeys.push('caseStyle', 'pouchStyle', 'kitStyle');
   Object.assign(B.options, {
+    kitStyle: ['天地盖', '抽屉盒', '书型翻盖盒'],
     caseStyle: ['0201 平口对口', '0202 搭接开槽', '0203 全叠开槽', '中封纸箱'],
     seamSide: ['左粘口', '右粘口'],
     pouchStyle: ['三边封袋 · 双片', '三边封袋 · 底折连片'],
@@ -11,6 +12,16 @@
     hang: ['无挂孔', '圆形挂孔', '飞机孔'],
   });
   Object.assign(B.defaults, {
+    kitStyle: 0,
+    kitL: 180,
+    kitW: 120,
+    kitH: 45,
+    kitGauge: 0.5,
+    clearance: 0.8,
+    lidDrop: 0,
+    sleeveTab: 18,
+    sheetGap: 12,
+    filmGauge: 0.1,
     caseStyle: 0,
     caseL: 280,
     caseW: 180,
@@ -41,6 +52,12 @@
     holeY: 5,
   });
   Object.assign(B.labels, {
+    kitGauge: '板厚',
+    filmGauge: '膜厚',
+    clearance: '单边间隙',
+    lidDrop: '盖深',
+    sleeveTab: '外套粘口',
+    sheetGap: '刀模间距',
     board: '瓦楞纸厚',
     glue: '糊口宽 G',
     slot: '槽宽',
@@ -61,6 +78,9 @@
     holeY: '孔顶距边',
   });
   Object.assign(B.tips, {
+    lidDrop: '0 表示自动取盒高的 70%。',
+    clearance: '在板厚以外预留的单边装配间隙。',
+    sheetGap: '只改变两片在平面图稿上的距离，不改变成盒尺寸。',
     slot: '相邻摇盖之间的切除宽度，含两侧各半槽。',
     overlap: '两片外摇盖合拢后相互覆盖的宽度。',
     endDepth: '0 表示跟随箱高。',
@@ -72,47 +92,48 @@
   });
   const dims = B.dimensionKeys;
   B.dimensionKeys = (t, p = B.defaults) =>
-    t === 6
-      ? p.caseStyle === 3
-        ? ['wrapL', 'wrapW', 'wrapH']
-        : ['caseL', 'caseW', 'caseH']
-      : t === 7
-        ? ['bagW', 'bagH']
-        : dims(t);
-  // Only presets with a usable local net are selectable. The other names are
-  // an inventory, not aliases for geometrically different boxes.
-  const paper = [
-    ['反插盒', { slian: 1, hegk: 0, schxin: 1 }],
-    ['直插盒', { slian: 1, hegk: 0, schxin: 0 }],
-    ['管盖自动锁底盒', { slian: 2, hegk3: 0, kdhxin: 4 }],
-    ['管盖锁底盒', { slian: 2, hegk3: 0, kdhxin: 0 }],
-  ];
-  const flute = [
-    ['一体成型盒', { slian: 0, fjhxin: 0, zzhd1: 1.5 }],
-    ...paper.slice(0, 2),
-    ['安全扣盒', { slian: 2, hegk3: 5, kdhxin: 0 }],
-    ['吊口盒', { slian: 2, hegk3: 4, kdhxin: 3 }],
-    ['手动锁底盒', { slian: 2, hegk3: 0, kdhxin: 0 }],
-    ['管式自动锁底盒', { slian: 2, hegk3: 0, kdhxin: 4 }],
-  ].map(([name, p]) => [name, { ...p, zzhd2: 1.5 }]);
-  B.library = [
-    ['瓦楞坑箱', B.options.caseStyle.map((name, caseStyle) => [name, { slian: 6, caseStyle }]), []],
-    [
-      '软包装袋',
-      B.options.pouchStyle.map((name, pouchStyle) => [name, { slian: 7, pouchStyle }]),
-      ['自立袋', '中封袋', '风琴中封袋', '侧边立体封袋', '四边封袋', '八边封袋'],
-    ],
-    ['卡纸盒', paper, ['卡盒天地盖', '卡盒抽屉盒', '一体成型盒']],
-    ['微坑盒', flute, ['展示盒', '手提箱盒']],
-    ['胶片盒', [], ['管式盒', '直插盒', '反插盒', '自动锁底盒', '扣底盒']],
-    ['手提纸袋', [], ['自动折底手提袋', '斜插底手提袋', '封口手提袋']],
-    [
-      '精装硬盒',
-      [],
-      ['半穿灰板天地盖礼盒', '抽屉型精品盒', '天包地天地盒', '平口天地盒（卡纸围条）', '折叠式书型精品盒'],
-    ],
-  ];
+    t === 8
+      ? ['kitL', 'kitW', 'kitH']
+      : t === 6
+        ? p.caseStyle === 3
+          ? ['wrapL', 'wrapW', 'wrapH']
+          : ['caseL', 'caseW', 'caseH']
+        : t === 7
+          ? ['bagW', 'bagH']
+          : dims(t);
+  // Every selectable die has one ID. Material, flap orientation and closures
+  // are orthogonal settings, never extra entries masquerading as new dies.
+  B.families = B.options.slian.map((name, t) => ({
+    name,
+    key: B.styleKeys[t],
+    styles: B.options[B.styleKeys[t]].map((label, j) => ({
+      id: `${t}-${j}`,
+      t,
+      j,
+      label: label === '锁扣吊孔-无' ? '常规' : label,
+    })),
+  }));
+  B.currentStyle = (p) => {
+    const family = B.families[p.slian];
+    return family.styles[p[family.key]];
+  };
+  B.selectStyle = (p, style, reset = false) => {
+    const { t, j } = style;
+    const next = { ...(reset ? B.defaults : p), slian: t, [B.styleKeys[t]]: j };
+    // Double safety catches need six tongue widths; disclose the exception in the picker.
+    if ((t === 2 && j === 6) || (t === 3 && [4, 6].includes(j))) {
+      const min = 6 * next.cskd + (next.scsjj ? next.csjj4 : 0);
+      if (next.hzcd2 < min) next.hzcd2 = Math.max(200, min);
+    }
+    B.fitStock(next);
+    return next;
+  };
   function groups(p) {
+    if (p.slian === 8)
+      return [
+        ['clearance', ...(p.kitStyle === 0 ? ['lidDrop'] : p.kitStyle === 1 ? ['sleeveTab'] : [])],
+        ['sheetGap'],
+      ];
     if (p.slian === 7)
       return [
         ['seal', 'tear', ...(p.pouchStyle ? [] : ['doubleCut']), 'bagRadius'],
@@ -120,10 +141,10 @@
       ];
     if (p.caseStyle === 3)
       return [
-        ['board', 'endDepth', 'wingDepth'],
+        ['endDepth', 'wingDepth'],
         ['endRadius', 'wingRadius'],
       ];
-    return [['board', 'glue', 'slot', ...(p.caseStyle === 1 ? ['overlap'] : [])], ['seamSide']];
+    return [['glue', 'slot', ...(p.caseStyle === 1 ? ['overlap'] : [])], ['seamSide']];
   }
   B.catalogFields = groups;
   B.checkNet = (p) => {
@@ -134,7 +155,25 @@
       )
     )
       return '请检查结构参数。';
+    if (p.slian === 8) {
+      if (
+        !Number.isFinite(p.kitGauge) ||
+        p.kitGauge < 0.1 ||
+        p.kitGauge > 4 ||
+        Math.min(L, W, H) < Math.max(10, p.kitGauge * 6)
+      )
+        return '组合盒板厚 0.1–4 mm，长宽高均须至少 10 mm，且不小于六倍板厚。';
+      if (p.sheetGap < 1 || p.clearance > Math.min(L, W, H) / 3)
+        return '刀模间距至少 1 mm，单边间隙不能超过最短边的三分之一。';
+      if (!p.kitStyle && p.lidDrop && (p.lidDrop < 4 * p.kitGauge || p.lidDrop > H))
+        return '盖深应在四倍板厚和盒高之间，或填 0 自动计算。';
+      if (p.kitStyle === 1 && (p.sleeveTab < 3 || p.sleeveTab >= W))
+        return '外套粘口至少 3 mm 且小于盒宽。';
+      return '';
+    }
     if (p.slian === 7) {
+      if (!Number.isFinite(p.filmGauge) || p.filmGauge < 0.03 || p.filmGauge > 0.5)
+        return '请输入 0.03–0.5 mm 的膜厚。';
       const { seal: k, bagRadius: r, tear: e, zipper, zipW, zipY, hang, holeY } = p;
       if (
         Math.min(L, W) < 45 ||
@@ -162,7 +201,7 @@
       return '';
     }
     const { board: g, caseStyle: j, slot, overlap, glue } = p;
-    if (Math.min(L, W, H) < 10 || g < 1 || g > 9 || Math.min(L, W, H) < 6 * g)
+    if (!Number.isFinite(g) || Math.min(L, W, H) < 10 || g < 1 || g > 9 || Math.min(L, W, H) < 6 * g)
       return '瓦楞纸厚须为 1–9 mm，长宽高均不小于 6 倍纸厚。';
     if (j === 3) {
       const [end, wing] = wrapDepths(p);
@@ -435,7 +474,8 @@
       printDims: dims,
       title: B.options[B.styleKeys[p.slian]][p[B.styleKeys[p.slian]]],
     };
-    if (p.slian === 7) pouch(m);
+    if (p.slian === 8) B.assemblyNet(m);
+    else if (p.slian === 7) pouch(m);
     else if (p.caseStyle === 3) wrap(m);
     else slotted(m);
     return m;
