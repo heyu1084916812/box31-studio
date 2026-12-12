@@ -475,7 +475,7 @@
     return '';
   }
   // Split only polygons crossing a plane. Painter sorting by the face centre alone fails on partially folded lids.
-  function ordered(polys, cam, depth = 0) {
+  function ordered(polys, facing, depth = 0) {
     if (polys.length < 2 || depth > 35) return polys;
     const pivot = polys[0],
       n = pivot.n,
@@ -505,11 +505,11 @@
         if (sides[1].length > 2) front.push({ ...poly, poly: sides[1] });
       }
     }
-    const facing = dot(n, cam) > 0;
+    const near = facing(pivot) > 0;
     return [
-      ...ordered(facing ? back : front, cam, depth + 1),
+      ...ordered(near ? back : front, facing, depth + 1),
       ...same,
-      ...ordered(facing ? front : back, cam, depth + 1),
+      ...ordered(near ? front : back, facing, depth + 1),
     ];
   }
   // Clip the material outline in sheet space. Rectangle corners often belong
@@ -537,9 +537,10 @@
     }
     return pts;
   }
-  // Cache ONLY the current pose. Rotating, panning and zooming cannot change the
-  // physical radius or the pivot. No screen-aligned box is used to refit the view.
-  const poseCache = new WeakMap();
+  // The box body, not the changing silhouette of its flaps, is the orbit anchor.
+  // Cache one pose and a few constants per model, never a sequence of meshes.
+  const poseCache = new WeakMap(),
+    bodies = new WeakMap();
   function pose(m, t) {
     const last = poseCache.get(m);
     if (last?.t === t) return last;
@@ -551,20 +552,26 @@
       if (uv.length >= 3) for (const q of uv) points.push(pos(f, ...q));
     }
     if (!points.length) for (const f of faces) points.push(...f.poly);
-    const center = X.map((_, i) => {
-      let lo = Infinity,
-        hi = -Infinity;
-      for (const q of points) {
-        lo = Math.min(lo, q[i]);
-        hi = Math.max(hi, q[i]);
-      }
-      return (lo + hi) / 2;
-    });
-    let radius = 0;
-    for (const q of points) radius = Math.max(radius, Math.hypot(...sub(q, center)));
-    const frame = { faces, points, center, radius: Math.max(0.01, radius), t };
+    const frame = { faces, points, t };
     poseCache.set(m, frame);
     return frame;
+  }
+  function body(m) {
+    if (bodies.has(m)) return bodies.get(m);
+    const [, depth, height] = m.dims,
+      mailer = m.p.slian === 0;
+    const x = (m.xs[0] + m.xs[1]) / 2,
+      y = mailer ? m.ys[2] : (m.ys[0] + m.ys[1]) / 2;
+    const center = [x, mailer ? y - height / 2 : y, -depth / 2];
+    let radius = Math.max(0.01, Math.hypot(...m.dims) / 2);
+    for (const p of pose(m, 1).points) radius = Math.max(radius, Math.hypot(...sub(p, center)));
+    // A hinge cannot increase the sheet path from its fixed anchor. Keep even
+    // the open net in front of the eye as it swings through an edge-on view.
+    const reach =
+      Math.hypot(Math.max(x, m.w - x), Math.max(y, m.h - y)) + Math.hypot(y - center[1], depth / 2);
+    const result = { center, radius, reach };
+    bodies.set(m, result);
+    return result;
   }
   // In parallel projection, |screen(X)|² = 1 - sin²(yaw) cos²(pitch),
   // |screen(Y)|² = cos²(pitch). Match them without scaling any single axis.
@@ -572,6 +579,7 @@
   const productPitch = pi / 6;
   const productYaw = Math.asin(Math.tan(productPitch));
   const views = {
+    product: [pi / 6, pi / 8],
     iso: [productYaw, productPitch],
     under: [productYaw, -productPitch],
     front: [0, 0],
@@ -583,30 +591,89 @@
     const [yaw, pitch] = views[name] || views.iso;
     return { yaw, pitch };
   }
-  // Only the initial flat-to-assembled animation moves the camera. Once a
-  // view is chosen, the angles are absolute, including during reverse scrubs.
-  function orientation(view, t) {
-    if (!view.intro) return { yaw: view.yaw, pitch: view.pitch };
-    const pitch = productPitch * ease(t, 0, 0.38);
-    return { yaw: Math.asin(Math.tan(pitch)), pitch };
-  }
+  // One metric camera for the whole timeline. Fit a 35-degree gate to the shorter
+  // viewport dimension, so switching between a narrow dock and full screen cannot
+  // change perspective. Zoom magnifies the image plane, never one axis or face.
   function camera(m, W, H, view, t, zoom = 1) {
-    const { faces, points, center, radius } = pose(m, t),
+    const { center, radius, reach } = body(m),
+      { faces, points } = pose(m, t);
+    const { yaw, pitch: el } = view,
       turn = ease(t, 0, 0.53);
-    const { yaw, pitch: el } = orientation(view, t);
     const right = [Math.cos(yaw), 0, -Math.sin(yaw)],
       normal = [Math.sin(yaw), 0, Math.cos(yaw)];
     const down = blend(Y, normal, el),
       cam = blend(normal, Y, -el);
     const proj = (p) => [dot(p, right), dot(p, down)];
-    const s = (0.445 * Math.min(W, H) * zoom) / radius;
-    const cx = W / 2 + (view.x || 0) - dot(center, right) * s,
-      cy = H / 2 + (view.y || 0) - dot(center, down) * s;
-    const toScreen = (q) => [cx + dot(q, right) * s, cy + dot(q, down) * s];
-    return { faces, points, center, radius, turn, right, down, cam, proj, s, toScreen };
+    const perspective = view.lens === 'perspective';
+    const focal = Math.min(W, H) / (2 * Math.tan((35 * pi) / 360));
+    const scale = ((perspective ? 0.42 : 0.445) * Math.min(W, H)) / radius;
+    const distance = perspective ? Math.max(focal / scale, (view.wide ? 2.35 : 1.12) * reach) : Infinity;
+    const s = (perspective ? focal / distance : scale) * zoom;
+    const cx = W / 2 + (view.x || 0),
+      cy = H / 2 + (view.y || 0);
+    const project = (q) => {
+      const p = sub(q, center),
+        w = 1 - dot(p, cam) / distance;
+      return [dot(p, right) * s, dot(p, down) * s, w];
+    };
+    const toScreen = (q) => {
+      const [x, y, w] = project(q);
+      return [cx + x / w, cy + y / w];
+    };
+    // For a perspective eye the sign depends on the plane's position as well
+    // as its normal. The BSP walk and both sides of the paper use the same test.
+    const facing = (f) => dot(f.n, cam) - dot(f.n, sub(f.o, center)) / distance;
+    const shade = (f, front) => {
+      const sun = dot(f.n, add(add(mul(right, -0.56), down, -0.7), cam, 0.44)) * (front > 0 ? 1 : -1);
+      return Math.min(0.35, Math.max(0.012, 0.165 - 0.19 * sun)) * (0.18 + 0.82 * turn);
+    };
+    return {
+      faces,
+      points,
+      center,
+      radius,
+      turn,
+      right,
+      down,
+      cam,
+      proj,
+      s,
+      toScreen,
+      project,
+      cx,
+      cy,
+      distance,
+      facing,
+      shade,
+    };
+  }
+  // Explicit fit only. Sample the sweep once at playback start or on request;
+  // neither folding nor orbiting calls this from the frame loop. PNG uses one pose.
+  function fitFrame(m, W, H, view, t) {
+    const sweep = t === undefined,
+      wide = sweep || !!view.wide,
+      v = { ...view, wide, x: 0, y: 0 };
+    let l = Infinity,
+      r = -Infinity,
+      top = Infinity,
+      bottom = -Infinity;
+    for (let i = 0; i <= (sweep ? 32 : 0); i++) {
+      const f = camera(m, W, H, v, sweep ? i / 32 : t);
+      for (const q of f.points) {
+        const [x, y] = f.toScreen(q);
+        l = Math.min(l, x);
+        r = Math.max(r, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    const z = 0.86 * Math.min(W / Math.max(0.01, r - l), H / Math.max(0.01, bottom - top));
+    return { wide, z, x: ((W - l - r) * z) / 2, y: ((H - top - bottom) * z) / 2 };
   }
   function folded(c, m, atlas, W, H, view, t, zoom = 1, mark = null) {
-    const { faces, points, turn, right, down, cam, proj, s, toScreen } = camera(m, W, H, view, t, zoom);
+    const frame = camera(m, W, H, view, t, zoom);
+    const { faces, points, turn, proj, s, toScreen, facing, shade } = frame;
+    const sorted = ordered(faces, facing);
     if (t > 0.15) {
       // Projected bounds affect only the soft contact shadow, never the camera.
       let l = Infinity,
@@ -630,62 +697,65 @@
       c.fillRect(-1, -1, 2, 2);
       c.restore();
     }
-    for (const f of ordered(faces, cam)) {
-      const front = dot(f.n, cam),
-        u = proj(f.u),
-        v = proj(f.v),
-        o = toScreen(f.o);
-      if (Math.abs(front) < 0.0001) continue;
-      c.save();
-      c.beginPath();
-      f.poly.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](...toScreen(q)));
-      c.closePath();
-      c.clip();
-      c.transform(u[0] * s, u[1] * s, v[0] * s, v[1] * s, ...o);
-      c.clip(m.clip, 'evenodd');
-      if (f.exclude) {
-        c.beginPath();
-        c.rect(-1, -1, m.w + 2, m.h + 2);
-        for (const rect of f.exclude) c.rect(...rect);
-        c.clip('evenodd');
-      }
-      const [x, y, w, h] = f.rect;
-      if (front < 0) {
-        c.fillStyle = '#e9e5d9';
-        c.fillRect(x - 0.2, y - 0.2, w + 0.4, h + 0.4);
-      } else c.drawImage(atlas, 0, 0, m.w, m.h);
-      const sun = dot(f.n, add(add(mul(right, -0.56), down, -0.7), cam, 0.44)) * (front > 0 ? 1 : -1);
-      const dark = Math.min(0.35, Math.max(0.012, 0.165 - 0.19 * sun)) * (0.18 + 0.82 * turn);
-      c.fillStyle = `rgba(23,26,36,${dark})`;
-      c.fillRect(x - 0.25, y - 0.25, w + 0.5, h + 0.5);
-      c.lineWidth = 0.86 / s;
-      c.strokeStyle = 'rgba(53,40,26,.20)';
-      c.strokeRect(...(f.boundary || f.rect));
-      c.stroke(m.clip);
-      if (mark) B.highlight(c, m, mark, s);
-      c.restore();
-    }
-    // Dashed through-view for hidden flaps. Clip each UV mark to its own moving face.
-    if (mark?.used && mark.xray && t > 0.18)
-      for (const f of faces) {
-        const u = proj(f.u),
-          v = proj(f.v);
-        if (Math.abs(dot(f.n, cam)) < 0.01) continue;
+    if (view.lens === 'perspective') {
+      B.renderPerspective(c, m, atlas, W, H, frame, sorted, mark, t);
+    } else {
+      for (const f of sorted) {
+        const front = facing(f),
+          u = proj(f.u),
+          v = proj(f.v),
+          o = toScreen(f.o);
+        if (Math.abs(front) < 0.0001) continue;
         c.save();
-        c.transform(u[0] * s, u[1] * s, v[0] * s, v[1] * s, ...toScreen(f.o));
         c.beginPath();
-        c.rect(...f.rect);
-        if (f.exclude)
-          for (const [x, y, w, h] of f.exclude) {
-            const y0 = Math.max(f.rect[1], y),
-              y1 = Math.min(f.rect[1] + f.rect[3], y + h);
-            if (y1 > y0) c.rect(x, y0, w, y1 - y0);
-          }
-        c.clip('evenodd');
-        if (!mark.pins.length) c.clip(m.clip, 'evenodd');
-        B.highlight(c, m, mark, s, true);
+        f.poly.forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](...toScreen(q)));
+        c.closePath();
+        c.clip();
+        c.transform(u[0] * s, u[1] * s, v[0] * s, v[1] * s, ...o);
+        c.clip(m.clip, 'evenodd');
+        if (f.exclude) {
+          c.beginPath();
+          c.rect(-1, -1, m.w + 2, m.h + 2);
+          for (const rect of f.exclude) c.rect(...rect);
+          c.clip('evenodd');
+        }
+        const [x, y, w, h] = f.rect;
+        if (front < 0) {
+          c.fillStyle = '#e9e5d9';
+          c.fillRect(x - 0.2, y - 0.2, w + 0.4, h + 0.4);
+        } else c.drawImage(atlas, 0, 0, m.w, m.h);
+        const dark = shade(f, front);
+        c.fillStyle = `rgba(23,26,36,${dark})`;
+        c.fillRect(x - 0.25, y - 0.25, w + 0.5, h + 0.5);
+        c.lineWidth = 0.86 / s;
+        c.strokeStyle = 'rgba(53,40,26,.20)';
+        c.strokeRect(...(f.boundary || f.rect));
+        c.stroke(m.clip);
+        if (mark) B.highlight(c, m, mark, s);
         c.restore();
       }
+      // Dashed through-view for hidden flaps. Clip each UV mark to its own moving face.
+      if (mark?.used && mark.xray && t > 0.18)
+        for (const f of faces) {
+          const u = proj(f.u),
+            v = proj(f.v);
+          if (Math.abs(facing(f)) < 0.01) continue;
+          c.save();
+          c.transform(u[0] * s, u[1] * s, v[0] * s, v[1] * s, ...toScreen(f.o));
+          c.beginPath();
+          c.rect(...f.rect);
+          if (f.exclude)
+            for (const [x, y, w, h] of f.exclude) {
+              const y0 = Math.max(f.rect[1], y),
+                y1 = Math.min(f.rect[1] + f.rect[3], y + h);
+              if (y1 > y0) c.rect(x, y0, w, y1 - y0);
+            }
+          c.clip('evenodd');
+          if (!mark.pins.length) c.clip(m.clip, 'evenodd');
+          B.highlight(c, m, mark, s, true);
+          c.restore();
+        }
+    }
     if (mark?.pins.length) {
       for (const [x, y] of mark.pins) {
         const owner = faces.find(({ rect: [l, b, w, h] }) => x >= l && x <= l + w && y >= b && y <= b + h);
@@ -704,5 +774,5 @@
       }
     }
   }
-  Object.assign(B, { pieces, folded, stage, foldPhase, camera, preset, orientation });
+  Object.assign(B, { pieces, folded, stage, foldPhase, camera, preset, fitFrame });
 })(globalThis.Box31);

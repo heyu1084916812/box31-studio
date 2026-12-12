@@ -321,3 +321,59 @@ for (const [hzcd2, hzkd2, hzgd2] of [
     }
 }
 console.log('Product views:', measured, 'measurements of projected face proportions');
+
+// Regression: opening a flap used to re-fit the camera, zooming and translating
+// the stationary front. Check actual projected corners and not just view state.
+let stable = 0;
+for (const slian of [0, 1, 2, 3, 4, 5]) {
+  const m = B.sketch({ slian });
+  m.outline = B.outline(m);
+  for (const lens of ['perspective', 'parallel']) {
+    const v = { ...B.preset('product'), lens, x: 23, y: -14 },
+      W = 613.4,
+      H = 452;
+    const first = B.camera(m, W, H, v, 1);
+    const fit = { ...v, ...B.fitFrame(m, W, H, v) };
+    const front = (f) => f.faces.find((piece) => piece.name === '正面')?.poly.map(f.toScreen);
+    const ref = front(first);
+    const portrait = B.camera(m, H, W, v, 1);
+    assert.equal(first.distance, portrait.distance, 'resizing changed the camera distance');
+    assert.equal(first.s, portrait.s, 'rotating viewport stretched the model');
+    if (lens === 'perspective') {
+      assert(near(first.distance * first.s, H / (2 * Math.tan((35 * Math.PI) / 360))), '35 degree gate');
+      const at = (z) => first.center.map((x, i) => x + first.cam[i] * z + first.right[i] * 10);
+      assert(first.toScreen(at(5))[0] > first.toScreen(at(-5))[0], 'missing perspective divide');
+    }
+    for (let i = 0; i <= 64; i++) {
+      const t = i / 64,
+        f = B.camera(m, W, H, v, t);
+      assert.deepEqual(f.center, first.center);
+      assert.equal(f.s, first.s);
+      assert.equal(f.distance, first.distance);
+      if (slian !== 0) assert.deepEqual(front(f), ref, 'stationary face drift');
+      const full = B.camera(m, W, H, fit, t, fit.z);
+      for (const p of full.points) {
+        const [x, y] = full.toScreen(p);
+        assert(x > 0 && x < W && y > 0 && y < H, `full frame clipped: ${slian}, ${t}`);
+      }
+      const orbit = { ...v, yaw: 2 * Math.PI * t, pitch: (Math.sin(t * 4 * Math.PI) * Math.PI) / 2 };
+      const turn = B.camera(m, W, H, orbit, t),
+        zoom = B.camera(m, W, H, orbit, t, 2);
+      assert.equal(turn.s, first.s);
+      assert.equal(turn.distance, first.distance);
+      assert.deepEqual(turn.toScreen(turn.center), first.toScreen(first.center));
+      for (const face of turn.faces)
+        for (const p of face.poly) {
+          const a = turn.toScreen(p),
+            b = zoom.toScreen(p);
+          assert(turn.project(p)[2] > 0, 'paper behind eye');
+          assert(
+            near(b[0] - turn.cx, 2 * (a[0] - turn.cx)) && near(b[1] - turn.cy, 2 * (a[1] - turn.cy)),
+            'zoom stretched',
+          );
+        }
+      stable++;
+    }
+  }
+}
+console.log('Fixed-body orbit, playback, zoom and full-sweep framing:', stable, 'poses');

@@ -1083,24 +1083,43 @@ body.focus3d[data-mode='fold'] #full {
 #fold .rotHint {
   white-space: pre;
 }
-@media (max-width: 1160px) {
-  body[data-mode='both'] .rotHint {
-    display: none;
-  }
+#projection {
+  min-width: 64px;
 }
-@media (max-width: 408px) {
+#fold .pane-foot {
+  container-type: inline-size;
+}
+#fold .orbitTools {
+  margin-left: auto;
+}
+#fold .pane-actions {
+  flex-shrink: 0;
+}
+@container (max-width: 475px) {
   #fold .rotHint {
     display: none;
   }
-  .orbitTools {
-    gap: 7px;
+}
+@container (max-width: 396px) {
+  #fold .hint {
+    display: none;
+  }
+  #fold .orbitTools {
+    margin: 0 auto;
+    gap: 8px;
   }
 }
-@media (max-width: 335px) {
-  #fold .hint {
-    font-size: 10px;
-  }
+@media (max-width: 355px) {
   #fold .pane-foot {
     padding: 0 8px;
+  }
+  #fold .pane-actions button {
+    width: 26px;
+    padding: 0 5px;
+  }
+}
+@supports not (container-type: inline-size) {
+  #fold .hint {
+    display: none;
   }
 }

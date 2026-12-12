@@ -221,81 +221,127 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(leaks, 0, 'magenta glue visible over the side art');
     // Use independent color swatches on the printed UVs, not just face normals.
     // Sample the same material locations before, during and after each overlap.
-    const layers = await page.evaluate(() => {
-      const B = Box31,
-        N = 520,
-        cn = document.createElement('canvas');
-      cn.width = cn.height = N;
-      const c = cn.getContext('2d', { willReadFrequently: true });
-      let checks = 0;
-      for (const kdhxin of [0, 1, 2, 3]) {
-        const m = B.prepare(B.sketch({ slian: 2, kdhxin }), { enabled: false });
-        const ctx = m.atlas.getContext('2d'),
-          [yt, yb] = m.ys,
-          [left, right] = m.xs,
-          D = m.dims[1];
-        const colors = ['#ee1739', '#11cd40', '#2451f9'];
-        for (let i = 0; i < 4; i++) {
-          const x = m.xs[i],
-            w = m.xs[i + 1] - x;
-          ctx.fillStyle = colors[i % 2 === 1 ? 1 : i === m.catchSide ? 2 : 0];
-          ctx.fillRect(x, yb, w, m.h - yb);
-          ctx.fillStyle = colors[i % 2 === 1 ? 1 : 0];
-          ctx.fillRect(x, 0, w, yt);
-        }
-        function render(t, yaw, pitch) {
-          const view = { yaw, pitch };
-          c.clearRect(0, 0, N, N);
-          B.folded(c, m, m.atlas, N, N, view, t, 1.05);
-          const camera = B.camera(m, N, N, view, t, 1.05);
-          return (pos, color) => {
-            const [x, y] = camera.toScreen(pos).map(Math.round),
-              d = c.getImageData(x - 1, y - 1, 3, 3).data;
-            let ok = 0;
-            for (let j = 0; j < d.length; j += 4)
-              if (
-                d[j + color] > 120 &&
-                d[j + color] > d[j + ((color + 1) % 3)] * 1.35 &&
-                d[j + color] > d[j + ((color + 2) % 3)] * 1.35
-              )
-                ok++;
-            if (ok < 6)
-              throw Error(
-                `layer ${kdhxin} ${t} yaw ${yaw} target ${pos} color ${color} at ${x},${y}: ${d.slice(16, 20)}`,
-              );
-            checks++;
-          };
-        }
-        for (const t of [0.545, 0.63, 0.67, 0.74, 0.82, 0.88, 0.925, 0.955, 0.98, 1])
-          for (const [yaw, pitch] of [
-            [0, -Math.PI / 2],
-            [0.2, -1.33],
-            [-0.2, -1.33],
-          ]) {
-            const sample = render(t, yaw, pitch);
-            for (const side of [-1, 1]) {
-              const at = (u, v) => [side < 0 ? left + u : right - u, yb, m.catchSide === 0 ? -v : v - D];
-              sample(at(6, 18), t === 0.545 ? 2 : 1);
-              if (t === 0.67 || t >= 0.925) {
-                sample(at(26, 40), t === 0.67 ? 1 : 0);
-                sample(at(6, 40), 1);
+    for (const lens of ['parallel', 'perspective']) {
+      const layers = await page.evaluate((lens) => {
+        const B = Box31,
+          N = 520,
+          cn = document.createElement('canvas');
+        cn.width = cn.height = N;
+        const c = cn.getContext('2d', { willReadFrequently: true });
+        let checks = 0;
+        for (const kdhxin of [0, 1, 2, 3]) {
+          const m = B.prepare(B.sketch({ slian: 2, kdhxin }), { enabled: false });
+          const ctx = m.atlas.getContext('2d'),
+            [yt, yb] = m.ys,
+            [left, right] = m.xs,
+            D = m.dims[1];
+          const colors = ['#ee1739', '#11cd40', '#2451f9'];
+          for (let i = 0; i < 4; i++) {
+            const x = m.xs[i],
+              w = m.xs[i + 1] - x;
+            ctx.fillStyle = colors[i % 2 === 1 ? 1 : i === m.catchSide ? 2 : 0];
+            ctx.fillRect(x, yb, w, m.h - yb);
+            ctx.fillStyle = colors[i % 2 === 1 ? 1 : 0];
+            ctx.fillRect(x, 0, w, yt);
+          }
+          function render(t, yaw, pitch) {
+            const view = { yaw, pitch, lens };
+            c.clearRect(0, 0, N, N);
+            B.folded(c, m, m.atlas, N, N, view, t, 1.05);
+            const camera = B.camera(m, N, N, view, t, 1.05);
+            return (pos, color) => {
+              const [x, y] = camera.toScreen(pos).map(Math.round),
+                d = c.getImageData(x - 1, y - 1, 3, 3).data;
+              let ok = 0;
+              for (let j = 0; j < d.length; j += 4)
+                if (
+                  d[j + color] > 120 &&
+                  d[j + color] > d[j + ((color + 1) % 3)] * 1.35 &&
+                  d[j + color] > d[j + ((color + 2) % 3)] * 1.35
+                )
+                  ok++;
+              if (ok < 6)
+                throw Error(
+                  `layer ${kdhxin} ${t} yaw ${yaw} target ${pos} color ${color} at ${x},${y}: ${d.slice(16, 20)}`,
+                );
+              checks++;
+            };
+          }
+          for (const t of [0.545, 0.63, 0.67, 0.74, 0.82, 0.88, 0.925, 0.955, 0.98, 1])
+            for (const [yaw, pitch] of [
+              [0, -Math.PI / 2],
+              [0.2, -1.33],
+              [-0.2, -1.33],
+            ]) {
+              const sample = render(t, yaw, pitch);
+              for (const side of [-1, 1]) {
+                const at = (u, v) => [side < 0 ? left + u : right - u, yb, m.catchSide === 0 ? -v : v - D];
+                sample(at(6, 18), t === 0.545 ? 2 : 1);
+                if (t === 0.67 || t >= 0.925) {
+                  sample(at(26, 40), t === 0.67 ? 1 : 0);
+                  sample(at(6, 40), 1);
+                }
               }
             }
+          for (const t of [0.615, 0.91, 0.94, 0.97, 1])
+            for (const [yaw, pitch] of [
+              [0, Math.PI / 2],
+              // Look across the hinge, not through the still upright lid and tongue.
+              [Math.PI / 2, 1.27],
+              [-Math.PI / 2, 1.27],
+            ]) {
+              const sample = render(t, yaw, pitch);
+              for (const x of [left + 12, right - 12]) sample([x, yt, -D / 2], t === 0.615 ? 1 : 0);
+            }
+        }
+        return checks;
+      }, lens);
+      console.log('Verified rendered overlaps:', lens, layers);
+    }
+    // Screen-space affine interpolation can pass all the corner checks yet slide
+    // the middle of a texture by dozens of pixels. Probe small printed crosses.
+    const uvChecks = await page.evaluate(() => {
+      const B = Box31,
+        m = B.prepare(B.sketch({ slian: 2 }), { enabled: false });
+      const a = m.atlas.getContext('2d'),
+        c = document.createElement('canvas');
+      c.width = 640;
+      c.height = 560;
+      const out = c.getContext('2d', { willReadFrequently: true });
+      const targets = [];
+      for (const dx of [25, 60, 95])
+        for (const dy of [30, 80, 130]) {
+          const u = m.xs[0] + dx,
+            v = m.ys[0] + dy;
+          targets.push([u, v, 0]);
+          a.fillStyle = '#c500de';
+          a.fillRect(u - 1.7, v - 1.7, 3.4, 3.4);
+        }
+      let count = 0;
+      for (const [yaw, pitch] of [
+        [0.48, 0.3],
+        [-0.66, -0.43],
+        [0.8, -0.22],
+        [-0.49, 0.55],
+      ]) {
+        const view = { yaw, pitch, lens: 'perspective', x: 8, y: -5 };
+        for (const z of [0.91, 1.23]) {
+          const f = B.camera(m, c.width, c.height, view, 1, z);
+          out.clearRect(0, 0, c.width, c.height);
+          B.folded(out, m, m.atlas, c.width, c.height, view, 1, z);
+          for (const p of targets) {
+            const [x, y] = f.toScreen(p).map(Math.floor);
+            const [r, g, b, alpha] = out.getImageData(x, y, 1, 1).data;
+            if (r < 105 || g > 85 || b < 110 || alpha < 230)
+              throw Error(`UV drift at ${p} ${yaw}/${pitch}/${z} : ${r},${g},${b}`);
+            count++;
           }
-        for (const t of [0.615, 0.91, 0.94, 0.97, 1])
-          for (const [yaw, pitch] of [
-            [0, Math.PI / 2],
-            // Look across the hinge, not through the still upright lid and tongue.
-            [Math.PI / 2, 1.27],
-            [-Math.PI / 2, 1.27],
-          ]) {
-            const sample = render(t, yaw, pitch);
-            for (const x of [left + 12, right - 12]) sample([x, yt, -D / 2], t === 0.615 ? 1 : 0);
-          }
+        }
       }
-      return checks;
+      return count;
     });
-    console.log('Verified rendered overlaps:', layers);
+    assert.equal(uvChecks, 72);
+    console.log('Perspective UV marks:', uvChecks);
     // Measure the transforms used for the round fruit in physical sheet units.
     // This detects distortions baked into the sample before 3D projection.
     const motifs = await page.evaluate(() => {
@@ -356,8 +402,41 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       await page.mouse.down({ button });
       await page.mouse.move(startX + dx, startY + dy, { steps: 5 });
       await page.mouse.up({ button });
+      await page.waitForFunction(() => !document.querySelector('#model').dataset.orbit);
       await wait();
     };
+    assert.equal(first.lens, 'perspective');
+    assert.equal(await page.inputValue('#projection'), 'perspective');
+    for (const t of [0, 12, 38, 58, 82, 90, 95, 100]) {
+      await stage(t);
+      assert.deepEqual(await read(), first, 'camera/face moved during manual scrub');
+    }
+    await page.locator('#model').focus();
+    await page.keyboard.press('f');
+    await wait();
+    const wide = await read();
+    assert(wide.wide && wide.scale < first.scale);
+    await stage(0);
+    assert.deepEqual(await read(), wide);
+    await stage(100);
+    assert.deepEqual(await read(), wide);
+    await page.keyboard.press('f');
+    await wait();
+    assert.deepEqual(await read(), first);
+    await page.selectOption('#projection', 'parallel');
+    await wait();
+    assert.equal((await read()).lens, 'parallel');
+    await page.selectOption('#projection', 'perspective');
+    await wait();
+    assert.deepEqual(await read(), first);
+    await page.keyboard.down('Alt');
+    await swipe('right', 30, 0);
+    assert((await read()).z > 1);
+    await swipe('right', -30, 0);
+    await page.keyboard.up('Alt');
+    assert(Math.abs((await read()).z - 1) < 1e-5);
+    await page.click('#fit3d');
+    await wait();
     await swipe('middle', 53, -27);
     const pan = await read();
     assert.equal(pan.x, 53);
@@ -404,6 +483,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await stage(16);
     assert.deepEqual((await read()).orientation, under.orientation, 'fold slider rotated the chosen view');
     await stage(100);
+    await page.uncheck('#freeOrbit');
     await swipe('left', 0, -131);
     assert(Math.abs((await read()).pitch) < 0.62, 'orbit guard failed');
     await page.check('#freeOrbit');
@@ -429,7 +509,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await page.click('#fit3d');
     await wait();
     assert.deepEqual(await read(), first, 'restore after custom orbit');
-    assert.equal(await page.isChecked('#freeOrbit'), false);
+    assert.equal(await page.isChecked('#freeOrbit'), true);
     await page.click('#spin');
     await wait();
     await swipe('left', 22, 0);
@@ -484,7 +564,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
         },
       };
     });
+    await host.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : original.call(this, type, ...args);
+      };
+    });
     await host.goto(url);
+    await host.waitForFunction(() => document.querySelector('#projection').value === 'parallel');
     await host.check('#live');
     await host.waitForSelector('#syncState[data-live="true"]', { timeout: 2000 });
     await host.fill('#opt-scale', '125');

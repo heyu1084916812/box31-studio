@@ -48,7 +48,9 @@
     art = { enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
   const plan = { x: 0, y: 0, z: 1, lines: true, dims: true },
-    view = { ...B.preset('iso'), intro: true, z: 1, x: 0, y: 0 };
+    view = { ...B.preset('product'), lens: 'perspective', wide: false, z: 1, x: 0, y: 0 };
+  let orbit = null,
+    fitKey = null;
   const history = [],
     future = [];
   let toastTimer,
@@ -171,10 +173,21 @@
     $('checkBottom').textContent = showLabel && phase ? '看盒底' : phase;
     $('checkBottom').setAttribute(
       'aria-label',
-      ($('angle').value === 'under' ? '返回轴测图' : '斜看盒底') + ' · ' + phase,
+      ($('angle').value === 'under'
+        ? view.lens === 'perspective'
+          ? '返回产品视角'
+          : '返回轴测图'
+        : '斜看盒底') +
+        ' · ' +
+        phase,
     );
     $('checkBottom').setAttribute('aria-pressed', $('angle').value === 'under');
-    $('checkBottom').title = $('angle').value === 'under' ? '返回轴测图' : '斜看盒底 · ' + phase;
+    $('checkBottom').title =
+      $('angle').value === 'under'
+        ? view.lens === 'perspective'
+          ? '返回产品视角'
+          : '返回轴测图'
+        : '斜看盒底 · ' + phase;
   }
   function field(group, key, label, wide = false, source = p) {
     const lab = document.createElement('label');
@@ -485,7 +498,14 @@
       c.clearRect(0, 0, W, H);
       if (problem || !m) continue;
       if (id === 'plan') flat(c, W, H);
-      else if (m.ready) B.folded(c, m, m.atlas, W, H, view, progress, view.z, mark);
+      else if (m.ready) {
+        ensureLens();
+        if (view.wide && fitKey && (fitKey.model !== m || fitKey.W !== W || fitKey.H !== H)) {
+          Object.assign(view, B.fitFrame(m, W, H, view));
+          fitKey = { model: m, W, H };
+        }
+        B.folded(c, m, m.atlas, W, H, view, progress, view.z, mark);
+      }
     }
   }
   function flat(c, W, H) {
@@ -590,14 +610,40 @@
     Object.assign(plan, { x: 0, y: 0, z: 1 });
     schedule();
   }
-  function resetView() {
-    Object.assign(view, B.preset('iso'), { intro: true, z: 1, x: 0, y: 0 });
-    $('freeOrbit').checked = false;
-    $('angle').value = 'iso';
-    spinning = false;
-    $('spin').setAttribute('aria-pressed', 'false');
+  function ensureLens() {
+    if (view.lens !== 'perspective' || B.hasPerspective()) return;
+    view.lens = $('projection').value = 'parallel';
+    if (view.wide) fitKey = {};
+    notice('当前环境无法使用 WebGL 2，已切换到正交预览。');
+  }
+  window.addEventListener('box31-gpu-lost', schedule);
+  function framing(wide) {
+    Object.assign(view, { wide, x: 0, y: 0, z: 1 });
+    fitKey = wide ? {} : null;
+    $('frameAll').setAttribute('aria-pressed', wide);
+    $('frameAll').title = wide ? '聚焦盒身（F）' : '全程取景（F）';
+    $('frameAll').setAttribute('aria-label', $('frameAll').title);
     schedule();
   }
+  function resetView() {
+    takeOrbit();
+    Object.assign(view, B.preset('product'));
+    $('freeOrbit').checked = true;
+    $('angle').value = 'product';
+    view.lens = $('projection').value = 'perspective';
+    framing(progress < 1);
+  }
+  $('frameAll').onclick = () => {
+    takeOrbit();
+    framing(!view.wide);
+  };
+  $('projection').onchange = () => {
+    takeOrbit();
+    view.lens = $('projection').value;
+    if (view.wide) fitKey = {};
+    if (['iso', 'product'].includes($('angle').value)) $('angle').value = 'custom';
+    schedule();
+  };
   $('fit2d').onclick = $('scale').onclick = $('plan').ondblclick = resetPlan;
   $('fit3d').onclick = $('model').ondblclick = resetView;
   for (const [id, k] of [
@@ -610,7 +656,10 @@
     };
   // Pan is in CSS pixels; camera scale is independent of devicePixelRatio.
   function zoom(obj, factor, x = 0, y = 0) {
-    if (obj === view) takeOrbit();
+    if (obj === view) {
+      takeOrbit();
+      fitKey = null;
+    }
     const z = Math.max(0.25, Math.min(6, obj.z * factor)),
       ratio = z / obj.z;
     obj.x = x + (obj.x - x) * ratio;
@@ -620,35 +669,52 @@
   }
   $('plus').onclick = () => zoom(plan, 1.2);
   $('minus').onclick = () => zoom(plan, 1 / 1.2);
-  // Store the actual on-screen angles when taking over an in-progress fold.
+  // New input cancels unattended motion, never the user's chosen orientation.
   function takeOrbit() {
-    if (view.intro) Object.assign(view, B.orientation(view, progress), { intro: false });
+    orbit = null;
+    delete $('model').dataset.orbit;
+    if (spinning) {
+      spinning = false;
+      $('spin').setAttribute('aria-pressed', 'false');
+    }
   }
   function pitchLimit(value) {
     const max = $('freeOrbit').checked ? Math.PI / 2 : Math.atan(Math.SQRT1_2);
     return Math.max(-max, Math.min(max, value));
   }
   $('freeOrbit').onchange = () => {
+    takeOrbit();
     if (!$('freeOrbit').checked && pitchLimit(view.pitch) !== view.pitch) {
       view.pitch = pitchLimit(view.pitch);
       $('angle').value = 'custom';
       schedule();
     }
   };
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   function move(id, dx, dy, pan = false) {
-    if (id === 'model') takeOrbit();
+    if (id === 'model') {
+      if (pan || spinning) takeOrbit();
+      fitKey = null;
+    }
     if (id === 'plan' || pan) {
       const target = id === 'plan' ? plan : view;
       target.x += dx;
       target.y += dy;
     } else {
-      if (spinning) {
-        spinning = false;
-        $('spin').setAttribute('aria-pressed', 'false');
-      }
-      view.yaw -= dx * 0.009;
-      view.pitch = pitchLimit(view.pitch + dy * 0.006);
+      // Match the sensitivity in both directions and on different panel sizes.
+      const step = (2 * Math.PI) / Math.max(560, $('model').clientHeight);
+      const target = orbit || { yaw: view.yaw, pitch: view.pitch };
+      target.yaw -= dx * step;
+      target.pitch = pitchLimit(target.pitch + dy * step);
       $('angle').value = 'custom';
+      if (reducedMotion.matches) {
+        takeOrbit();
+        Object.assign(view, target);
+      } else {
+        orbit = target;
+        $('model').dataset.orbit = 'moving';
+        run();
+      }
     }
     schedule();
   }
@@ -656,21 +722,29 @@
     const el = $(id);
     let drag = null;
     el.onpointerdown = (e) => {
-      if (drag || (e.button !== 0 && e.button !== 1)) return;
+      const dolly = id === 'model' && e.altKey && e.button === 2;
+      if (drag || (!dolly && e.button !== 0 && e.button !== 1)) return;
+      if (id === 'model') takeOrbit();
+      const area = el.getBoundingClientRect();
       e.preventDefault();
       el.focus({ preventScroll: true });
       drag = {
         pointer: e.pointerId,
+        dolly,
+        ax: e.clientX - area.left - area.width / 2,
+        ay: e.clientY - area.top - area.height / 2,
         x: e.clientX,
         y: e.clientY,
         pan: e.button === 1 || e.shiftKey || id === 'plan',
       };
       el.setPointerCapture(e.pointerId);
-      el.style.cursor = drag.pan ? 'grabbing' : 'move';
+      el.style.cursor = dolly ? 'zoom-in' : drag.pan ? 'grabbing' : 'move';
     };
     el.onpointermove = (e) => {
       if (!drag || drag.pointer !== e.pointerId) return;
-      move(id, e.clientX - drag.x, e.clientY - drag.y, drag.pan);
+      if (drag.dolly)
+        zoom(view, Math.exp((e.clientX - drag.x + drag.y - e.clientY) * 0.008), drag.ax, drag.ay);
+      else move(id, e.clientX - drag.x, e.clientY - drag.y, drag.pan);
       drag.x = e.clientX;
       drag.y = e.clientY;
     };
@@ -682,6 +756,9 @@
           drag = null;
           el.style.cursor = '';
         };
+    el.oncontextmenu = (e) => {
+      if (id === 'model' && (e.altKey || drag?.dolly)) e.preventDefault();
+    };
     el.onauxclick = (e) => {
       if (e.button === 1) e.preventDefault();
     };
@@ -697,6 +774,11 @@
       );
     };
     el.onkeydown = (e) => {
+      if (id === 'model' && e.code === 'KeyF' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        if (!e.repeat) $('frameAll').click();
+        return;
+      }
       const vec = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[
         e.key
       ];
@@ -708,10 +790,11 @@
   }
   $('angle').onchange = () => {
     const a = $('angle').value;
-    resetView();
-    $('angle').value = a;
-    Object.assign(view, B.preset(a), { intro: false });
-    $('freeOrbit').checked = a === 'top' || a === 'bottom';
+    takeOrbit();
+    Object.assign(view, B.preset(a));
+    if (a !== 'under') view.lens = $('projection').value = a === 'product' ? 'perspective' : 'parallel';
+    if (a === 'top' || a === 'bottom') $('freeOrbit').checked = true;
+    if (view.wide) fitKey = {};
     schedule();
   };
   $('seeLock').onclick = () => {
@@ -721,7 +804,8 @@
     if (!lid) return notice('当前参数没有匹配的插锁舌与开口。');
     stop();
     resetView();
-    Object.assign(view, B.preset(lid.sign < 0 ? 'iso' : 'under'), { intro: false });
+    framing(false);
+    Object.assign(view, B.preset(lid.sign < 0 ? 'iso' : 'under'));
     if (lid.side === 0) view.yaw = Math.PI - view.yaw;
     $('angle').value = 'custom';
     if (mode === 'flat') setMode(narrow ? 'fold' : 'both');
@@ -729,7 +813,8 @@
     identify(B.styleKeys[p.slian], true);
   };
   $('checkBottom').onclick = () => {
-    $('angle').value = $('angle').value === 'under' ? 'iso' : 'under';
+    $('angle').value =
+      $('angle').value === 'under' ? (view.lens === 'perspective' ? 'product' : 'iso') : 'under';
     $('angle').onchange();
   };
   function scrub(v) {
@@ -747,34 +832,46 @@
   }
   function stop() {
     pause();
-    spinning = false;
-    $('spin').setAttribute('aria-pressed', 'false');
+    takeOrbit();
   }
   let last = 0;
   function run() {
     if (anim) return;
     last = performance.now();
     function tick(now) {
-      const dt = Math.min(70, now - last);
+      const dt = Math.max(0, Math.min(70, now - last));
       last = now;
       if (playing) {
         const detailed = m.catchSide !== undefined || m.p.slian === 0 || m.lids.some((q) => q.lock);
         scrub(progress + dt / (detailed ? 7400 : 4800));
         if (progress >= 1) pause();
       }
+      if (orbit) {
+        const k = 1 - Math.exp(-dt / 38);
+        view.yaw += (orbit.yaw - view.yaw) * k;
+        view.pitch += (orbit.pitch - view.pitch) * k;
+        if (Math.hypot(orbit.pitch - view.pitch, orbit.yaw - view.yaw) < 0.0003) {
+          Object.assign(view, orbit);
+          orbit = null;
+          delete $('model').dataset.orbit;
+        }
+        schedule();
+      }
       if (spinning) {
-        takeOrbit();
         view.yaw += dt * 0.00055;
         $('angle').value = 'custom';
         schedule();
       }
-      anim = playing || spinning ? requestAnimationFrame(tick) : 0;
+      anim = playing || spinning || orbit ? requestAnimationFrame(tick) : 0;
     }
     anim = requestAnimationFrame(tick);
   }
   $('play').onclick = () => {
     if (playing) return pause();
-    if (progress >= 1) scrub(0);
+    if (progress >= 1) {
+      if (!view.wide && view.z === 1 && !view.x && !view.y) framing(true);
+      scrub(0);
+    }
     playing = true;
     icon($('play'), 'pause');
     $('play').title = '暂停';
@@ -782,6 +879,7 @@
     run();
   };
   $('spin').onclick = () => {
+    if (orbit) takeOrbit();
     $('spin').setAttribute('aria-pressed', (spinning = !spinning));
     run();
   };
@@ -791,10 +889,12 @@
   };
   $('unfold').onclick = () => {
     pause();
+    framing(true);
     scrub(0);
   };
   $('closeBox').onclick = () => {
     pause();
+    if (view.wide) framing(false);
     scrub(1);
   };
   function showArt(image, name) {
@@ -908,7 +1008,9 @@
         a = document.createElement('canvas');
         a.width = 2000;
         a.height = 2000;
-        B.folded(a.getContext('2d'), m, m.atlas, a.width, a.height, { ...view, x: 0, y: 0 }, progress, 1);
+        ensureLens();
+        const shot = { ...view, ...B.fitFrame(m, a.width, a.height, view, progress) };
+        B.folded(a.getContext('2d'), m, m.atlas, a.width, a.height, shot, progress, shot.z);
       }
       await host.save(a.toDataURL('image/png'), name + '.png');
     } catch (e) {
