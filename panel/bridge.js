@@ -24,8 +24,8 @@
       fs.deleteFile(path);
     }
   }
-  function create(m) {
-    return call('create', { w: m.w, h: m.h, list: m.list });
+  function create(m, options) {
+    return call('create', window.Box31.drawing(m, options));
   }
   async function save(data, name) {
     const png = name.endsWith('.png');

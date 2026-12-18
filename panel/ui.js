@@ -47,7 +47,7 @@
     lastWide = 'both',
     art = { patches: {}, enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
-  const plan = { x: 0, y: 0, z: 1, lines: true, dims: true },
+  const plan = { x: 0, y: 0, z: 1, lines: true, dims: true, bleed: 0 },
     view = { ...B.preset('product'), wide: false, z: 1, x: 0, y: 0 };
   let orbit = null,
     fitKey = null;
@@ -624,7 +624,7 @@
   }
   function flat(c, W, H) {
     const pad = plan.dims ? Math.min(51, Math.max(34, W * 0.084)) : 22,
-      s = Math.max(0.001, Math.min((W - 2 * pad) / m.w, (H - 2 * pad) / m.h) * plan.z),
+      s = Math.max(0.001, Math.min((W - 2 * pad) / (m.w + 2 * plan.bleed), (H - 2 * pad) / (m.h + 2 * plan.bleed)) * plan.z),
       x = (W - m.w * s) / 2 + plan.x,
       y = (H - m.h * s) / 2 + plan.y;
     c.save();
@@ -636,61 +636,52 @@
       c.drawImage(m.atlas, 0, 0, m.w, m.h);
       c.restore();
     }
+    // One point is 96/72 CSS pixels at 100% workbench zoom.
+    const unit = 96 / 72 * plan.z / s;
+    function stroke(type, path) {
+      const pen = B.pens[type];
+      c.lineWidth = pen.width * unit;
+      c.strokeStyle = pen.color;
+      c.setLineDash(pen.dash.map((n) => n * unit));
+      c.stroke(path);
+    }
     if (plan.lines || !m.ready) {
       c.fillStyle = 'rgba(47,59,84,.34)';
       for (const it of m.slots) c.fill(new Path2D(B.path(it)));
-      c.lineJoin = 'round';
-      for (const item of m.lines) {
-        const fold = item.type === 'crease',
-          seal = item.type === 'seal';
-        c.lineWidth = (fold ? 1.18 : 1.23) / s;
-        c.strokeStyle = seal ? '#8338aa' : fold ? '#277bdb' : '#e14b43';
-        c.setLineDash(seal ? [2 / s, 2 / s] : fold ? [5 / s, 3.4 / s] : []);
-        c.stroke(item.path);
+      for (const { type, path } of m.lines) stroke(type, path);
+    }
+    const note = $('bleedNote');
+    note.hidden = !plan.bleed;
+    if (plan.bleed) {
+      try {
+        const paths = B.bleeds(m, plan.bleed);
+        for (const it of paths) stroke(it.type, new Path2D(B.path(it)));
+        const gap = m.kit ? p.sheetGap : m.pouch?.gap;
+        note.textContent = paths.length > 1 && gap < 2 * plan.bleed
+          ? '两片出血范围重叠，请增大间距或减小出血位。'
+          : '沿外轮廓向外偏移，随 AI 和 SVG 输出。';
+      } catch (e) {
+        note.textContent = e.message;
       }
     }
-    if (mark) B.highlight(c, m, mark, s);
-    c.restore();
     if (plan.dims) {
-      function dimension(x, y, len, num, rotate = false) {
+      const { list, labels } = B.dimensions(m, plan.bleed, unit);
+      for (const it of list) stroke(it.type, new Path2D(B.path(it)));
+      c.fillStyle = B.pens.dimension.color;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      for (const { at, size, text, vertical } of labels) {
         c.save();
-        c.translate(x, y);
-        if (rotate) c.rotate(-Math.PI / 2);
-        c.lineWidth = 0.85;
-        c.strokeStyle = '#8391a6';
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.lineTo(len, 0);
-        for (const u of [0, len]) {
-          c.moveTo(u, -5);
-          c.lineTo(u, 6);
-          c.moveTo(u - 3, 3);
-          c.lineTo(u + 3, -3);
-        }
-        c.stroke();
-        c.font = '12px Segoe UI, sans-serif';
-        const text = B.fmt(num) + ' mm',
-          tw = c.measureText(text).width;
-        c.fillStyle = '#fafbfd';
-        c.fillRect((len - tw) / 2 - 6, -9, tw + 12, 18);
-        c.fillStyle = '#54637a';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.fillText(text, len / 2, 0);
+        c.translate(...at);
+        if (vertical) c.rotate(-Math.PI / 2);
+        c.font = size * unit + 'px Arial, sans-serif';
+        c.fillText(text, 0, 0);
         c.restore();
       }
-      dimension(x, y - 23, m.w * s, m.w);
-      dimension(x - 22, y + m.h * s, m.h * s, m.h, true);
-      const start = m.xs.slice(0, 3);
-      for (let i = 1; i < start.length; i++)
-        if ((start[i] - start[i - 1]) * s > 57)
-          dimension(
-            x + start[i - 1] * s,
-            y + m.h * s + 23,
-            (start[i] - start[i - 1]) * s,
-            start[i] - start[i - 1],
-          );
     }
+    c.setLineDash([]);
+    if (mark) B.highlight(c, m, mark, s);
+    c.restore();
     $('scale').textContent = Math.round(plan.z * 100) + '%';
   }
   function setMode(next) {
@@ -745,6 +736,15 @@
   $('frameAll').onclick = () => {
     takeOrbit();
     framing(!view.wide);
+  };
+  $('bleed').onchange = $('bleedMM').oninput = () => {
+    const on = $('bleed').checked, field = $('bleedMM');
+    field.disabled = $('bleedKey').hidden = $('bleedNote').hidden = !on;
+    const valid = !on || (field.value && field.validity.valid);
+    field.classList.toggle('invalid', !valid);
+    plan.bleed = on && valid ? field.valueAsNumber : 0;
+    updateWarnings();
+    schedule();
   };
   $('fit2d').onclick = $('scale').onclick = $('plan').ondblclick = resetPlan;
   $('fit3d').onclick = $('model').ondblclick = resetView;
@@ -1163,15 +1163,52 @@
       .join('');
     return `<svg aria-hidden="true" fill="none" viewBox="-4 -4 ${model.w + 8} ${model.h + 8}">${paths}</svg>`;
   }
-  B.families.forEach((family, i) => $('category').add(new Option(family.name, i)));
+  const departments = [
+    ['折叠纸盒', [1, 2, 4]],
+    ['手提与礼盒', [3, 8]],
+    ['运输包装', [0, 6, 5]],
+    ['软包装', [7]],
+  ];
+  const sections = [
+    [['基础与开合', 0], ['插锁与保险扣', 8], ['手提锁扣', 12], ['简化结构', 16]],
+    [['基础与锁扣', 0], ['挂架陈列', 3], ['上下盖组合', 7]],
+    [['基础与锁扣', 0], ['挂架陈列', 3], ['保险扣', 5]],
+    [['纸扣手提', 0], ['塑扣手提', 1], ['穿绳手提', 5], ['拉链开合', 9]],
+  ];
+  for (const [label, ids] of departments) {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    for (const i of ids) {
+      const family = B.families[i];
+      group.append(new Option(family.name + '  ·  ' + family.styles.length, i));
+    }
+    $('category').append(group);
+  }
+  const compactPicker = matchMedia('(max-width: 680px)');
+  const sizePicker = () => { $('category').size = compactPicker.matches ? 1 : 13; };
+  compactPicker.addEventListener('change', sizePicker);
+  sizePicker();
   function showTemplates() {
     const query = $('query').value.trim().toLowerCase();
+    if (!query && $('category').selectedIndex < 0) $('category').value = p.slian;
     const groups = query ? B.families : [B.families[Number($('category').value)]];
     const current = B.currentStyle(p);
     $('templates').replaceChildren();
+    let lastHeading = '', n = 0;
     for (const { name, styles } of groups)
       for (const style of styles) {
-        if (query && style.id !== query && !(name + style.label).toLowerCase().includes(query)) continue;
+        const section = sections[style.t]?.filter(([, first]) => first <= style.j).pop()?.[0] || '';
+        const department = departments.find(([, ids]) => ids.includes(style.t))[0];
+        const terms = (name + style.label + section + department +
+          (style.label.includes('吊孔') ? '挂孔 吊卡' : '')).toLowerCase();
+        if (query && style.id !== query && !query.split(/\s+/).every((word) => terms.includes(word))) continue;
+        const heading = query ? name : section;
+        if (heading && lastHeading !== heading) {
+          const title = document.createElement('h3');
+          title.textContent = lastHeading = heading;
+          $('templates').append(title);
+        }
+        n++;
         const next = B.selectStyle(p, style),
           button = document.createElement('button');
         let model,
@@ -1192,9 +1229,9 @@
         };
         $('templates').append(button);
       }
-    const n = $('templates').childElementCount;
+    if (query) $('category').selectedIndex = -1;
     $('catalogHint').textContent = n
-      ? `${n} 款 · ${query ? '全部分类' : '同组保留尺寸与材质'}，选中后保留图稿`
+      ? `${query ? '全部分类' : groups[0].name} · ${n} 款　选择后保留图稿`
       : '没有找到结构，试试“抽屉”或“0202”。';
     $('templates').scrollTop = 0;
   }
@@ -1222,7 +1259,7 @@
       if (problem || !m) return;
       const name =
         (m.title || B.options.slian[p.slian]) + '_' + (m.printDims || m.dims).join('x') + '_' + kind;
-      if (kind === '刀模') return await host.save(B.svg(m), name + '.svg');
+      if (kind === '刀模') return await host.save(B.drawingSVG(m, plan), name + '.svg');
       if (!m.ready) return;
       let a;
       if (kind === '图稿') a = B.cropped(m);
@@ -1318,7 +1355,7 @@
       b.disabled = true;
       try {
         unbind();
-        notice(await host.create(m));
+        notice(await host.create(m, plan));
       } catch (e) {
         notice(e.message);
       } finally {

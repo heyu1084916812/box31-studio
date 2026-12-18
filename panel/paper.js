@@ -240,7 +240,32 @@
           if (score) dust[i] = score.y;
         }
       const lid = { sign, side, mate, root, end, dust };
+      if (top && ((type === 1 && [3, 4, 5, 6].includes(p.hegk)) ||
+                  (type === 2 && [3, 4].includes(p.hegk3)))) {
+        // The two holes mirror about the middle score of a standing header.
+        const scores = lines.filter((q) => Math.abs(q.l + q.r - 2 * opposite) < 0.002 &&
+          q.y <= root + 2 * p.zzhd2 + 0.01).sort((a, b) => b.y - a.y);
+        if (scores.length !== 3) throw Error('无法定位吊孔折线，请检查吊孔及盒身尺寸。');
+        lid.header = { foot: scores[0].y, crown: scores[1].y, tail: scores[2].y };
+      }
       m.lids.push(lid);
+      if (type === 2 && p.hegk3 >= 5) {
+        // The inner cover carries one or two die-cut catches. Pair each
+        // score with its reflected opening on the outer cover.
+        lid.catches = lines.filter((q) => q.l >= xs[mate] && q.r <= xs[mate + 1] &&
+          Math.abs(q.y - root - p.csgd) < 0.001 && Math.abs(q.r - q.l - p.cskd) < 0.001)
+          .map(({ l, r, y }) => {
+            const slot = list.find((it) => {
+              if (it.type !== 'cut') return false;
+              const [x, a, u, b] = bounds([it]);
+              return Math.abs(x + u + l + r - 2 * (cx + opposite)) < 0.002 &&
+                Math.abs(u - x - p.cskd - p.ckkdd) < 0.002 && a < end && b > end;
+            });
+            return { l, r, rim: root, anchor: y, slot, safety: true };
+          });
+        if (lid.catches.length !== p.hegk3 - 4 || lid.catches.some((c) => !c.slot))
+          throw Error('保险扣与插孔无法配对，请检查扣宽与间距。');
+      }
       const lock =
         type === 1 ? p.hegk === 2 || (!top && [5, 6].includes(p.hegk)) : type === 2 && p.hegk3 === 2;
       if (lock || type === 3) {

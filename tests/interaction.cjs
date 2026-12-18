@@ -632,6 +632,16 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.goto(url);
     await host.waitForFunction(() => document.querySelector('#metrics').textContent.includes('374.5'));
     assert.equal(await host.evaluate(() => Box31.hasWebGL()), false);
+    await host.check('#bleed');
+    await host.fill('#bleedMM', '4');
+    await host.click('#create');
+    const drawing = await host.evaluate(() => JSON.parse(window.calls[0].slice('Box31Host.create('.length, -1)));
+    assert.equal(drawing.pens.cut.width, 1.2);
+    assert(drawing.list.some((it) => it.type === 'bleed'));
+    assert(drawing.list.filter((it) => it.type === 'cut').every((it) => it.ps.length === 2));
+    assert.deepEqual(drawing.labels.map((q) => q.text), ['374.5 mm', '312 mm', '120 mm', '60 mm', '160 mm']);
+    await host.uncheck('#bleed');
+    await host.evaluate(() => { window.calls.length = 0; });
     assert.equal(await host.evaluate(checkUV), 72, 'software projection lost artwork registration');
     const cpuStock = await host.evaluate(checkFinish);
     assert(

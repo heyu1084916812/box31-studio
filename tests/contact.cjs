@@ -86,6 +86,23 @@ function cut(a, b, rings) {
   }
 }
 for (const p of [
+  ...[0, 1, 2, 3].flatMap((schxin) => [
+    ...[7, 8, 9].map((hegk) => ({ slian: 1, schxin, hegk })),
+    { slian: 1, schxin, hegk: 5, hzcd2: 80, hzkd2: 75 },
+    { slian: 1, schxin, hegk: 6, hzcd2: 85, hzkd2: 90, zzhd2: 1, degd: 42 },
+    ...[0.5, 1.5].flatMap((zzhd2) => [
+      { slian: 2, kdhxin: schxin, hegk3: 5, zzhd2 },
+      { slian: 2, kdhxin: schxin, hegk3: 6, zzhd2, hzcd2: 200 },
+    ]),
+  ]),
+  ...[3, 4, 5, 6].flatMap((hegk) =>
+    [2, 0, 1, 3].flatMap((schxin) =>
+      [0.5, 1.5, 0.25].map((zzhd2) => ({ slian: 1, hegk, schxin, zzhd2, csk: 0 })),
+    ),
+  ),
+  ...[3, 4].flatMap((hegk3) =>
+    [0, 1, 2, 3].map((kdhxin) => ({ slian: 2, hegk3, kdhxin })),
+  ),
   ...[0, 1, 2].flatMap((kitStyle) => [
     { slian: 8, kitStyle },
     { slian: 8, kitStyle, kitGauge: 2, kitH: 75, kitW: 90, clearance: 0.3 },
@@ -126,7 +143,7 @@ for (const p of [
   const m = B.sketch(p),
     r = B.outline(m).rings;
   cases++;
-  for (let i = p.slian >= 6 ? 0 : 380; i <= 1000; i += 5) {
+  for (let i = p.slian >= 6 || p.hegk >= 3 || p.hegk3 >= 3 ? 0 : 380; i <= 1000; i += 5) {
     const fs = B.pieces(m, i / 1000);
     for (let j = 0; j < fs.length; j++)
       for (let k = 0; k < j; k++) {

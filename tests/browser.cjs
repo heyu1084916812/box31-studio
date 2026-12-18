@@ -40,6 +40,38 @@ const { pathToFileURL } = require('url');
       await page.screenshot({ path: 'tests/results/' + name + '.png' });
     };
     await snap('desktop');
+    await page.click('#library');
+    await snap('library-tuck');
+    await page.fill('#query', '双插盒 圆孔插锁');
+    assert.equal(await page.locator('#templates button').count(), 1);
+    await page.click('#templates [data-style="1-5"]');
+    await page.selectOption('#opt-schxin', '2');
+    await page.selectOption('#opt-csk', '0');
+    await page.check('#bleed');
+    await page.fill('#bleedMM', '25');
+    assert(await page.isDisabled('#export'));
+    await page.fill('#bleedMM', '3.5');
+    assert(await page.isVisible('#bleedKey'));
+    for (const [angle, percent] of [['iso', 86], ['under', 86], ['under', 96], ['product', 100]]) {
+      await page.selectOption('#angle', angle);
+      await page.locator('#progress').evaluate((e, value) => {
+        e.value = value;
+        e.dispatchEvent(new Event('input'));
+      }, percent);
+      await wait();
+      if (angle === 'iso') await snap('header-bleed');
+      else await page.locator('#model').screenshot({ path: 'tests/results/header-' + percent + '.png' });
+    }
+    await page.click('#export');
+    const pendingSVG = page.waitForEvent('download');
+    await page.click('#saveSVG');
+    const guides = fs.readFileSync(await (await pendingSVG).path(), 'utf8');
+    assert.match(guides, /LAYER_BLEED/);
+    assert.match(guides, /LAYER_DIMENSION/);
+    assert.match(guides, />311.5 mm</);
+    await page.uncheck('#bleed');
+    await page.reload();
+    await wait();
     console.log('status:', await page.locator('#metrics').textContent());
     assert.strictEqual(errors.length, 0);
     await page.fill('#opt-hzcd2', '145');

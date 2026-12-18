@@ -7,7 +7,7 @@ def replace(m):
     hashes.append("'sha256-"+base64.b64encode(hashlib.sha256(s.encode('utf8')).digest()).decode()+"'")
     return '<script>'+s+'</script>'
 html=re.sub(r'<script src="([\w.-]+)"></script>',replace,html)
-assert len(hashes)==12
+assert len(hashes)==13
 html=html.replace('default-src \'self\';',"default-src 'none'; script-src "+' '.join(hashes)+';')
 html=re.sub(r'<link rel="stylesheet" href="style.css"\s*/?>',lambda m:'<style>'+(panel/'style.css').read_text(encoding='utf8')+'</style>',html);assert '<style>' in html
 single.write_text(html,encoding='utf8',newline='\n')

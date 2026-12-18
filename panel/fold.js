@@ -276,9 +276,11 @@
         f = { ...f, o: add(f.o, sub(f.u, u), l), u };
       }
       const lids = m.lids.filter((q) => q.side === i),
-        locks = m.lids.filter((q) => q.mate === i && q.lock);
+        locks = m.lids.filter((q) => q.mate === i).flatMap((q) =>
+          q.catches ? q.catches.map((lock) => ({ ...q, lock })) : q.lock ? [q] : []);
       const edge = (sign) =>
         lids.find((q) => q.sign === sign)?.root ??
+        m.lids.find((q) => q.sign === sign && q.mate === i)?.header?.foot ??
         m.lids.find((q) => q.sign === sign)?.dust[i] ??
         (sign < 0 ? yt : yb);
       const wall = put(f, l, edge(-1), r, edge(1), ['正面', '右侧', '背面', '左侧'][i]);
@@ -299,6 +301,20 @@
         const strip = (frame, a, b, name, x = l, right = r) =>
           put(frame, x, Math.min(a, b), right, Math.max(a, b), name);
         const bend = (frame, at, angle) => hinge(frame, 'v', at, -sign * angle);
+        const other = m.lids.find((q) => q.mate === i && q.sign === sign);
+        if (other?.header) {
+          // Fold before closing the tube. Wrap a caliper of material around the
+          // crown so the holes register and the return sits inside the wall.
+          const { crown, tail } = other.header;
+          const a = Q * ease(t, 0.025, 0.32);
+          const start = crown + paper / 2, end = crown - paper / 2;
+          const bridge = bend(f, start, a), back = bend(bridge, end, a);
+          strip(f, base, start, '吊卡正面');
+          strip(bridge, start, end, '吊卡折边');
+          strip(back, end, tail, '吊卡背面');
+          strip(back, tail, limit, '吊卡粘片');
+          continue;
+        }
         if (!top && manual) {
           // The original wings cover the receiver and are covered by the heel.
           // Measure depth from the receiver wall, reversing for a mirrored die.
@@ -372,15 +388,24 @@
           }
           continue;
         }
-        if (mate) {
+        if (other?.catches) {
+          // Seat the slotted inner cover over the dust flaps before the
+          // outer cover approaches. The cut-out stock moves with each catch.
+          const seat = ease(t, 0.56, 0.69);
+          const inner = bend(f, base, Q * seat);
+          const face = strip(spanFrame(inner, (l+r)/2, mul(inner.u, 1 - paper * seat / (r-l))),
+            base, limit, '保险内盖');
+          face.exclude = other.catches.map(({ l, r, anchor }) => [l, 2 * base - anchor, r-l, anchor-base]);
+        }
+        function insertCatch(lock) {
           // Cross-section in receiver coordinates: +u is into the box, +v below the lid.
           // At the ready position the lock tip just reaches the aperture, not the wall.
-          const { l: x, r: x2, rim, anchor, slot } = mate.lock,
+          const { l: x, r: x2, rim, anchor, slot, safety } = lock,
             len = Math.abs(anchor - rim);
           const [slotLeft, y0, slotRight, y1] = B.bounds([slot]),
             room = Math.max(0.1, sign * ((top ? y0 : y1) - mate.end));
           const inset = Math.max(paper, depth - Math.abs(mate.end - mate.root));
-          const depthAtRim = sign * (mate.root - rim),
+          const depthAtRim = safety ? paper * 0.5 : sign * (mate.root - rim),
             targetY = Math.min(room * 0.77, Math.max(paper * 1.12, room * 0.54));
           const distance = (a) =>
             Math.hypot(inset + len * Math.sin(a), depthAtRim + len * (1 - Math.cos(a)) - targetY);
@@ -399,13 +424,13 @@
           // The trapezoid narrows below its mouth. Account for the slight bow
           // across the locking tongue as it is fed through the actual opening.
           const width = x2 - x;
-          let throat = slotRight - slotLeft;
-          if (p.csk !== 0) {
+          let throat = slotRight - slotLeft - (safety ? room : 0);
+          if (!safety && p.csk !== 0) {
             const [a, b, c, d] = slot.ps.map((q) => q[0]);
             const at = Math.max(0, Math.min(1, (mate.end + sign * entry - a[1]) / (b[1] - a[1])));
             throat = Math.abs(d[0] - a[0]) * (1 - at) + Math.abs(c[0] - b[0]) * at;
           }
-          const bow = Math.min(0.1, Math.max(0, 1 - (throat - 0.04) / width)) * ease(t, 0.86, 0.91);
+          const bow = Math.min(safety ? 0.2 : 0.1, Math.max(0, 1 - (throat - 0.04) / width)) * ease(t, 0.86, 0.91);
           const carrier = bend(f, anchor, pull);
           strip(carrier, anchor, rim, '锁扣根部', x, x2);
           const aim = Math.atan2(travel, drop - entry);
@@ -416,25 +441,33 @@
           // seated lid. Without the rollover, thicker board sends the tip back out.
           const rise = Math.cos(aim),
             clearance = Math.min(0.35 * paper, 0.45 * entry);
-          const run = t >= 0.91 && rise > 1e-6 ? (drop - clearance) / rise : Infinity;
+          // On short cartons the dust flaps reach under the slot. Once
+          // through, guide a downward pointing tip along the inner lid.
+          const narrow = safety || depth + width + paper >= m.dims[0];
+          const run = t < 0.91 ? Infinity : rise > 1e-6 ? (drop - clearance) / rise :
+            narrow ? travel / Math.sin(aim) : Infinity;
+          const tipEnd = safety ? rim - len : limit;
           if (run > 0 && run < len - 0.001) {
             const at = rim + sign * run;
-            const boundary = [x, Math.min(rim, limit), x2 - x, Math.abs(rim - limit)];
+            const boundary = [x, Math.min(rim, tipEnd), x2 - x, Math.abs(rim - tipEnd)];
             const root = strip(tongue, rim, at, '插锁舌', x, x2);
-            const tip = strip(bend(tongue, at, Q - aim), at, limit, '插锁舌尖', x, x2);
+            const tip = strip(bend(tongue, at, Q - aim), at, tipEnd, '插锁舌尖', x, x2);
             if (root) root.boundary = boundary;
             if (tip) tip.boundary = boundary;
-          } else strip(tongue, rim, limit, '插锁舌', x, x2);
+          } else strip(tongue, rim, tipEnd, '插锁舌', x, x2);
+        }
+        if (mate) {
+          for (const q of locks) if (q.sign === sign) insertCatch(q.lock);
           continue;
         }
         if (lid) {
-          const { end, lock } = lid,
-            close = lock ? ease(t, 0.615, 0.8) : ease(t, 0.65, 0.995),
-            angle = Q * close;
+          const { end, lock, catches } = lid,
+            close = catches ? ease(t, 0.69, 0.82) : lock ? ease(t, 0.615, 0.8) : ease(t, 0.65, 0.995),
+            angle = (Q - (catches ? 0.5 * paper / depth : 0)) * close;
           const cap = bend(f, base, angle);
           // Use the die's actual second crease. Leave a small inside clearance even for zero caliper.
           const span = Math.abs(end - base),
-            inset = Math.max(0, span - depth + paper);
+            inset = Math.max(0, span - depth + (lid.header ? 2 : 1) * paper);
           if (inset > 1e-5 && span > inset) {
             const v = mul(cap.v, 1 - (close * inset) / span);
             cap.o = add(cap.o, sub(cap.v, v), base);
@@ -444,14 +477,18 @@
           // Walk the lid tongue around the receiving edge. The free tip travels
           // down the channel between the dust flaps and the wall. A single rigid
           // over-rotation would sweep that tip straight through both dust flaps.
-          const lead = ease(t, 0.5, lock ? 0.68 : 0.74),
+          const lead = ease(t, 0.5, catches ? 0.73 : lock ? 0.68 : 0.74),
             remaining = Q - angle;
           const unitV = blend(f.v, f.n, -sign * angle);
-          const tab = bend(
+          const rawTab = bend(
             { ...cap, v: unitV, o: add(cap.o, sub(cap.v, unitV), end) },
             end,
             (Q + remaining / 2) * lead,
           );
+          // A full-width flat tuck bows slightly between the glued corners.
+          const tab = type === 1 && p.hegk >= 7
+            ? spanFrame(rawTab, (l + r) / 2, mul(rawTab.u, 1 - paper * lead / (r - l)))
+            : rawTab;
           // Upper segment is the chord to the seated edge. Lower segment follows
           // the wall; the moving bend is never drawn as an extra die score.
           const travel = 2 * (span - close * inset) * Math.sin(remaining / 2);
@@ -471,20 +508,19 @@
         if (cover) {
           // The seam wall may span the glue allowance; its hinged dust flap must
           // retain the die's shorter width. Leave the receiving channel open.
-          const seated = ease(t, type === 1 ? 0.5 : 0.45, 0.605);
-          const dust = bend(unscaled, base, (Q + 0.012) * seated);
+          const first = i === 1, overlap = depth >= m.dims[0] - paper;
+          const begin = type === 1 ? 0.5 : 0.45, finish = cover.catches ? 0.56 : 0.605;
+          const middle = (begin + finish) / 2;
+          const seated = ease(t, overlap && !first ? middle : begin, overlap && first ? middle : finish);
+          const narrow = (cover.lock || cover.catches) && depth + p.cskd + paper >= m.dims[0];
+          const tilt = narrow ? Math.min(0.28, (p.ckgd + paper) * 2 / m.dims[0]) : 0.012;
+          const dust = bend(unscaled, base, (Q + tilt + (overlap && first ? 0.055 : 0)) * seated);
           const pivot = cover.side === 0 ? (i === 1 ? l : l + depth) : i === 1 ? r : l;
-          const relief = 1 - ((0.16 * paper) / depth) * seated;
+          const relief = 1 - (((cover.header ? 2.25 : 0.16) * paper) / depth) * seated;
           strip(spanFrame(dust, pivot, mul(dust.u, relief)), base, limit, top ? '顶侧翼' : '底侧翼');
           continue;
         }
-        const other = m.lids.find((q) => q.mate === i && q.sign === sign);
-        if (
-          other &&
-          (type === 1 || type === 2 || type === 4) &&
-          !(top && ((type === 1 && [3, 4, 5, 6].includes(p.hegk)) || (type === 2 && p.hegk3 >= 3)))
-        )
-          continue;
+        if (other && (type === 1 || type === 2 || type === 4)) continue;
         let dep = Math.abs(limit - base),
           second = 0,
           angle = major ? Q * ease(t, 0.68, 1) : (Q + 0.024) * ease(t, 0.45, 0.605);
@@ -579,6 +615,9 @@
       ];
       return phases.find(([end]) => t < end)?.[1] || '折叠完成';
     }
+    if (m.lids.some((q) => q.header))
+      return t === 0 ? '展开' : t < 0.32 ? '对折吊卡' : t < 0.5 ? '围合盒身' :
+        t < 0.61 ? '收侧翼' : t < 0.9 ? '合盖让位' : t < 1 ? '沿吊卡插舌' : '吊卡就位';
     if (m.lids.some((q) => q.lock))
       return t === 0
         ? '展开'

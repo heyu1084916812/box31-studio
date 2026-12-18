@@ -1,4 +1,4 @@
-# 盒型工作台 1.6.0
+# 盒型工作台 1.7.0
 
 Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和折叠预览。操作、旧刀模兼容与打样注意事项见 [使用说明](使用说明.md)。项目不包含客户图稿、原始 JSX、完整逆向分析、运行工具或打包产物。
 
@@ -11,9 +11,11 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 - `fold.js` 以成盒时的盒身为固定轨道中心。折叠进度只驱动纸板姿态，普通旋转和缩放不重新计算取景。默认产品视角：35° 透视（以短边适配），所有视角都可左键自由环绕至盒顶和盒底，中键或 Shift + 左键平移，滚轮或 Alt + 右键拖动等比缩放，F 切换全程取景，双击复位。正视、俯视、底视等预设只改变朝向。
 - `perspective.js` 复用 WebGL 2 上下文和单份裁切贴图，以齐次坐标插值原稿 UV；参数高亮不写入贴图。无需联网或额外框架。无 WebGL 2 时使用软件扫描线渲染，按相同的相机、遮挡次序与透视校正 UV 绘制，交互缓冲限制在 100 万像素内。
 
+- `drafting.js` 生成工作台、AI 和 SVG 共用的毫米标注、分段路径、描边与外轮廓出血。面板用 `drawingSVG` 导出，`paper.js` 的 `svg` 保留为原始刀模指纹基准。执行 `tests/drafting.cjs` 校验 61 款的外扩距离、原始几何及输出。`tests/illustrator.ps1` 仅连接已运行的 Illustrator，在新建临时文档内检查可编辑路径、标注、留白和回取。
+
 ## 回归测试
 
-在项目根目录执行。前六条只需要 Node.js；浏览器测试还需 Chrome、npm 与全局 `@playwright/cli`（测试从其依赖加载 Playwright）。
+在项目根目录执行。前七条只需要 Node.js；浏览器测试还需 Chrome、npm 与全局 `@playwright/cli`（测试从其依赖加载 Playwright）。
 
 ```powershell
 node tests/verify.cjs
@@ -22,6 +24,7 @@ node tests/motion.cjs
 node tests/contact.cjs
 node tests/catalog.cjs
 node tests/materials.cjs
+node tests/drafting.cjs
 python scripts/package.py
 node tests/browser.cjs 盒型工作台.html
 node tests/interaction.cjs 盒型工作台.html
