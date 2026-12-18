@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.7.0</title><link rel="stylesheet" href="style.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.7.1</title><link rel="stylesheet" href="style.css"></head>
 <body data-mode="both">
 <header>
  <div class="brand"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path fill="#2858ed" d="M2 10 17.8 1 34 10 18 19zM2 12.5l15 8.6v14L2 26.6z"/><path fill="#193886" d="m19 21 15-8.5v14L19 35z"/><path d="m10 5.4 15.9 9.1v6.4" stroke="white" stroke-width="2.3"/></svg><h1>盒型工作台</h1></div>
@@ -45,7 +45,7 @@
     <div id="align" hidden><div class="row"><select id="fit" aria-label="图稿缩放方式"><option value="fill">对齐展开尺寸</option><option value="contain">完整放入</option><option value="cover">等比铺满</option></select><button class="text" id="realign">复位</button></div><div class="fields" id="offset"></div><button class="text" id="restoreArt">恢复示例图稿</button></div>
     <button class="drop" id="choose" data-icon="plus">选择或拖入图稿</button><input type="file" hidden id="fileInput" accept="image/png,image/webp,image/jpeg,image/svg+xml,.svg">
   </section>
-  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.7.0</span></div>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.7.1</span></div>
  </aside>
  <div class="workspace">
  <div id="alert" role="alert" hidden></div>
@@ -78,7 +78,7 @@
  <h3>线稿与出血</h3><p>开启「出血线」后设置外扩距离。标尺按钮控制尺寸标注。两项均随 AI 和 SVG 输出，画板四周另留 15 mm。裁切与压痕按段可选，线宽均为 1.2 pt。出血线仅供参考，请将图案自行延伸至绿线。</p>
  <h3>从 Illustrator 截取</h3><p>在扩展内点“新建到 AI”，在新文档的「图稿」层排版，再点“从 AI 截取贴图”。已有文件自动识别「刀线图层」，也可只选整套刀线对象。勾选「返回面板时自动取图」后首次截取，随后从 AI 返回时更新原文档贴图，临时隐藏的线条会恢复。切换文档或调整刀模请重新关联。请先隐藏其他标注，保证盒型、参数与朝向一致。</p>
  <h3>在浏览器中贴图</h3><p>导入、拖入或粘贴无刀线的整张展开图。建议 PNG，也支持 JPG、WebP 和自包含 SVG。用偏移与缩放校正位置；刀线外和闭合镂空区会被裁掉。图稿只在本机处理。</p>
- <h3>查看折叠</h3><p>拖动底部滑块，或播放折叠。左键环绕盒身，中键或 Shift 拖动平移，滚轮或 Alt + 右键拖动缩放。双击复位。所有视角都保持透视，可直接从盒顶转到盒底。滑块不会改变镜头。展开或从头播放时一次性容纳全程；画布聚焦后按 F 或点「全程取景」可切换全程与盒身。点「查看插扣」暂停在对应大盖合拢后，继续播放可看锁舌对孔、插入。飞机盒先卷侧墙，再折盖翼、落盖和收前耳。扣底盒可点折叠预览上方的步骤名称斜看盒底，观察凹片、两翼、凸片、压入和回弹。扣底保留原刀模，侧翼按实际轮廓叠放。单联纸箱只显示一联；特殊扣件、屋顶、锁底、纸厚与插入过程为近似模拟，不验证碰撞。量产前请纸样复核。</p></dialog>
+ <h3>查看折叠</h3><p>拖动底部滑块，或播放折叠。左键环绕盒身，中键或 Shift 拖动平移，滚轮或 Alt + 右键拖动缩放。双击复位。所有视角都保持透视，可直接从盒顶转到盒底。滑块不会改变镜头。展开或从头播放时一次性容纳全程；画布聚焦后按 F 或点「全程取景」可切换全程与盒身。点「查看插扣」暂停在对应大盖合拢后，继续播放可看锁舌对孔、插入并回弹。成盒时锁舌与根部成 90°。飞机盒先卷侧墙，再折盖翼、落盖和收前耳。扣底盒可点折叠预览上方的步骤名称斜看盒底，观察凹片、两翼、凸片、压入和回弹。扣底保留原刀模，侧翼按实际轮廓叠放。单联纸箱只显示一联；特殊扣件、屋顶、锁底、纸厚与插入过程为近似模拟，不验证碰撞。量产前请纸样复核。</p></dialog>
 <script src="engine.js"></script><script src="paper.js"></script><script src="catalog.js"></script><script src="materials.js"></script><script src="assembly.js"></script><script src="contour.js"></script><script src="drafting.js"></script><script src="art.js"></script><script src="inspect.js"></script><script src="fold.js"></script><script src="perspective.js"></script><script src="bridge.js"></script><script src="ui.js"></script>
 </body></html>
 

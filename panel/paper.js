@@ -204,6 +204,19 @@
           openSlot(it);
       }
     }
+    if (type === 0 && [10, 11, 14, 15].includes(p.fjhxin)) {
+      const rim = ys[3];
+      m.frontCatches = lines.filter((q) => Math.abs(q.y + p.csgd - rim) < 0.001 &&
+        Math.abs(q.r - q.l - p.cskd) < 0.001);
+    }
+    if (type === 0 && p.fjhxin >= 8 && p.fjhxin <= 15) {
+      // A shallow cut may not cross the front score. Its tongue still has
+      // its own hinge, including on two-tab layouts.
+      const scores = m.frontCatches || lines.filter((q) =>
+        Math.abs(q.y - (ys[0] - dims[2])) < 0.001 && q.l >= xs[0] && q.r <= xs[1]);
+      m.frontCenters = scores.map(({ l, r }) => (l + r) / 2).sort((a, b) => a - b);
+      if (!m.frontCenters.length) m.frontCenters.push((xs[0] + xs[1]) / 2);
+    }
     for (const sign of [-1, 1]) {
       const top = sign < 0,
         base = ys[top ? 0 : 1];
@@ -226,7 +239,7 @@
       // A dust flap's hinge is typically one caliper below the lid hinge. Use
       // its own score, not a shared horizontal edge inferred from the body.
       const dust = {};
-      if (type === 1 || type === 2)
+      if (type === 1 || type === 2 || type === 3)
         for (const i of [1, 3]) {
           const l = xs[i],
             r = Math.min(xs[i + 1], m.w);
@@ -281,7 +294,10 @@
         });
         if (!slot) continue;
         openSlot(slot);
-        if (!lock) continue;
+        if (!lock) {
+          lid.handleSlot = slot;
+          continue;
+        }
         const folds = lines
           .filter(
             (q) =>

@@ -86,6 +86,12 @@ function cut(a, b, rings) {
   }
 }
 for (const p of [
+  ...[0.25, 0.5, 1, 1.5, 2].map((zzhd2) => ({ slian: 3, stkxin: 2, zzhd2 })),
+  ...[8, 9, 10, 11, 12, 13, 14, 15].flatMap((fjhxin) => [
+    { slian: 0, fjhxin },
+    { slian: 0, fjhxin, zzhd1: 1 },
+    { slian: 0, fjhxin, csk: 0 },
+  ]),
   ...[0, 1, 2, 3].flatMap((schxin) => [
     ...[7, 8, 9].map((hegk) => ({ slian: 1, schxin, hegk })),
     { slian: 1, schxin, hegk: 5, hzcd2: 80, hzkd2: 75 },
@@ -143,13 +149,13 @@ for (const p of [
   const m = B.sketch(p),
     r = B.outline(m).rings;
   cases++;
-  for (let i = p.slian >= 6 || p.hegk >= 3 || p.hegk3 >= 3 ? 0 : 380; i <= 1000; i += 5) {
+  const start = p.slian === 0 || p.slian >= 6 || p.hegk >= 3 || p.hegk3 >= 3 ? 0 : 380;
+  for (let i = start; i <= 1000; i += 5) {
     const fs = B.pieces(m, i / 1000);
     for (let j = 0; j < fs.length; j++)
       for (let k = 0; k < j; k++) {
-        const a = fs[k],
-          b = fs[j],
-          hit = cut(a, b, r);
+        const a = fs[k], b = fs[j];
+        const hit = cut(a, b, r);
         pairs++;
         if (hit)
           assert.fail(

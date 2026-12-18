@@ -11,6 +11,15 @@ function find(m, t, name) {
   return f;
 }
 let checks = 0;
+let seated = 0;
+const dot = (u, v) => u.reduce((sum, x, i) => sum + x * v[i], 0);
+function rightAngle(root, tongue, x, y) {
+  assert(root && tongue, 'missing catch or carrier');
+  const a = point(root, x, y), b = point(tongue, x, y);
+  assert(a.every((v, i) => near(v, b[i])), 'disconnected lock hinge');
+  assert(near(dot(root.v, tongue.v), 0, 1e-8), 'catch did not spring back to 90 degrees');
+  seated++;
+}
 for (const slian of [1, 2])
   for (let d = 0; d < (slian === 1 ? 4 : 6); d++)
     for (const csk of [0, 1, 2])
@@ -39,6 +48,13 @@ for (const slian of [1, 2])
                 near(sign < 0 ? f.rect[1] + f.rect[3] : f.rect[1], lock.rim),
             );
             assert(tongue && tab);
+            if (t === 1) {
+              const carrier = parts.find((f) => f.name === '锁扣根部' &&
+                near(f.rect[0], lock.l) && near(f.rect[1], Math.min(lock.rim, lock.anchor)));
+              rightAngle(carrier, tongue, (lock.l + lock.r) / 2, lock.rim);
+              assert(near(dot(carrier.v, [0, 1, 0]), Math.hypot(...carrier.v)), 'root not flush with wall');
+              assert(!parts.some((f) => f.name === '插锁舌尖'), 'tip still curled');
+            }
             const edge = point(tab, (m.xs[side] + m.xs[side + 1]) / 2, end);
             const inner = point(tab, (m.xs[side] + m.xs[side + 1]) / 2, sign < 0 ? 0 : m.h);
             assert(inner[2] < -0.01 && inner[2] > -m.dims[1] + 0.01, 'lid tab must be inside');
@@ -98,4 +114,49 @@ for (const side of [0, 1, 2, 3]) {
     );
   }
 }
-console.log('Verified lock, seam and press/rebound for', checks, 'configurations');
+for (const [slian, styles] of [[1, [2, 5, 6]], [2, [2, 5, 6]]])
+  for (const style of styles) {
+    const m = B.sketch({ slian, hegk: style, hegk3: style, hzcd2: 200, schxin: 2 });
+    for (const lid of m.lids) for (const lock of lid.catches || (lid.lock ? [lid.lock] : [])) {
+      let previous = Infinity;
+      for (let i = 975; i <= 1000; i++) {
+        const parts = B.pieces(m, i / 1000);
+        const at = (name) => parts.find((f) => f.name === name && near(f.rect[0], lock.l) &&
+          (lock.rim < m.ys[0] + 5 ? f.rect[1] < m.ys[0] + 5 : f.rect[1] > m.ys[0] + 5));
+        const root = at('锁扣根部'), tab = at('插锁舌');
+        const error = Math.abs(dot(root.n, tab.n));
+        if (i === 975) assert(error > 0.01, 'no insertion angle');
+        assert(error <= previous + 1e-8, 'late overshoot');
+        previous = error;
+        if (i === 1000) rightAngle(root, tab, (lock.l + lock.r) / 2, lock.rim);
+      }
+    }
+  }
+for (let fjhxin = 8; fjhxin <= 15; fjhxin++) {
+  for (const zzhd1 of [1, 2, 3]) {
+    const m = B.sketch({ slian: 0, fjhxin, zzhd1 });
+    const parts = B.pieces(m, 1);
+    const lip = parts.find((f) => f.name === '插舌');
+    const tabs = parts.filter((f) => f.name === '前插锁舌');
+    assert.equal(tabs.length, 1 + fjhxin % 2);
+    const centers = m.frontCatches || m.slots.map((s) => {
+      const [l, , r] = B.bounds([s]);
+      return { l, r };
+    });
+    assert.equal(centers.length, tabs.length);
+    for (const { l, r } of centers) {
+      const x = (l + r) / 2;
+      const tongue = tabs.find(({ rect }) => x >= rect[0] && x <= rect[0] + rect[2]);
+      rightAngle(lip, tongue, x, m.ys[0] - m.dims[2]);
+      if (m.frontCatches) {
+        const at = (name) => parts.find((f) => f.name === name && near(f.rect[0], l));
+        rightAngle(at('前保险扣根部'), at('前保险扣舌'), x, m.ys[3]);
+      }
+    }
+  }
+}
+const handle = B.sketch({ slian: 3, stkxin: 2 });
+const closed = B.pieces(handle, 1);
+rightAngle(closed.find((f) => f.name === '顶盖' && near(f.rect[0], handle.xs[2])),
+  closed.find((f) => f.name === '盖舌'), (handle.xs[2] + handle.xs[3]) / 2, handle.lids[0].end);
+console.log('Verified', checks, 'configurations and', seated, 'right-angle catches');

@@ -16,6 +16,15 @@
     return a * a * (3 - 2 * a);
   };
   const pos = (f, x, y) => add(add(f.o, f.u, x), f.v, y);
+  // Feed at the angle required by the aperture, then release the catch to
+  // a right angle relative to its carrier. Keep both sides of the score joined.
+  const springAngle = (feed, release) => Q + (feed - Q) * (1 - release);
+  function flexCarrier(f, anchor, rim, extension) {
+    const v = mul(f.v, 1 + extension / Math.abs(rim - anchor));
+    const carrier = { ...f, v, o: add(f.o, sub(f.v, v), anchor) };
+    const joint = { ...f, o: add(carrier.o, sub(v, f.v), rim) };
+    return { carrier, joint };
+  }
   const flat = { o: [0, 0, 0], u: X, v: Y, n: Z };
   function hinge(f, axis, at, a) {
     const h = { ...f };
@@ -182,21 +191,62 @@
       const front = hinge(base, 'v', d, -(Q - frontLean) * rise),
         rear = hinge(base, 'v', c, (Q - rearLean) * rise);
       const lid = hinge(rear, 'v', b, (Q + rearLean) * seat);
-      const lipAngle = Q * ease(t, 0.91, 1),
-        lip = hinge(lid, 'v', a, lipAngle);
+      const safety = m.frontCatches?.length > 0;
+      const closeAt = safety ? 0.967 : 1;
+      const lipTime = safety && t > 0.91 ? 0.91 + (t - 0.91) * 0.09 / (closeAt - 0.91) : t;
+      const lipAngle = Q * ease(t, 0.91, closeAt);
+      let lip = hinge(lid, 'v', a, lipAngle);
       // On locked mailers the last strip has its own score. Guide it from the
       // outside into the front/bottom fold, rather than extending below the box.
       const nose = p.fjhxin >= 8 && p.fjhxin <= 15 ? Math.max(0, a - H) : 0;
       if (nose > 0.001) {
-        const [, heelY, z] = pos(lip, left, nose),
-          outside = Math.max(0.01, -depth - z);
         const opening = m.slots.length ? B.bounds([m.slots[0]])[3] - d : gauge;
+        const clearance = Math.min(opening * 0.5, gauge * 0.3);
+        // Flex the apron at a shallow slot and lift the heel clear at rest.
+        const [, y, edge] = pos(lip, left, nose);
+        const reach = ease(nose + depth + edge, -2, 1) * ease(lipTime, 0.95, 0.98);
+        const flex = Math.max(0, c - y - opening) * reach -
+          Math.max(0, y - c + clearance) * ease(lipTime, 0.975, 0.995);
+        const { carrier, joint } = flexCarrier(lip, a, nose, flex);
+        lip = carrier;
+        const [, heelY, z] = pos(joint, left, nose),
+          outside = Math.max(0.01, -depth - z);
         const entry = c - Math.min(Math.max(0.02, opening * 0.55), outside * 0.12);
         // A long tongue must also clear the floor beyond the back edge of the opening.
         const floorLimit = Math.asin(Math.max(-1, Math.min(1, (c - 0.06 - heelY) / nose)));
         const aim = pi - Math.min(floorLimit, Math.atan2(entry - heelY, outside)) - lipAngle;
-        const curl = Q * ease(t, 0.855, 0.91) + (aim - Q) * ease(t, 0.91, 0.94);
-        put(hinge(lip, 'v', nose, curl), left + p.zzhd1, 0, right - p.zzhd1, nose, '前插锁舌');
+        const feed = Q * ease(t, 0.855, 0.91) + (aim - Q) * ease(t, 0.91, 0.94);
+        const release = ease(lipTime, 0.985, 1);
+        const tab = hinge(joint, 'v', nose, springAngle(feed, release) + (Q - lipAngle) * release);
+        // Each tab cups about its own centre to pass the rounded slot ends.
+        const centers = m.frontCenters;
+        const bow = Math.min(0.18, (safety ? 3 : p.csk === 0 ? 3.5 : 1.5) / p.cskd) * ease(t, 0.91, 0.95);
+        centers.forEach((x, i) => {
+          const l = i ? (centers[i - 1] + x) / 2 : left + p.zzhd1;
+          const r = i + 1 < centers.length ? (centers[i + 1] + x) / 2 : right - p.zzhd1;
+          put(spanFrame(tab, x, mul(tab.u, 1 - bow)), l, 0, r, nose, '前插锁舌');
+        });
+        if (safety) {
+          // The opposing tongue is cut from the floor and front wall. Keep
+          // it clear of the entering flap, then feed it up through that flap.
+          const pull = pi / 3 * ease(t, 0.2, 0.38) * (1 - ease(t, 0.979, 0.998));
+          for (const { l, r, y } of m.frontCatches) {
+            const len = d - y, x = (l + r) / 2;
+            const root = hinge(base, 'v', y, pull);
+            put(root, l, y, r, d, '前保险扣根部');
+            const drop = len * Math.sin(pull) + clearance;
+            const run = len * (1 - Math.cos(pull));
+            const aim = springAngle(Math.atan2(drop, run), ease(t, 0.985, 1));
+            const bend = (pull + aim) * ease(t, closeAt, 0.979);
+            const tongue = hinge(root, 'v', d, -bend);
+            const relief = Math.min(0.3, bow + (gauge + 1.6) / (r - l)) * ease(t, closeAt, 0.979);
+            const face = spanFrame(tongue, x, mul(tongue.u, 1 - relief));
+            const travel = Math.min(len, Math.hypot(drop, run));
+            put(face, l, d, r, d + travel, '前保险扣舌');
+            if (travel < len)
+              put(hinge(face, 'v', d + travel, aim - Q), l, d + travel, r, d + len, '前保险扣舌尖');
+          }
+        }
       }
       // A long tab cannot be allowed to swing through its opposite number.
       // Set the front pair first, then the outside pair, then roll the two sides up.
@@ -207,7 +257,7 @@
         rearTurn = (Q + 0.15 * flare) * ease(t, 0.295, 0.375);
       const roll = Q * ease(t, 0.375, 0.475),
         cap = Q * ease(t, 0.475, 0.55),
-        returnAngle = (Q + Math.min(0.02, (rail * 0.12) / H)) * ease(t, 0.55, 0.655);
+        returnAngle = (nose ? Q : Q + Math.min(0.02, (rail * 0.12) / H)) * ease(t, 0.55, 0.655);
       // Resolve the swept dust flap against the front, bottom and opposing flap.
       // Sample actual die points, not its bounding rectangle (which includes waste).
       const foldIn = ease(t, 0.545, 0.665),
@@ -229,7 +279,9 @@
         }
         const l = left + gap,
           r = right - gap;
-        put(frame, l, y, r, end, id);
+        const panel = put(frame, l, y, r, end, id);
+        if (safety && (id === '底面' || id === '前壁'))
+          panel.exclude = m.frontCatches.map(({ l, r, y }) => [l, y, r - l, 2 * (d - y)]);
         for (const dir of [-1, 1]) {
           const x = dir < 0 ? l : r,
             wall = hinge(frame, 'u', x, -dir * angle);
@@ -247,6 +299,13 @@
             const at = 2 * H + rail - p.zzhd1 / 2;
             segment(inside, H + rail, at, '内侧壁');
             segment(hinge(inside, 'u', x + dir * at, -dir * Q * ease(t, 0.56, 0.65)), at, w, '无痕底返片');
+          } else if (nose) {
+            // The roll's locking feet extend beyond the nominal wall height.
+            // Take up that allowance as the roll seats against the floor.
+            const pivot = x + dir * (H + rail);
+            const reach = dir < 0 ? pivot : w - pivot;
+            const fit = 1 - Math.max(0, 1 - H / reach) * ease(t, 0.55, 0.62);
+            segment(spanFrame(inside, pivot, mul(inside.u, fit)), H + rail, w, '内侧壁');
           } else segment(inside, H + rail, w, '内侧壁');
         }
       }
@@ -417,10 +476,19 @@
             else hi = mid;
           }
           // Keep both segments straight and out of the way until the lid is fully seated.
-          const pull = -hi * ease(t, 0.48, 0.61) * (1 - ease(t, 0.91, 1));
-          const travel = inset - len * Math.sin(pull),
-            drop = depthAtRim + len * (1 - Math.cos(pull));
-          const entry = Math.min(room * 0.92, Math.max(targetY, drop * (1 - travel / len) + 0.14));
+          const pull = -hi * ease(t, 0.48, 0.61) * (1 - ease(t, 0.91, 0.975));
+          const release = ease(t, 0.975, 1);
+          // A thick board's rim may sit below the trapezoid. Allow the
+          // carrier to flex along the wall, keeping the hinge inside the slot.
+          const seat = Math.min(room * 0.8, Math.max(room * 0.06, depthAtRim));
+          const extension = (depthAtRim - seat) * ease(t, 0.955, 0.975);
+          const { carrier, joint } = flexCarrier(bend(f, anchor, pull), anchor, rim, extension);
+          const reach = len + extension;
+          const travel = inset - reach * Math.sin(pull),
+            drop = depthAtRim - extension + reach * (1 - Math.cos(pull));
+          const guide = Math.min(room * 0.92, Math.max(targetY, drop * (1 - travel / len) + 0.14));
+          const aim = springAngle(Math.atan2(travel, drop - guide), release);
+          const entry = release ? drop - travel / Math.tan(aim) : guide;
           // The trapezoid narrows below its mouth. Account for the slight bow
           // across the locking tongue as it is fed through the actual opening.
           const width = x2 - x;
@@ -431,11 +499,9 @@
             throat = Math.abs(d[0] - a[0]) * (1 - at) + Math.abs(c[0] - b[0]) * at;
           }
           const bow = Math.min(safety ? 0.2 : 0.1, Math.max(0, 1 - (throat - 0.04) / width)) * ease(t, 0.86, 0.91);
-          const carrier = bend(f, anchor, pull);
           strip(carrier, anchor, rim, '锁扣根部', x, x2);
-          const aim = Math.atan2(travel, drop - entry);
           const turn = (aim - pull) * ease(t, 0.82, 0.91);
-          const lockTab = bend(carrier, rim, turn);
+          const lockTab = bend(joint, rim, turn);
           const tongue = spanFrame(lockTab, (x + x2) / 2, mul(lockTab.u, 1 - bow));
           // Once past the aperture, long tongues follow the underside of the
           // seated lid. Without the rollover, thicker board sends the tip back out.
@@ -443,9 +509,8 @@
             clearance = Math.min(0.35 * paper, 0.45 * entry);
           // On short cartons the dust flaps reach under the slot. Once
           // through, guide a downward pointing tip along the inner lid.
-          const narrow = safety || depth + width + paper >= m.dims[0];
           const run = t < 0.91 ? Infinity : rise > 1e-6 ? (drop - clearance) / rise :
-            narrow ? travel / Math.sin(aim) : Infinity;
+            rise < -1e-6 ? travel / Math.sin(aim) + 0.04 : Infinity;
           const tipEnd = safety ? rim - len : limit;
           if (run > 0 && run < len - 0.001) {
             const at = rim + sign * run;
@@ -467,7 +532,9 @@
           const cap = bend(f, base, angle);
           // Use the die's actual second crease. Leave a small inside clearance even for zero caliper.
           const span = Math.abs(end - base),
-            inset = Math.max(0, span - depth + (lid.header ? 2 : 1) * paper);
+            handle = lid.handleSlot && B.bounds([lid.handleSlot]),
+            channel = handle ? (handle[3] - handle[1]) / 2 : (lid.header ? 2 : 1) * paper,
+            inset = Math.max(0, span - depth + channel);
           if (inset > 1e-5 && span > inset) {
             const v = mul(cap.v, 1 - (close * inset) / span);
             cap.o = add(cap.o, sub(cap.v, v), base);
@@ -486,7 +553,9 @@
             (Q + remaining / 2) * lead,
           );
           // A full-width flat tuck bows slightly between the glued corners.
-          const tab = type === 1 && p.hegk >= 7
+          const tab = handle
+            ? spanFrame(rawTab, (l + r) / 2, mul(rawTab.u, 1 - 0.1 * lead))
+            : type === 1 && p.hegk >= 7
             ? spanFrame(rawTab, (l + r) / 2, mul(rawTab.u, 1 - paper * lead / (r - l)))
             : rawTab;
           // Upper segment is the chord to the seated edge. Lower segment follows
@@ -509,11 +578,11 @@
           // The seam wall may span the glue allowance; its hinged dust flap must
           // retain the die's shorter width. Leave the receiving channel open.
           const first = i === 1, overlap = depth >= m.dims[0] - paper;
-          const begin = type === 1 ? 0.5 : 0.45, finish = cover.catches ? 0.56 : 0.605;
+          const begin = type === 1 ? 0.5 : 0.45, finish = cover.catches || cover.handleSlot ? 0.56 : 0.605;
           const middle = (begin + finish) / 2;
           const seated = ease(t, overlap && !first ? middle : begin, overlap && first ? middle : finish);
           const narrow = (cover.lock || cover.catches) && depth + p.cskd + paper >= m.dims[0];
-          const tilt = narrow ? Math.min(0.28, (p.ckgd + paper) * 2 / m.dims[0]) : 0.012;
+          const tilt = narrow ? Math.min(0.28, (p.ckgd + paper) * 2 / m.dims[0]) : cover.handleSlot ? 0.07 : 0.012;
           const dust = bend(unscaled, base, (Q + tilt + (overlap && first ? 0.055 : 0)) * seated);
           const pivot = cover.side === 0 ? (i === 1 ? l : l + depth) : i === 1 ? r : l;
           const relief = 1 - (((cover.header ? 2.25 : 0.16) * paper) / depth) * seated;
@@ -526,7 +595,7 @@
           angle = major ? Q * ease(t, 0.68, 1) : (Q + 0.024) * ease(t, 0.45, 0.605);
         if (major) {
           if (type === 3 && top && p.stkxin === 2 && i === 0) {
-            angle = (Q + 0.025) * ease(t, 0.51, 0.72);
+            angle = (Q + 0.003) * ease(t, 0.56, 0.7);
           } else if (type === 3 && top && [0, 7, 8].includes(p.stkxin)) {
             dep = depth / 2;
             second = -Q * ease(t, 0.58, 0.98);
@@ -613,12 +682,17 @@
         [0.91, [2, 4, 7].includes(m.p.fjhxin) ? '盒盖就位' : '折前插耳'],
         [1, '收前插片'],
       ];
+      if (m.p.fjhxin >= 8 && m.p.fjhxin <= 15 && t >= 0.985)
+        return t < 1 ? '锁舌回弹' : '插扣就位';
       return phases.find(([end]) => t < end)?.[1] || '折叠完成';
     }
+    const hasLock = m.lids.some((q) => q.lock || q.catches);
+    if ((hasLock || m.lids.some((q) => q.handleSlot)) && t >= 0.975)
+      return t < 1 ? '锁舌回弹' : '插扣就位';
     if (m.lids.some((q) => q.header))
       return t === 0 ? '展开' : t < 0.32 ? '对折吊卡' : t < 0.5 ? '围合盒身' :
         t < 0.61 ? '收侧翼' : t < 0.9 ? '合盖让位' : t < 1 ? '沿吊卡插舌' : '吊卡就位';
-    if (m.lids.some((q) => q.lock))
+    if (hasLock)
       return t === 0
         ? '展开'
         : t < 0.48
@@ -631,9 +705,7 @@
                 ? '大盖就位'
                 : t < 0.91
                   ? '锁舌对孔'
-                  : t < 1
-                    ? '插入锁舌'
-                    : '插扣就位';
+                  : '插入锁舌';
     return '';
   }
   // Split only polygons crossing a plane. Painter sorting by the face centre alone fails on partially folded lids.

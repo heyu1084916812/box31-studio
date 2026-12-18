@@ -1,4 +1,4 @@
-# 盒型工作台 1.7.0
+# 盒型工作台 1.7.1
 
 Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和折叠预览。操作、旧刀模兼容与打样注意事项见 [使用说明](使用说明.md)。项目不包含客户图稿、原始 JSX、完整逆向分析、运行工具或打包产物。
 
@@ -14,6 +14,8 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 - `drafting.js` 生成工作台、AI 和 SVG 共用的毫米标注、分段路径、描边与外轮廓出血。面板用 `drawingSVG` 导出，`paper.js` 的 `svg` 保留为原始刀模指纹基准。执行 `tests/drafting.cjs` 校验 61 款的外扩距离、原始几何及输出。`tests/illustrator.ps1` 仅连接已运行的 Illustrator，在新建临时文档内检查可编辑路径、标注、留白和回取。
 
 ## 回归测试
+
+插锁扣入孔后回弹至 90°。`locking.cjs` 检查原折线两侧的连接、成盒夹角和回弹过程，`contact.cjs` 检查纸片与真实孔位的相交情况。
 
 在项目根目录执行。前七条只需要 Node.js；浏览器测试还需 Chrome、npm 与全局 `@playwright/cli`（测试从其依赖加载 Playwright）。
 

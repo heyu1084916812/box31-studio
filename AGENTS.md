@@ -9,5 +9,6 @@
 ## 开发与验证
 - 维护源在 `panel/`，`panel/engine.js` 为现有绘图计算模块。勿运行原始脚本或整份逆向文件。保留毫米坐标和原 UV；不要通过隐藏纸片或贴色掩盖穿面。展开、贴图、3D、AI 和 SVG 的刀线须一致。修正折叠时须保留 V3.1 原刀模，不得为修复层级而增改刀线或压痕。
 - 折叠改动运行 `node tests/verify.cjs`、`node tests/locking.cjs`、`node tests/motion.cjs`、`node tests/contact.cjs`，检查中间帧和多角度，不只检查 100%。
+- 插锁扣通用规则（含新增刀模）：先对孔、斜向插入，再回弹。成盒时锁舌与承载它的根部在原压痕处成 90°，根部贴合盒壁或底板，不能停在斜插角。上下盖、左右镜像、单双扣分别验证，回弹全程保持连接、穿过真实开孔并避开其他纸片。
 - 面板改动后运行 `python scripts/package.py`，再用 `node tests/browser.cjs 盒型工作台.html` 和 `node tests/interaction.cjs 盒型工作台.html` 检查独立版，核对压缩包。只改文档或配置则按改动范围验证。
 - 实机测试只用新建临时 AI 文档，保持用户现有文档不变。更新已安装的扩展前核对文件、单独备份并验证；不要自行重启 Illustrator。

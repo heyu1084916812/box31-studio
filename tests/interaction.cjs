@@ -49,6 +49,11 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(await page.innerText('#foldPhase'), '大盖就位');
     await stage(84);
     assert.equal(await page.innerText('#foldPhase'), '锁舌对孔');
+    await stage(98);
+    assert.equal(await page.innerText('#foldPhase'), '锁舌回弹');
+    await stage(100);
+    assert.equal(await page.innerText('#foldPhase'), '插扣就位');
+    await stage(84);
     await page.click('#checkBottom');
     await snap('press84');
     assert(await page.isHidden('#foldPhase'));
@@ -74,7 +79,8 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     const imgs = await page.evaluate(() => {
       const B = Box31,
         render = (lock, under, angles, custom) => {
-          const m = B.prepare(B.sketch(custom ? { slian: 0 } : { slian: 2, hegk3: lock }), {
+          const m = B.prepare(B.sketch(typeof lock === 'object' ? lock :
+            custom ? { slian: 0 } : { slian: 2, hegk3: lock }), {
             enabled: true,
             sample: true,
           });
@@ -105,7 +111,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
             );
             ctx.font = '17px sans-serif';
             ctx.fillStyle = 'black';
-            ctx.fillText(Math.round(t * 100) + '%', 6, 31);
+            ctx.fillText(Math.round(t * 1000) / 10 + '%', 6, 31);
             ctx.restore();
           }
           return c.toDataURL().split(',')[1];
@@ -116,6 +122,10 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
         render(0, false, [0.58, 0.72, 0.78, 0.83, 0.87, 0.92, 0.95, 1]),
         render(0, false, [0.27, 0.395, 0.51, 0.64, 0.735, 0.81, 0.94, 1], { yaw: 0.74, pitch: 0.44 }),
         render(0, false, [0.69, 0.727, 0.757, 0.79, 0.83, 0.88, 0.955, 1], { yaw: 1.43, pitch: 0.13 }),
+        render({ slian: 1, hegk: 2, schxin: 2 }, false,
+          [0.91, 0.95, 0.975, 0.98, 0.985, 0.99, 0.995, 1], { yaw: 1.08, pitch: 0.26 }),
+        render({ slian: 0, fjhxin: 9 }, true,
+          [0.91, 0.95, 0.975, 0.98, 0.985, 0.99, 0.995, 1], { yaw: 2.56, pitch: -0.5 }),
       ];
     });
     for (let i = 0; i < imgs.length; i++)
