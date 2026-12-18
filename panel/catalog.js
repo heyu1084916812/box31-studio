@@ -1,9 +1,14 @@
 // Local parametric nets. All marks, scores, UV boundaries and exports use sheet millimetres.
 (function (B) {
   'use strict';
-  B.options.slian.push('瓦楞坑箱', '软包装袋', '组合盒');
-  B.styleKeys.push('caseStyle', 'pouchStyle', 'kitStyle');
+  B.options.slian.push('瓦楞坑箱', '软包装袋', '组合盒', '纸杯', '瓶罐标签', '餐盒封套');
+  B.styleKeys.push('caseStyle', 'pouchStyle', 'kitStyle', 'cupStyle', 'labelStyle', 'bandStyle');
+  const cups = [[80, 56, 90], [90, 60, 110], [90, 60, 135]];
+  const jars = [[58.1, 155, 78, 16], [70.5, 85, 48, 11]];
   Object.assign(B.options, {
+    cupStyle: ['8 oz · 单层纸杯', '12 oz · 单层纸杯', '16 oz · 单层纸杯'],
+    labelStyle: ['果汁瓶 · 250 ml 环标', '玻璃罐 · 250 ml 环标'],
+    bandStyle: ['快餐盒 · 两端开口封套'],
     kitStyle: ['天地盖', '抽屉盒', '书型翻盖盒'],
     caseStyle: ['0201 平口对口', '0202 搭接开槽', '0203 全叠开槽', '中封纸箱'],
     seamSide: ['左粘口', '右粘口'],
@@ -12,6 +17,10 @@
     hang: ['无挂孔', '圆形挂孔', '飞机孔'],
   });
   Object.assign(B.defaults, {
+    cupStyle: 0, cupTop: 80, cupBase: 56, cupHeight: 90, lap: 5,
+    labelStyle: 0, jarD: 58.1, jarH: 155, labelH: 78, fromBase: 16, labelGap: 3,
+    bandStyle: 0, bandL: 252, bandW: 149, bandH: 60.325, bandTab: 15,
+    fillLevel: 75,
     kitStyle: 0,
     kitL: 180,
     kitW: 120,
@@ -52,6 +61,9 @@
     holeY: 5,
   });
   Object.assign(B.labels, {
+    cupTop: '口径', cupBase: '底径', cupHeight: '杯高', lap: '杯口搭接',
+    jarD: '身径', jarH: '总高', labelH: '标高', fromBase: '距底', labelGap: '接缝留空',
+    bandTab: '粘口宽度', fillLevel: '充盈度 %',
     kitGauge: '板厚',
     filmGauge: '膜厚',
     clearance: '单边间隙',
@@ -92,6 +104,9 @@
   });
   const dims = B.dimensionKeys;
   B.dimensionKeys = (t, p = B.defaults) =>
+    t === 9 ? ['cupTop', 'cupBase', 'cupHeight'] :
+    t === 10 ? ['jarD', 'jarH', 'labelH'] :
+    t === 11 ? ['bandL', 'bandW', 'bandH'] :
     t === 8
       ? ['kitL', 'kitW', 'kitH']
       : t === 6
@@ -120,6 +135,10 @@
   B.selectStyle = (p, style, reset = false) => {
     const { t, j } = style;
     const next = { ...(reset ? B.defaults : p), slian: t, [B.styleKeys[t]]: j };
+    if (reset || j !== p[B.styleKeys[t]]) {
+      if (t === 9) [next.cupTop, next.cupBase, next.cupHeight] = cups[j];
+      if (t === 10) [next.jarD, next.jarH, next.labelH, next.fromBase] = jars[j];
+    }
     // Double safety catches need six tongue widths; disclose the exception in the picker.
     if ((t === 2 && j === 6) || (t === 3 && [4, 6].includes(j))) {
       const min = 6 * next.cskd + (next.scsjj ? next.csjj4 : 0);
@@ -129,6 +148,9 @@
     return next;
   };
   function groups(p) {
+    if (p.slian === 9) return [['lap'], []];
+    if (p.slian === 10) return [['fromBase', 'labelGap'], []];
+    if (p.slian === 11) return [['bandTab'], []];
     if (p.slian === 8)
       return [
         ['clearance', ...(p.kitStyle === 0 ? ['lidDrop'] : p.kitStyle === 1 ? ['sleeveTab'] : [])],
@@ -136,7 +158,7 @@
       ];
     if (p.slian === 7)
       return [
-        ['seal', 'tear', ...(p.pouchStyle ? [] : ['doubleCut']), 'bagRadius'],
+        ['seal', 'tear', ...(p.pouchStyle ? [] : ['doubleCut']), 'bagRadius', 'fillLevel'],
         ['zipper', ...(p.zipper ? ['zipY', 'zipW'] : []), 'hang', ...(p.hang ? ['holeY'] : [])],
       ];
     if (p.caseStyle === 3)
@@ -155,6 +177,19 @@
       )
     )
       return '请检查结构参数。';
+    if (p.slian >= 9 && Math.min(L, W, H) < 10) return '主要尺寸不能小于 10 mm。';
+    if (p.slian === 9) {
+      if (L - W < .1 || L - W > H || p.lap > L / 3) return '杯口须比杯底至少大 0.1 mm，直径差不能超过杯高，搭接不能超过口径的三分之一。';
+      return '';
+    }
+    if (p.slian === 10) {
+      if (p.labelGap > Math.PI * L / 2 || p.fromBase < W * 0.04 ||
+        H + p.fromBase > W * (p.labelStyle ? 0.78 : 0.65))
+        return '请将标签放在直身区内，避开瓶肩和底部圆角，接缝留空不得超过半周。';
+      return '';
+    }
+    if (p.slian === 11) return p.bandTab < 3 || p.bandTab >= W ? '粘口至少 3 mm 且小于套宽。' : '';
+    if (p.slian === 7 && p.fillLevel > 100) return '充盈度范围为 0–100%。';
     if (p.slian === 8) {
       if (
         !Number.isFinite(p.kitGauge) ||
@@ -461,6 +496,44 @@
       dims: [W, 0, H],
     });
   }
+  function productNet(m) {
+    const { p, dims: [L, W, H] } = m;
+    if (p.slian === 9) {
+      // Develop the conical wall, including the specified overlap at the lip.
+      const slant = Math.hypot(H, (L - W) / 2), k = (L - W) / (2 * slant);
+      const outer = L / (2 * k), inner = outer - slant;
+      const half = (Math.PI * L + p.lap) / (2 * outer);
+      const w = 2 * outer * Math.sin(half), h = outer - inner * Math.cos(half);
+      const wall = add(m, 'cut', [], true);
+      function arc(radius, start, end) {
+        const count = 2 * Math.ceil(half / 0.4);
+        const step = (end - start) / count;
+        const handle = radius * 4 / 3 * Math.tan(step / 4);
+        for (let i = 0; i <= count; i++) {
+          const a = start + step * i, x = Math.sin(a), y = Math.cos(a);
+          const pt = (d) => [w / 2 + radius * x + d * y, outer - radius * y + d * x];
+          wall.ps.push([pt(0), pt(i ? -handle : 0), pt(i === count ? 0 : handle)]);
+        }
+      }
+      arc(outer, -half, half);
+      arc(inner, half, -half);
+      Object.assign(m, { w, h, product: 'cup', cup: { outer, inner, half, k },
+        dims: [L, L, H], center: [w / 2, h / 2, 0] });
+    } else if (p.slian === 10) {
+      const w = Math.PI * L - p.labelGap;
+      contour(m, [[0, 0], [w, 0], [w, H], [0, H]]);
+      Object.assign(m, { w, h: H, product: 'label', dims: [L, L, W], center: [w / 2, H / 2, 0] });
+    } else {
+      const w = 2 * (W + H) + p.bandTab;
+      const scores = [W, W + H, 2 * W + H, 2 * (W + H)];
+      contour(m, [[0, 0], [w, 0], [w, L], [0, L]]);
+      for (const x of scores) crease(m, x, 0, x, L);
+      Object.assign(m, { w, h: L, scores, product: 'band', dims: [W, H, L],
+        center: [W / 2, L / 2, -H / 2] });
+    }
+    m.xs = m.scores ? [0, ...m.scores] : [0, m.w];
+    m.ys = [0, m.h];
+  }
   B.catalogNet = (p) => {
     const error = B.checkNet(p);
     if (error) throw Error(error);
@@ -474,7 +547,8 @@
       printDims: dims,
       title: B.options[B.styleKeys[p.slian]][p[B.styleKeys[p.slian]]],
     };
-    if (p.slian === 8) B.assemblyNet(m);
+    if (p.slian >= 9) productNet(m);
+    else if (p.slian === 8) B.assemblyNet(m);
     else if (p.slian === 7) pouch(m);
     else if (p.caseStyle === 3) wrap(m);
     else slotted(m);

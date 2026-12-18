@@ -171,9 +171,9 @@ const { pathToFileURL } = require('url');
       if (t === 0) await snap('airplane');
     }
     await page.click('#library');
-    assert.equal(await page.locator('#category option').count(), 9);
+    assert.equal(await page.locator('#category option').count(), 12);
     const ids = [];
-    for (let t = 0; t < 9; t++) {
+    for (let t = 0; t < 12; t++) {
       await page.selectOption('#category', String(t));
       ids.push(
         ...(await page
@@ -181,8 +181,8 @@ const { pathToFileURL } = require('url');
           .evaluateAll((buttons) => buttons.map((b) => b.dataset.style))),
       );
     }
-    assert.equal(ids.length, 61);
-    assert.equal(new Set(ids).size, 61);
+    assert.equal(ids.length, 67);
+    assert.equal(new Set(ids).size, 67);
     await page.selectOption('#category', '6');
     assert.equal(await page.locator('#templates button').count(), 4);
     await snap('library');

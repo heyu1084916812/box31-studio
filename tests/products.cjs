@@ -1,0 +1,246 @@
+const assert = require('node:assert/strict');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+const { chromium } = require(
+  path.join(
+    require('node:child_process').execSync('npm root -g').toString().trim(),
+    '@playwright/cli/node_modules/playwright',
+  ),
+);
+for (const k of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'surfaces', 'fold'])
+  require('../panel/' + k);
+const B = Box31;
+const near = (x, y) => assert(Math.abs(x - y) < 0.00001, x + ' != ' + y);
+for (const fam of B.families.slice(0, 3))
+  for (const s of fam.styles) {
+    const p = B.selectStyle(B.defaults, s, true);
+    const key = ['', 'schxin', 'kdhxin'][s.t];
+    for (let j = 0; j < (B.options[key]?.length || 1); j++)
+      for (let side = 1; side <= (s.t ? 2 : 1); side++) {
+        const q = { ...p, [key]: j, hzkc: side, hzkc2: side };
+        const a = B.sketch(q),
+          b = B.sketch({ ...q, windowX: -3, windowY: 5 });
+        near(a.shift[0], 0);
+        near(a.shift[1], 0);
+        const old = B.bounds([a.windowCut]),
+          moved = B.bounds([b.windowCut]);
+        near(moved[0], old[0] - 3);
+        near(moved[1], old[1] + 5);
+        assert.equal(B.svg(b), B.svg(B.sketch({ ...b.p, windowFilm: 0 })));
+        assert.deepEqual(
+          a.list.filter((o) => o !== a.windowCut),
+          b.list.filter((o) => o !== b.windowCut),
+        );
+      }
+  }
+for (const s of B.families.slice(9).flatMap((f) => f.styles)) {
+  const m = B.sketch(B.selectStyle(B.defaults, s, true));
+  if (m.cup) near(2 * m.cup.half * m.cup.outer, Math.PI * m.p.cupTop + m.p.lap);
+  if (m.product === 'label') near(m.w + m.p.labelGap, m.p.jarD * Math.PI);
+  if (m.scores) near(m.w, 2 * (m.p.bandW + m.p.bandH) + m.p.bandTab);
+  for (const t of [0, 0.52, 0.84, 0.99, 1]) {
+    const fs = B.pieces(m, t);
+    if (m.scores) {
+      for (let i = 1; i < fs.length; i++)
+        for (let j = 0; j < 3; j++) {
+          near(fs[i - 1].poly[1][j], fs[i].poly[0][j]);
+          near(fs[i - 1].poly[2][j], fs[i].poly[3][j]);
+        }
+      if (t === 1) near(fs[4].poly[1][2], -m.p.zzhd2);
+    }
+    for (const f of fs) {
+      near(Math.hypot(...f.n), 1);
+      for (const [i, [x, y, z]] of f.poly.entries()) {
+        assert(Number.isFinite(x + y + z));
+        if (t === 0 && f.uv) {
+          near(x, f.uv[i][0]);
+          near(y, f.uv[i][1]);
+          near(z, 0);
+        }
+        if (t === 1 && m.product === 'label' && !f.solid) near(Math.hypot(x - m.w / 2, z), m.p.jarD / 2);
+      }
+    }
+  }
+}
+for (const pouchStyle of [0, 1]) {
+  const m = B.sketch({ slian: 7, pouchStyle, zipper: 1, hang: 1 });
+  let prev = 0;
+  for (const t of [0.68, 0.8, 0.92, 1]) {
+    const fs = B.camera(m, 620, 610, B.preset('product'), t, 1).faces;
+    let height = 0;
+    for (const f of fs.filter((f) => f.name === '正膜')) {
+      for (const [i, [x, y]] of f.uv.entries()) {
+        const z = f.poly[i][2];
+        if (y <= 47 || x <= 5 || x >= 145) near(z, 0);
+        height = Math.max(height, z);
+      }
+    }
+    assert(height > prev);
+    prev = height;
+  }
+  assert(prev > 15);
+}
+(async () => {
+  require('node:fs').mkdirSync('tests/results', { recursive: true });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 930 } });
+    page.setDefaultTimeout(9000);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (c) => {
+      if (c.type() === 'error' || c.text().includes('3D preview:')) errors.push(c.text());
+    });
+    await page.goto(pathToFileURL(path.resolve(process.argv[2] || 'panel/index.html')).href);
+    const wait = () =>
+      page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    const snap = async (name) => {
+      await wait();
+      await page.screenshot({ path: 'tests/results/' + name + '.png' });
+    };
+    const choose = async (t, j = 0) => {
+      await page.click('#library');
+      await page.selectOption('#category', String(t));
+      await page.click('[data-style="' + t + '-' + j + '"]');
+      await wait();
+      assert.equal(await page.isDisabled('#play'), false);
+    };
+    await page.evaluate(() => {
+      const orig = Box31.folded;
+      Box31.folded = (...args) => {
+        window.sheet = args[1];
+        return orig(...args);
+      };
+    });
+    assert.equal(await page.locator('#opt-dkzj').count(), 0);
+    await page.selectOption('#opt-hzkc', '1');
+    await wait();
+    assert.equal(await page.inputValue('#opt-windowFilm'), '1');
+    const pos = await page.evaluate(() => {
+      const rect = document.querySelector('#plan').getBoundingClientRect();
+      const pad = Math.min(51, Math.max(34, rect.width * 0.084));
+      const s = Math.min((rect.width - 2 * pad) / sheet.w, (rect.height - 2 * pad) / sheet.h);
+      const [x, y, u, v] = Box31.bounds([sheet.windowCut]);
+      return [
+        rect.x + rect.width / 2 + ((x + u - sheet.w) * s) / 2,
+        rect.y + rect.height / 2 + ((y + v - sheet.h) * s) / 2,
+      ];
+    });
+    await page.mouse.move(...pos);
+    await page.mouse.down();
+    await page.mouse.move(pos[0] + 4, pos[1] - 26, { steps: 3 });
+    await page.mouse.up();
+    await wait();
+    assert(Number(await page.inputValue('#opt-windowY')) < -10);
+    await page.click('#undo');
+    assert.equal(await page.inputValue('#opt-windowY'), '0');
+    await page.selectOption('#opt-windowFilm', '2');
+    await snap('window');
+    assert.deepEqual(
+      await page
+        .evaluate(() => {
+          const [x, y, r, b] = Box31.bounds([sheet.windowCut]);
+          return [Box31.cropped(sheet), Box31.previewCrop(sheet)].map(
+            (c) =>
+              c
+                .getContext('2d')
+                .getImageData(((x + r) * c.width) / (2 * sheet.w), ((y + b) * c.height) / (2 * sheet.h), 1, 1)
+                .data[3],
+          );
+        })
+        .then((pair) => [pair[0], pair[1] > 100 && pair[1] < 240]),
+      [0, true],
+    );
+    await page.selectOption('#quality', '1536');
+    await wait();
+    assert(await page.evaluate(() => sheet.atlas.width <= 1536));
+    await page.selectOption('#quality', '4096');
+    await wait();
+    assert(await page.evaluate(() => sheet.atlas.width > 3000));
+    await page.selectOption('#quality', '3000');
+    await page.selectOption('#opt-hzkc', '0');
+    await page.selectOption('#method', { index: 6 });
+    await page.fill('#words', '春日限定');
+    await page.fill('#letterY', '10');
+    await snap('foil');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#plateSave')]);
+    assert(dl.suggestedFilename().endsWith('mm.png'));
+    await page.selectOption('#region', 'pick');
+    await wait();
+    await page.mouse.click(pos[0], pos[1]);
+    await wait();
+    await page.click('#pickBox');
+    await page.mouse.move(pos[0] - 62, pos[1] - 80);
+    await page.mouse.down();
+    await page.mouse.move(pos[0] + 62, pos[1] + 12, { steps: 3 });
+    await page.mouse.up();
+    await wait();
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const { plate } = sheet.effect,
+          ctx = plate.getContext('2d');
+        return [75, 255].map(
+          (x) => ctx.getImageData((plate.width * x) / sheet.w, plate.height / 2, 1, 1).data[0],
+        );
+      }),
+      [255, 0],
+    );
+    await snap('picked');
+    await page.selectOption('#region', 'mask');
+    await page.setInputFiles('#mask', {
+      name: 'plate.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="100" height="200"/></svg>',
+      ),
+    });
+    await page.waitForFunction(
+      () => window.sheet?.effect && document.querySelector('#loadMask').textContent === 'plate.svg',
+    );
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const { plate } = sheet.effect,
+          ctx = plate.getContext('2d');
+        return [0.2, 0.8].map((x) => ctx.getImageData(plate.width * x, plate.height * 0.5, 1, 1).data[0]);
+      }),
+      [255, 0],
+    );
+    await page.selectOption('#method', { index: 0 });
+    for (const [t, j, name] of [
+      [9, 1, 'cup'],
+      [10, 0, 'juice'],
+      [10, 1, 'jar'],
+      [11, 0, 'sleeve'],
+      [7, 0, 'puffed'],
+    ]) {
+      await choose(t, j);
+      assert.equal(await page.isHidden('#extra'), t !== 7);
+      await snap(name);
+      if (t === 9) assert.equal(await page.inputValue('#opt-cupHeight'), '110');
+      await page.selectOption('#angle', 'under');
+      await page.locator('#progress').evaluate((e) => {
+        e.value = 86;
+        e.dispatchEvent(new Event('input'));
+      });
+      await snap(name + '86');
+      await page.click('#closeBox');
+      await page.selectOption('#angle', 'product');
+    }
+    await page.selectOption('#angle', 'side');
+    await snap('puffed-side');
+    await page.evaluate(() => {
+      Box31.hasWebGL = () => false;
+    });
+    await page.selectOption('#angle', 'iso');
+    await snap('puffed-software');
+    await choose(10);
+    await snap('juice-software');
+    assert.deepEqual(errors, []);
+    console.log('Windows, product UVs, pouch profiles, preview controls, plate registration, downloads OK');
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

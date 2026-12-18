@@ -46,6 +46,14 @@
           if (path) trace(path, true);
         }
     }
+    if (m.product || key === 'fillLevel') {
+      stroke.addPath(m.clip);
+      return { stroke, fill, used: true, xray: false, key, pins };
+    }
+    if (m.windowCut && ['hzkc', 'hzkc2', 'kccd4', 'kcgd4', 'kcbg4', 'windowX', 'windowY', 'windowFilm'].includes(key)) {
+      trace(m.windowCut, true);
+      return { stroke, fill, used, xray: false, key, pins };
+    }
     if (m.kit && !['scale', 'x', 'y'].includes(key)) {
       const [base, cover] = m.kit.sheets;
       const { l, r, a, b } = base;

@@ -315,6 +315,34 @@
     }
     return m;
   }
+  Object.assign(B.defaults, { windowX: 0, windowY: 0, windowFilm: 1 });
+  Object.assign(B.labels, { windowX: '水平偏移', windowY: '垂直偏移', windowFilm: '窗口覆膜' });
+  B.options.windowFilm = ['无膜', '透明亮膜', '磨砂膜'];
+  function positionWindow(m) {
+    const { p, xs, ys, list } = m;
+    const side = p.slian === 0 ? p.hzkc2 : p.slian <= 2 ? p.hzkc : 0;
+    if (!side) return m;
+    // The final closed cut on these V3.1 layouts is the rounded window.
+    const cut = list.filter(it => it.closed && it.type === 'cut').pop();
+    const [l,t,r,b] = bounds([cut]);
+    const col = xs.length>2 && (l+r)/2 > xs[2] ? 2 : 0;
+    const inset = 1;
+    const range = [[xs[col]+inset-l, xs[col+1]-inset-r], [ys[0]+inset-t, ys[1]-inset-b]];
+    for (const slot of m.slots) {
+      const [a,y,c,d] = bounds([slot]);
+      if (a>=xs[col+1] || c<=xs[col]) continue;
+      if (d<=t) range[1][0]=Math.max(range[1][0], d+inset-t);
+      if (y>=b) range[1][1]=Math.min(range[1][1], y-inset-b);
+    }
+    if (range.some(([min,max])=>max<min) || r-l<.1 || b-t<.1)
+      throw Error('开窗需在面板内留出 1 mm 边距，请减小开窗尺寸。');
+    const shift = [p.windowX,p.windowY].map((v,i)=>Math.max(range[i][0],Math.min(range[i][1],v)));
+    for (const pt of cut.ps) for (const q of pt) {
+      q[0]+=shift[0];
+      q[1]+=shift[1];
+    }
+    return Object.assign(m,{ windowCut:cut, windowRange:range, shift });
+  }
   const dimensionKeys = (t) =>
     t === 0 ? ['hzcd', 'hzkd', 'hzgd'] : t === 5 ? ['zxcd', 'zxkd', 'zxgd'] : ['hzcd2', 'hzkd2', 'hzgd2'];
   function sketch(input = {}) {
@@ -345,7 +373,7 @@
           q[0] -= x0;
           q[1] -= y0;
         }
-    return fittings({
+    return positionWindow(fittings({
       p,
       w,
       h,
@@ -353,7 +381,7 @@
       xs: xs.map((a) => a / v - x0),
       ys: ys.map((a) => -a / v - y0),
       dims: dimensionKeys(p.slian).map((k) => p[k]),
-    });
+    }));
   }
   function path(it) {
     const ps = it.ps,

@@ -122,9 +122,10 @@
     }
     measure(0, -gap, m.w);
     measure(-gap, m.h, m.h, true);
+    if (m.product === 'cup' || m.product === 'label') return { list, labels };
     for (let i = 1; i < Math.min(m.xs.length, 3); i++)
       measure(m.xs[i - 1], m.h + gap, m.xs[i] - m.xs[i - 1]);
-    measure(m.w + gap, m.ys[1], m.ys[1] - m.ys[0], true);
+    if (!m.product) measure(m.w + gap, m.ys[1], m.ys[1] - m.ys[0], true);
     return { list, labels };
   }
   function drawing(m, { dims = true, bleed = 0 } = {}) {

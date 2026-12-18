@@ -161,6 +161,17 @@
       for (const d of [-43, 43]) star(w / 2 + d, h / 2, 4, cream);
     }
     rect(0, 0, m.w, m.h, orange);
+    if (m.product) {
+      if (m.product === 'band') {
+        for (const [i, paint] of [front, side, back, side].entries())
+          unit(m.xs[i], 0, m.xs[i + 1] - m.xs[i], m.h, paint);
+      } else {
+        const w = m.w * 0.44;
+        unit(0, 0, m.w, m.h, lid);
+        unit((m.w - w) / 2, 0, w, m.h, front);
+      }
+      return;
+    }
     if (m.kit) {
       for (const [i, s] of m.kit.sheets.entries()) {
         const { x, y, w, h, l, r, a, b, ys } = s;
@@ -244,7 +255,8 @@
       }
     m.lines = m.list.map((it) => ({ type: it.type, path: new Path2D(B.path(it)) }));
     const a = document.createElement('canvas'),
-      s = Math.min(3000 / Math.max(m.w, m.h), Math.sqrt(4800000 / (m.w * m.h)));
+      max = art.quality || 3000,
+      s = Math.min(max / Math.max(m.w, m.h), Math.sqrt(4800000 * (max / 3000) ** 2 / (m.w * m.h)));
     a.width = Math.max(1, Math.round(m.w * s));
     a.height = Math.max(1, Math.round(m.h * s));
     const c = a.getContext('2d');
@@ -284,9 +296,11 @@
     a.width = m.atlas.width;
     a.height = m.atlas.height;
     const c = a.getContext('2d');
+    c.save();
     c.scale(a.width / m.w, a.height / m.h);
     c.clip(m.clip, 'evenodd');
     c.drawImage(m.atlas, 0, 0, m.w, m.h);
+    c.restore();
     return a;
   }
   Object.assign(B, { prepare, cropped });

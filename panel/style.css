@@ -288,6 +288,7 @@ small {
   grid-column: 1/-1;
 }
 select,
+#words,
 input[type='number'] {
   width: 100%;
   height: 34px;
@@ -1384,3 +1385,14 @@ body.focus3d[data-mode='fold'] #full {
   .legend span { gap: 4px; }
   .legend span:before { width: 11px; }
 }
+
+#loadMask { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#quality { width: 102px; }
+#fold .orbitTools { display:flex; gap:6px; }
+@container (max-width: 490px) {
+  #fold .hint { display:none; }
+}
+#opt-bandH { font-size: 13px; padding: 0 4px; }
+#pickControls .row { margin-top: 10px; }
+#inkSample { width:14px; height:14px; border:1px solid #b1b9ca; border-radius:4px; }
+#plan.selecting { cursor:crosshair !important; }

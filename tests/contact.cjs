@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 let cases = 0,
   frames = 0,
   pairs = 0;
-for (const k of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'fold'])
+for (const k of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'surfaces', 'fold'])
   require('../panel/' + k);
 const B = Box31;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],

@@ -4,29 +4,40 @@
   const vertex = `#version 300 es
     layout(location=0) in vec3 clipXYW;
     layout(location=1) in vec2 sheetMM;
+    layout(location=2) in vec2 lighting;
+    out vec2 lightPair;
     out vec2 uv;
     void main() {
-      gl_Position = vec4(clipXYW.xy, 0., clipXYW.z);
+      gl_Position = vec4(clipXYW.xy, .1*(clipXYW.z-1.), clipXYW.z);
       uv = sheetMM;
+      lightPair = lighting;
     }`;
   const fragment = `#version 300 es
     precision highp float;
     in vec2 uv;
-    uniform sampler2D art, overlay;
+    uniform sampler2D art, overlay, plate;
+    uniform vec3 solid;
+    uniform int processID;
+    uniform float angle;
     uniform vec2 sheet;
     uniform vec4 border, hole0, hole1;
     uniform vec3 faceTint, liner, rib;
-    uniform float dark, shine;
+    in vec2 lightPair;
     uniform bool inside, marked, ghost;
     out vec4 result;
     bool excluded(vec4 r) {
       return all(greaterThanEqual(uv, r.xy)) && all(lessThan(uv, r.zw));
     }
     void main() {
+      float dark=lightPair.x, shine=lightPair.y;
       vec2 st = uv / sheet;
       vec4 ink = texture(art, st);
       vec2 edge = min(uv - border.xy, border.zw - uv) / max(fwidth(uv), vec2(0.00001));
       if (excluded(hole0) || excluded(hole1)) discard;
+      if (solid.x>=0.) {
+        result = vec4(mix(solid*(1.-dark),vec3(1.),shine),1.);
+        return;
+      }
       if (ghost) {
         result = texture(overlay, vec2(st.x, (st.y + 1.) * .5));
         return;
@@ -37,6 +48,17 @@
       color = mix(color, vec3(23.,26.,36.) / 255., dark);
       color = mix(color, vec3(1.), shine);
       color = mix(color, vec3(.21,.16,.10), .22 * (1. - smoothstep(0., .8, min(edge.x,edge.y))));
+      if (processID>0 && !inside) {
+        vec3 mask = texture(plate,st).rgb;
+        float light = .5+.5*cos(uv.x*.18+uv.y*.09+angle);
+        float relief = (mask.b-mask.g)*.55;
+        vec3 metal = processID==2 ? vec3(.52,.58,.66) : vec3(.65,.39,.05);
+        vec3 target = mix(metal,processID==2?vec3(1.):vec3(1.,.95,.63),light);
+        if (processID==3 || processID==4) target = color*.91 + (processID==3 ? -relief : relief);
+        if (processID==5) target = mix(color*.88,vec3(1.),.65*pow(light,5.));
+        if (processID==6) target -= relief;
+        color = mix(color,target,mask.r);
+      }
       if (marked) {
         vec4 label = texture(overlay, vec2(st.x, st.y * .5));
         color = color * (1. - label.a) + label.rgb;
@@ -65,13 +87,20 @@
     }
     return a;
   }
-  function mesh(W, H, frame, sorted, mark, t) {
+  function gloss(m,f,frame,side) {
+    if (!f.solid) return B.sheen(m.stock,f,frame,side);
+    const d = f.n.reduce((s,v,i)=>s+v*(frame.cam[i]*.92-frame.right[i]*.39),0);
+    return .45*Math.pow(Math.abs(d),42);
+  }
+  function mesh(W, H, frame, sorted, mark, t, m) {
     const vertices = [],
       calls = [];
     function append(f) {
       const side = frame.facing(f);
       if (Math.abs(side) < 0.0001) return;
-      const first = vertices.length / 5;
+      const first = vertices.length / 7;
+      const light = face => [frame.shade(face,side),gloss(m,face,frame,side)];
+      const flat = !f.normals && light(f);
       // Invert the actual tangent basis, not a unit-vector approximation:
       // BSP intersections, caliper relief and flexible tabs share the same UVs.
       const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -80,7 +109,7 @@
         uv = dot(f.u, f.v),
         det = uu * vv - uv * uv;
       if (det < 1e-12) return;
-      for (const p of f.poly) {
+      for (const [j,p] of f.poly.entries()) {
         const [x, y, w] = frame.project(p),
           d = p.map((v, i) => v - f.o[i]);
         const du = dot(d, f.u),
@@ -89,8 +118,9 @@
           ((2 * frame.cx) / W - 1) * w + (2 * x) / W,
           (1 - (2 * frame.cy) / H) * w - (2 * y) / H,
           w,
-          (du * vv - dv * uv) / det,
-          (dv * uu - du * uv) / det,
+          f.uv ? f.uv[j][0] : (du * vv - dv * uv) / det,
+          f.uv ? f.uv[j][1] : (dv * uu - du * uv) / det,
+          ...(flat || light({n:f.normals[j]})),
         );
       }
       calls.push({ f, first, side });
@@ -102,7 +132,7 @@
   }
   function create() {
     const surface = document.createElement('canvas');
-    const gl = surface.getContext('webgl2', { alpha: true, antialias: true, depth: false, stencil: false });
+    const gl = surface.getContext('webgl2', { alpha: true, antialias: true, depth: true, stencil: false });
     if (!gl) return null;
     surface.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
@@ -131,16 +161,14 @@
     const u = {};
     for (const name of [
       'art',
-      'overlay',
+      'overlay', 'plate', 'solid', 'processID', 'angle',
       'sheet',
       'inside',
       'marked',
       'ghost',
       'border',
-      'dark',
       'faceTint',
       'liner',
-      'shine',
       'rib',
       'hole0',
       'hole1',
@@ -150,10 +178,10 @@
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-    for (const unit of [0, 1]) {
+    for (const unit of [0, 1, 2]) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-      gl.uniform1i(unit ? u.overlay : u.art, unit);
+      gl.uniform1i([u.art,u.overlay,u.plate][unit], unit);
       for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
         gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, unit ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
@@ -168,14 +196,16 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 28, 12);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 28, 20);
     let lastAtlas, lastMark, lastScale;
     function upload(unit, image) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       if (!unit) gl.generateMipmap(gl.TEXTURE_2D);
-      image.width = image.height = 1;
+      if(unit!==2) image.width = image.height = 1;
     }
     function labels(m, mark, s) {
       if (!mark?.used || (lastMark === mark && s === lastScale)) return;
@@ -192,9 +222,15 @@
       if (surface.width !== width) surface.width = width;
       if (surface.height !== height) surface.height = height;
       gl.viewport(0, 0, width, height);
-      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (sorted[0]?.uv) gl.enable(gl.DEPTH_TEST);
+      else gl.disable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.uniform1i(u.processID,m.effect?.kind || 0);
+      gl.uniform1f(u.angle,frame.cam[0]*5+frame.cam[1]*3);
       if (atlas !== lastAtlas) {
-        upload(0, B.cropped({ ...m, atlas }));
+        upload(0, B.previewCrop({ ...m, atlas }));
+        if (m.effect) upload(2,m.effect.plate);
         lastAtlas = atlas;
       }
       labels(m, mark, frame.s);
@@ -209,14 +245,17 @@
         m.stock.back.map((n) => n / 255),
       );
       gl.uniform1i(u.marked, mark?.used ? 1 : 0);
-      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t);
+      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t,m);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STREAM_DRAW);
       gl.uniform1i(u.ghost, 0);
       calls.forEach(({ f, first, side }, i) => {
-        if (i === n) gl.uniform1i(u.ghost, 1);
+        if (i === n) {
+          gl.disable(gl.DEPTH_TEST);
+          gl.uniform1i(u.ghost,1);
+        }
+        if (i>=n && f.solid) return;
+        gl.uniform3fv(u.solid,f.solid || [-1,0,0]);
         gl.uniform1i(u.inside, side < 0 ? 1 : 0);
-        gl.uniform1f(u.dark, frame.shade(f, side));
-        gl.uniform1f(u.shine, B.sheen(m.stock, f, frame, side));
         rect(u.border, f.boundary || f.rect);
         rect(u.hole0, f.exclude?.[0]);
         rect(u.hole1, f.exclude?.[1]);
@@ -250,7 +289,7 @@
   function software() {
     const canvas = document.createElement('canvas'),
       ctx = canvas.getContext('2d');
-    let buffer, source, ink, label, lastMark, scale;
+    let buffer, source, ink, mask, label, lastMark, scale;
     return (c, m, atlas, W, H, frame, sorted, mark, t) => {
       const tr = c.getTransform(),
         preview = c.canvas.isConnected;
@@ -264,33 +303,35 @@
       } else buffer.data.fill(0);
       if (source !== atlas) {
         source = atlas;
-        ink = pixels(B.cropped({ ...m, atlas }));
+        const plate=m.effect?.plate;
+        mask=plate && plate.getContext('2d').getImageData(0,0,plate.width,plate.height).data;
+        ink = pixels(B.previewCrop({ ...m, atlas }));
       }
       if (mark?.used && (lastMark !== mark || scale !== frame.s)) {
         label = pixels(overlay(m, mark, frame.s));
         lastMark = mark;
         scale = frame.s;
       } else if (!mark?.used) label = lastMark = null;
-      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t),
+      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t,m),
         out = buffer.data;
+      const zbuf=sorted[0]?.uv ? new Float32Array(width*height) : null;
+      const kind=m.effect?.kind, angle=frame.cam[0]*5+frame.cam[1]*3;
       const [rx, ry, depth] = B.surface(m.stock, frame);
       const mix = (a, b, r) => a + (b - a) * r;
       const hit = (r, u, v) => r && u >= r[0] && v >= r[1] && u <= r[0] + r[2] && v <= r[1] + r[3];
       calls.forEach(({ f, first, side }, index) => {
         const tint = m.stock.face,
-          liner = m.stock.back,
-          shine = B.sheen(m.stock, f, frame, side);
-        const ghost = index >= n,
-          dark = frame.shade(f, side);
+          liner = m.stock.back;
+        const ghost = index >= n;
         const pts = f.poly.map((_, j) => {
-          const i = (first + j) * 5,
+          const i = (first + j) * 7,
             inv = 1 / vertices[i + 2];
           return [
             ((1 + vertices[i] * inv) * width) / 2,
             ((1 - vertices[i + 1] * inv) * height) / 2,
             vertices[i + 3] * inv,
             vertices[i + 4] * inv,
-            inv,
+            inv,vertices[i+5]*inv,vertices[i+6]*inv,
           ];
         });
         const ys = pts.map((p) => p[1]),
@@ -302,7 +343,7 @@
               b = pts[(i + 1) % pts.length];
             if (a[1] > y + 0.5 === b[1] > y + 0.5) continue;
             const t = (y + 0.5 - a[1]) / (b[1] - a[1]);
-            const q = [mix(a[0], b[0], t), mix(a[2], b[2], t), mix(a[3], b[3], t), mix(a[4], b[4], t)];
+            const q = [mix(a[0], b[0], t), mix(a[2], b[2], t), mix(a[3], b[3], t), mix(a[4], b[4], t),mix(a[5],b[5],t),mix(a[6],b[6],t)];
             if (!l) l = q;
             else r = q;
           }
@@ -328,16 +369,35 @@
               d = (y * width + x) * 4;
             if (!ghost) {
               const i = (Math.floor(b * ink.height) * ink.width + Math.floor(a * ink.width)) * 4;
-              if (ink.data[i + 3] < 128) continue;
+              const alpha=f.solid?1:ink.data[i+3]/255;
+              if (alpha<.015) continue;
+              if (zbuf) {
+                if (zbuf[d/4] && zbuf[d/4]<w) continue;
+                zbuf[d/4]=w;
+              }
+              const dark=mix(l[4],r[4],t)*w, shine=mix(l[5],r[5],t)*w;
+              const opacity=alpha+(1-alpha)*out[d+3]/255;
+              const coverage=mask && !f.solid && side>0 && mask[i]/255;
+              const light=coverage && .5+.5*Math.cos(u*.18+v*.09+angle);
               const grain = depth ? 1 + depth * Math.sin(rx * u + ry * v) : 1;
               for (let channel = 0; channel < 3; channel++) {
                 const base = side < 0 ? liner[channel] : (ink.data[i + channel] * tint[channel]) / 255;
                 const shadow = channel === 0 ? 23 : channel === 1 ? 26 : 36;
-                out[d + channel] = mix(mix(base * grain, shadow, dark), 255, shine);
+                let color=mix(f.solid?255*f.solid[channel]*(1-dark):mix(base*grain,shadow,dark),255,shine);
+                if (coverage) {
+                  const relief=(mask[i+2]-mask[i+1])*.55;
+                  let target=kind===2?mix([133,148,168][channel],255,light):
+                    mix([166,99,13][channel],[255,242,161][channel],light);
+                  if(kind===3 || kind===4) target=color*.91+(kind===3?-relief:relief);
+                  if(kind===5) target=mix(color*.88,255,.65*Math.pow(light,5));
+                  if(kind===6) target-=relief;
+                  color=mix(color,target,coverage);
+                }
+                out[d+channel]=mix(out[d+channel],color,alpha/opacity);
               }
-              out[d + 3] = 255;
+              out[d + 3] = 255*opacity;
             }
-            if (label) {
+            if (label && !f.solid) {
               const j =
                 (Math.floor(((b + Number(ghost)) * label.height) / 2) * label.width +
                   Math.floor(a * label.width)) *

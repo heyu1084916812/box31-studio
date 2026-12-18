@@ -46,7 +46,8 @@
     filmGauge: [0.03, 0.5],
     kitGauge: [0.1, 4],
   };
-  const keys = ['zzhd1', 'zzhd2', 'zzhd2', 'zzhd2', 'zzhd2', 'zzhd1', 'board', 'filmGauge', 'kitGauge'];
+  const keys = ['zzhd1', 'zzhd2', 'zzhd2', 'zzhd2', 'zzhd2', 'zzhd1', 'board', 'filmGauge', 'kitGauge',
+    'zzhd2', 'filmGauge', 'zzhd2'];
   for (const [key, ids] of Object.entries(groups)) {
     B.defaults[key + 'Stock'] = ids[0];
     B.defaults[key + 'Finish'] = 'natural';
@@ -111,7 +112,8 @@
     return fitStock(p);
   }
   function dieChanged(a, b) {
-    return Object.keys(a).some((k) => !/(Stock|Finish|Grain)$/.test(k) && a[k] !== b[k]);
+    return Object.keys(a).some((k) => !/(Stock|Finish|Grain)$/.test(k) &&
+      !['windowFilm', 'fillLevel'].includes(k) && a[k] !== b[k]);
   }
   // Specular response rotates with each folded face. This affects rendering only,
   // never the flat artwork, crop masks or engineering paths.

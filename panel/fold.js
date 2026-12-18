@@ -84,6 +84,24 @@
       parts.push(piece);
       return piece;
     }
+    if (m.product === 'band') {
+      // Fold the glue end first. Allow one caliper on the return wall
+      // so the glue flap stays connected and seats inside the first panel.
+      let wall = flat;
+      const turn = ease(t, 0, .52);
+      for (let i=0; i<m.xs.length; i++) {
+        const l = m.xs[i];
+        if (i) wall = hinge(wall, 'u', l, -Q * (i>=3 ? turn : ease(t,.52,1)));
+        if (i===3) {
+          const inset=p.zzhd2*turn;
+          const panel=spanFrame(wall,l,mul(wall.u,1-inset/p.bandH));
+          put(panel,l,0,xs[i+1],h,'套面');
+          wall.o=add(wall.o,wall.u,-inset);
+        } else put(wall,l,0,m.xs[i+1] || w,h,i===4?'粘口':'套面');
+      }
+      return parts;
+    }
+    if (m.product) return B.productPieces(m,t,ease);
     if (m.kit) {
       B.assemblyPieces(m, t, { flat, hinge, put, ease, add, Q });
       return parts;
@@ -159,7 +177,7 @@
       const { joined, gap } = m.pouch,
         gauge = p.filmGauge,
         [W, , H] = m.dims,
-        fold = ease(t, 0, 0.92);
+        fold = ease(t, 0, 0.66);
       put(flat, 0, 0, W, H, '正面');
       // Independent films turn about the gap midpoint, not a fictitious crease.
       // Keep the backing film just behind the front without altering either UV.
@@ -633,17 +651,17 @@
   }
   // The clickable bottom indicator has a separate camera action. These labels are passive.
   function foldPhase(m, t) {
+    if (m.product) return t===0 ? '展开' : t===1 ? '成型完成' :
+      ({cup:'卷合杯壁',label:'包覆环标',band:'折合封套'})[m.product];
     if (m.kit) return B.assemblyPhase(m.kit.style, t);
     if (m.pouch)
       return t === 0
         ? '展开'
-        : t < 0.92
+        : t < 0.66
           ? m.pouch.joined
             ? '沿底折合'
             : '翻转背膜'
-          : t < 1
-            ? '对齐封边'
-            : '平袋合拢';
+          : !m.p.fillLevel ? '平袋合拢' : t < 1 ? '充填鼓起' : '充填完成';
     if (m.wrap)
       return t === 0
         ? '展开'
@@ -778,13 +796,14 @@
   function pose(m, t) {
     const last = poseCache.get(m);
     if (last?.t === t) return last;
-    const faces = pieces(m, t),
+    const faces = m.pouch && t > .66 && m.p.fillLevel
+      ? B.puffed(m,ease(t,.66,1)*m.p.fillLevel/100) : pieces(m, t),
       rings = (m.outline || B.outline(m)).rings.slice(
         0,
         m.kit?.sheets.length || m.pouch?.sheets.length || 1,
       );
     const points = [];
-    for (const f of faces)
+    if (!faces[0]?.uv) for (const f of faces)
       for (const ring of rings) {
         const uv = material(ring, f.rect);
         if (uv.length >= 3) for (const q of uv) points.push(pos(f, ...q));
@@ -819,6 +838,7 @@
     iso: [productYaw, productPitch],
     under: [productYaw, -productPitch],
     front: [0, 0],
+    side: [Q, 0],
     back: [pi, 0],
     top: [0, Q],
     bottom: [0, -Q],
@@ -906,7 +926,7 @@
   function folded(c, m, atlas, W, H, view, t, zoom = 1, mark = null) {
     const frame = camera(m, W, H, view, t, zoom);
     const { faces, points, turn, toScreen, facing } = frame;
-    const sorted = ordered(faces, facing);
+    const sorted = faces[0]?.uv ? faces : ordered(faces, facing);
     if (t > 0.15) {
       // Projected bounds affect only the soft contact shadow, never the camera.
       let l = Infinity,

@@ -1,17 +1,19 @@
-# 盒型工作台 1.7.1
+# 盒型工作台 1.8.0
 
 Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和折叠预览。操作、旧刀模兼容与打样注意事项见 [使用说明](使用说明.md)。项目不包含客户图稿、原始 JSX、完整逆向分析、运行工具或打包产物。
 
 ## 源码与构建
 
-- `panel/` 为唯一源目录。`paper.js` 对接绘图计算并解析孔扣与底片，`catalog.js` 提供唯一的结构索引（9 类、61 个样式）及瓦楞坑箱、软包装袋，`assembly.js` 负责天地盖、抽屉盒和书型翻盖盒的双片刀线与装配，`contour.js` 生成材料轮廓，`fold.js` 管理折叠和遮挡，`host/box.jsx` 负责 Illustrator 取图和新建。
+- `panel/` 为唯一源目录。`paper.js` 对接绘图计算并解析孔扣与底片，`catalog.js` 提供唯一的结构索引（12 类、67 个样式）及瓦楞坑箱、软包装袋，`assembly.js` 负责天地盖、抽屉盒和书型翻盖盒的双片刀线与装配，`contour.js` 生成材料轮廓，`fold.js` 管理折叠和遮挡，`host/box.jsx` 负责 Illustrator 取图和新建。
 - 可直接打开 `panel/index.html`；在项目根目录运行 `python scripts/package.py`（Python 3.10+）生成 `盒型工作台.html` 与 `盒型工作台_Illustrator扩展与本地版.zip`。
 - 手动扣底只使用 V3.1 原始底部刀线和压痕。折片的弯曲、错层和盖舌沿壁滑入只影响三维预览，不生成新压痕。预览不是纸材仿真，生产前请打样。
 - `materials.js` 将 19 个材质预设映射到现有纸厚、膜厚或板厚字段，按结构过滤。换同厚度材质、表面效果或楞向只更新着色，不重建图稿贴图，也不解除 AI 关联。楞纹按展开毫米坐标实时绘制，缩小后淡出，不加载额外的大图。结构、尺寸和厚度变更后需重新确认关联。
 - `fold.js` 以成盒时的盒身为固定轨道中心。折叠进度只驱动纸板姿态，普通旋转和缩放不重新计算取景。默认产品视角：35° 透视（以短边适配），所有视角都可左键自由环绕至盒顶和盒底，中键或 Shift + 左键平移，滚轮或 Alt + 右键拖动等比缩放，F 切换全程取景，双击复位。正视、俯视、底视等预设只改变朝向。
+- `surfaces.js` 负责纸杯、环标和充填软袋的网格与毫米 UV。曲面使用深度缓冲，普通折片继续按 BSP 排序。容器、杯口和杯底仅作预览。
+- `finishes.js` 独立生成文字、取色选区或外部蒙版的工艺黑版与压纹明暗。窗口覆膜只叠加到预览，裁切 PNG 保持透明。详见 [刀模与工艺参数来源](使用说明.md)。
 - `perspective.js` 复用 WebGL 2 上下文和单份裁切贴图，以齐次坐标插值原稿 UV；参数高亮不写入贴图。无需联网或额外框架。无 WebGL 2 时使用软件扫描线渲染，按相同的相机、遮挡次序与透视校正 UV 绘制，交互缓冲限制在 100 万像素内。
 
-- `drafting.js` 生成工作台、AI 和 SVG 共用的毫米标注、分段路径、描边与外轮廓出血。面板用 `drawingSVG` 导出，`paper.js` 的 `svg` 保留为原始刀模指纹基准。执行 `tests/drafting.cjs` 校验 61 款的外扩距离、原始几何及输出。`tests/illustrator.ps1` 仅连接已运行的 Illustrator，在新建临时文档内检查可编辑路径、标注、留白和回取。
+- `drafting.js` 生成工作台、AI 和 SVG 共用的毫米标注、分段路径、描边与外轮廓出血。面板用 `drawingSVG` 导出，`paper.js` 的 `svg` 保留为原始刀模指纹基准。执行 `tests/drafting.cjs` 校验 67 款的外扩距离、原始几何及输出。`tests/illustrator.ps1` 仅连接已运行的 Illustrator，在新建临时文档内检查可编辑路径、标注、留白和回取。
 
 ## 回归测试
 
@@ -29,7 +31,10 @@ node tests/materials.cjs
 node tests/drafting.cjs
 python scripts/package.py
 node tests/browser.cjs 盒型工作台.html
+node tests/products.cjs 盒型工作台.html
 node tests/interaction.cjs 盒型工作台.html
 ```
 
 `motion.cjs` 核对原底模 SVG 指纹、叠放次序和投影比例；`contact.cjs` 按刀线和孔位检查折片交线；`catalog.cjs` 检查新结构的刀线、材料归属、合拢尺寸、SVG 与模拟 AI 图层；`materials.cjs` 遍历结构和适配材质组合，检查自动选档、手动覆盖与几何变化；`browser.cjs` 检查统一选型、撤销、双片贴图和导出；`interaction.cjs` 对照硬件和软件透视的材质像素、遮挡、斜视贴图采样和模拟 CEP 关联。`tests/results/` 收集测试报告与分镜。`tests/link.ps1` 仅用于装有 Illustrator 的 Windows 实机，使用临时文档检查取图与关联保护。提交规范见 [AGENTS.md](AGENTS.md)。
+
+`products.cjs` 检查开窗位移、合拢与充盈度、扇形展开、环标半径、封套接缝、清晰度和工艺分版。Windows PowerShell 5.1 下可用 `tests/illustrator.ps1 -Layout cup` 检查纸杯，另可选择 `label`、`band`、`window` 或默认的 `lock`。仅在新建临时文档内运行。

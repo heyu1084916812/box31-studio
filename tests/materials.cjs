@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-for (const name of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'fold'])
+for (const name of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'surfaces', 'fold'])
   require('../panel/' + name);
 const B = Box31;
 let count = 0;

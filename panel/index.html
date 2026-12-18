@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.7.1</title><link rel="stylesheet" href="style.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.8.0</title><link rel="stylesheet" href="style.css"></head>
 <body data-mode="both">
 <header>
  <div class="brand"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path fill="#2858ed" d="M2 10 17.8 1 34 10 18 19zM2 12.5l15 8.6v14L2 26.6z"/><path fill="#193886" d="m19 21 15-8.5v14L19 35z"/><path d="m10 5.4 15.9 9.1v6.4" stroke="white" stroke-width="2.3"/></svg><h1>盒型工作台</h1></div>
@@ -18,6 +18,8 @@
   <section><div class="row"><h2>结构尺寸</h2><span class="muted">mm</span></div>
     <div class="fields" id="dims"></div><div class="fields" id="basic"></div>
     <p class="subnote" id="netHint" hidden></p>
+    <div id="opening" class="fields"></div>
+    <p id="moveHint" class="subnote" hidden>在展开图拖动窗口，或输入偏移量。右、下为正。</p>
     <details id="extra"><summary>更多参数<i data-icon="down"></i></summary><div class="fields" id="advanced"></div></details>
   </section>
   <section id="guides">
@@ -45,7 +47,28 @@
     <div id="align" hidden><div class="row"><select id="fit" aria-label="图稿缩放方式"><option value="fill">对齐展开尺寸</option><option value="contain">完整放入</option><option value="cover">等比铺满</option></select><button class="text" id="realign">复位</button></div><div class="fields" id="offset"></div><button class="text" id="restoreArt">恢复示例图稿</button></div>
     <button class="drop" id="choose" data-icon="plus">选择或拖入图稿</button><input type="file" hidden id="fileInput" accept="image/png,image/webp,image/jpeg,image/svg+xml,.svg">
   </section>
-  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.7.1</span></div>
+  <section id="finishing">
+    <div class="row"><h2>局部工艺</h2><button class="text" id="plateSave" hidden>导出黑版</button></div>
+    <div class="fields"><label class="wide">工艺效果<select id="method"><option>无工艺</option><option>烫金</option><option>烫银</option><option>压凹</option><option>击凸</option><option>局部 UV</option><option>烫金 + 压凹</option></select></label></div>
+    <div id="process" hidden>
+      <div class="fields"><label class="wide">工艺区域<select id="region"><option value="text">添加文字</option><option value="pick">图稿取色</option><option value="mask">导入黑白蒙版</option></select></label></div>
+      <div id="lettering" class="fields">
+        <label class="wide">文字<input id="words" type="text" value="限定版" maxlength="100"></label>
+        <label>字体<select id="typeface"><option value="sans-serif">黑体</option><option value="SimSun, serif">宋体</option><option value="KaiTi, serif">楷体</option></select></label>
+        <label>字号 mm<input id="emSize" type="number" value="9" min="0.5" max="300" step=".5"></label>
+        <label>水平偏移 mm<input id="letterX" type="number" value="0" step=".5"></label>
+        <label>垂直偏移 mm<input id="letterY" type="number" value="22" step=".5"></label>
+      </div>
+      <div id="pickControls" hidden>
+        <div class="row"><button class="text" id="pickInk"><i id="inkSample"></i>取色</button><button class="text" id="pickBox">框选范围</button><button class="text" id="allInk">整张</button></div>
+        <p class="subnote" id="pickHint">点击展开图上的文字取色，再框选需要加工艺的范围。</p>
+      </div>
+      <div id="maskControls" hidden><button class="drop" id="loadMask">选择蒙版文件</button><input id="mask" type="file" accept=".png,.jpg,.jpeg,.svg,.webp" hidden>
+      <p class="subnote">按整张展开图对齐，黑色为工艺区，白色或透明为留空。支持 PNG、SVG 和 JPG。</p></div>
+      <p class="subnote">效果用于预览，黑版可单独导出。原图稿和刀线保持独立。</p>
+    </div>
+  </section>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.8.0</span></div>
  </aside>
  <div class="workspace">
  <div id="alert" role="alert" hidden></div>
@@ -56,7 +79,7 @@
   </article>
   <article id="fold"><div class="pane-head"><h2>折叠预览</h2><span class="muted" id="foldPhase" hidden></span><button id="checkBottom" hidden class="text" title="切换扣底观察视角"></button><div class="pane-actions"><button data-icon="rotate" id="spin" title="自动旋转" aria-pressed="false"></button><button data-icon="fit" id="frameAll" title="全程取景（F）" aria-pressed="false"></button><button data-icon="reset" id="fit3d" title="重置视角"></button><button data-icon="expand" id="full" title="放大或还原视图"></button></div></div>
    <div class="stage"><span class="inspect" hidden></span><canvas id="model" tabindex="0" aria-label="折叠模型，左键环绕，中键或 Shift 拖动平移，滚轮缩放，F 全程取景，双击复位"></canvas><div id="unavailable" hidden></div></div>
-   <div class="pane-foot"><span class="hint"><i data-icon="orbit"></i><span class="rotHint">左键环绕 · </span>中键平移 · 滚轮缩放</span><div class="orbitTools"><div class="view"><select id="angle" aria-label="相机视角"><option value="product">产品视角</option><option value="iso">斜看盒顶</option><option value="front">正视图</option><option value="back">背视图</option><option value="top">俯视图</option><option value="bottom">底视图</option><option value="under">斜看盒底</option><option value="custom" hidden>自由视角</option></select><i data-icon="down"></i></div></div></div>
+   <div class="pane-foot"><span class="hint"><i data-icon="orbit"></i><span class="rotHint">左键环绕 · </span>中键平移 · 滚轮缩放</span><div class="orbitTools"><div class="view"><select id="quality" title="3D 贴图清晰度 · 最长边上限" aria-label="贴图清晰度"><option value="1536">贴图 · 流畅</option><option value="3000" selected>贴图 · 标准</option><option value="4096">贴图 · 高清</option></select><i data-icon="down"></i></div><div class="view"><select id="angle" aria-label="相机视角"><option value="product">产品视角</option><option value="iso">斜看盒顶</option><option value="front">正视图</option><option value="side">侧视图</option><option value="back">背视图</option><option value="top">俯视图</option><option value="bottom">底视图</option><option value="under">斜看盒底</option><option value="custom" hidden>自由视角</option></select><i data-icon="down"></i></div></div></div>
   </article>
  </div>
  <div id="playbar"><button id="play" data-icon="play" title="播放折叠"></button><button id="unfold" class="edge">展开</button><input id="progress" aria-label="折叠进度" type="range" min="0" max="100" step="0.1" value="100"><button id="closeBox" class="edge">成盒</button><output id="percent">100%</output></div>
@@ -73,12 +96,13 @@
  </div>
 </dialog>
 <dialog id="guide"><div class="row"><h2>操作说明</h2><button id="dismiss" data-icon="close" title="关闭"></button></div>
- <h3>实时调整</h3><p>输入毫米数值，或按 ↑ ↓ 微调；按住 Shift 加大步长。输入时两幅图同步高亮对应部位，虚线可透视内折片，高亮不导出。改参数不会修改 AI 文档。红色实线是裁切线，蓝色虚线是压痕线，紫色点线是热封定位线。点击左上角当前结构切换刀模，保留同组尺寸与图稿。盖底方向在结构下方修改。中封箱的端墙宽和副摇盖宽填 0 随箱高计算。封袋按平袋对合预览，不模拟充填。</p>
+ <h3>实时调整</h3><p>输入毫米数值，或按 ↑ ↓ 微调；按住 Shift 加大步长。输入时两幅图同步高亮对应部位，虚线可透视内折片，高亮不导出。改参数不会修改 AI 文档。红色实线是裁切线，蓝色虚线是压痕线，紫色点线是热封定位线。点击左上角当前结构切换刀模，保留同组尺寸与图稿。盖底方向在结构下方修改。中封箱的端墙宽和副摇盖宽填 0 随箱高计算。软袋先合拢再逐渐充填，可用侧视图查看鼓起过程。</p>
+ <h3>开窗与工艺</h3><p>支持开窗的结构可在展开图内拖动窗口，选透明亮膜、磨砂膜或无膜。局部工艺可输入文字，可以在展开图取色后框选文字，也可上传与整张展开图对齐的黑白蒙版。黑色区域应用工艺，可单独导出黑版。预览下方可以切换贴图清晰度。</p>
  <h3>材质与装配</h3><p>选择材质会带入参考厚度，也可手动输入实测值。自动档按最长边选择，手动改厚度将退出自动档。材质底色、内衬、瓦楞纹向和反光只在 3D 与折叠 PNG 中显示。纸厚变动后请核对刀线。组合盒左片是底托，右片是上盖、外套或书壳，可在图稿区分片替换；导入整稿或重新取图会清除分片覆盖。组合盒按结构示意装配，不生成灰板包边、裱纸或磁扣工艺。</p>
  <h3>线稿与出血</h3><p>开启「出血线」后设置外扩距离。标尺按钮控制尺寸标注。两项均随 AI 和 SVG 输出，画板四周另留 15 mm。裁切与压痕按段可选，线宽均为 1.2 pt。出血线仅供参考，请将图案自行延伸至绿线。</p>
  <h3>从 Illustrator 截取</h3><p>在扩展内点“新建到 AI”，在新文档的「图稿」层排版，再点“从 AI 截取贴图”。已有文件自动识别「刀线图层」，也可只选整套刀线对象。勾选「返回面板时自动取图」后首次截取，随后从 AI 返回时更新原文档贴图，临时隐藏的线条会恢复。切换文档或调整刀模请重新关联。请先隐藏其他标注，保证盒型、参数与朝向一致。</p>
  <h3>在浏览器中贴图</h3><p>导入、拖入或粘贴无刀线的整张展开图。建议 PNG，也支持 JPG、WebP 和自包含 SVG。用偏移与缩放校正位置；刀线外和闭合镂空区会被裁掉。图稿只在本机处理。</p>
  <h3>查看折叠</h3><p>拖动底部滑块，或播放折叠。左键环绕盒身，中键或 Shift 拖动平移，滚轮或 Alt + 右键拖动缩放。双击复位。所有视角都保持透视，可直接从盒顶转到盒底。滑块不会改变镜头。展开或从头播放时一次性容纳全程；画布聚焦后按 F 或点「全程取景」可切换全程与盒身。点「查看插扣」暂停在对应大盖合拢后，继续播放可看锁舌对孔、插入并回弹。成盒时锁舌与根部成 90°。飞机盒先卷侧墙，再折盖翼、落盖和收前耳。扣底盒可点折叠预览上方的步骤名称斜看盒底，观察凹片、两翼、凸片、压入和回弹。扣底保留原刀模，侧翼按实际轮廓叠放。单联纸箱只显示一联；特殊扣件、屋顶、锁底、纸厚与插入过程为近似模拟，不验证碰撞。量产前请纸样复核。</p></dialog>
-<script src="engine.js"></script><script src="paper.js"></script><script src="catalog.js"></script><script src="materials.js"></script><script src="assembly.js"></script><script src="contour.js"></script><script src="drafting.js"></script><script src="art.js"></script><script src="inspect.js"></script><script src="fold.js"></script><script src="perspective.js"></script><script src="bridge.js"></script><script src="ui.js"></script>
+<script src="engine.js"></script><script src="paper.js"></script><script src="catalog.js"></script><script src="materials.js"></script><script src="assembly.js"></script><script src="contour.js"></script><script src="drafting.js"></script><script src="finishes.js"></script><script src="art.js"></script><script src="inspect.js"></script><script src="surfaces.js"></script><script src="fold.js"></script><script src="perspective.js"></script><script src="bridge.js"></script><script src="ui.js"></script>
 </body></html>
 

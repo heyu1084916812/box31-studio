@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-for (const name of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'fold'])
+for (const name of ['engine', 'paper', 'catalog', 'materials', 'assembly', 'contour', 'surfaces', 'fold'])
   require('../panel/' + name);
 const B = Box31;
 const near = (a, b) => Math.abs(a - b) < 1e-6;
@@ -10,8 +10,8 @@ const extent = (face, axis) => [
   Math.max(...face.poly.map((q) => q[axis])),
 ];
 const styles = B.families.flatMap((f) => f.styles);
-assert.equal(styles.length, 61);
-assert.equal(new Set(styles.map((s) => s.id)).size, 61);
+assert.equal(styles.length, 67);
+assert.equal(new Set(styles.map((s) => s.id)).size, 67);
 for (const style of styles) {
   const p = B.selectStyle(B.defaults, style),
     m = B.sketch(p);

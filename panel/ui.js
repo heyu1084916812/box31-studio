@@ -92,7 +92,7 @@
     form();
     if (old.kdhxin !== p.kdhxin && p.slian === 2 && p.zzhd2 >= 0.8 && [3, 4].includes(p.hegk3))
       notice('厚板吊孔已改用可闭合的右盖方向。');
-    if (geometry || dirty || !m) refresh();
+    if (geometry || dirty || !m || old.fillLevel !== p.fillLevel || old.windowFilm !== p.windowFilm) refresh();
     else {
       // Tint/finish changes reuse the uploaded sheet and keep AI capture bound.
       m.p = { ...p };
@@ -118,6 +118,7 @@
     }
     for (const suffix of ['Stock', 'Finish', 'Grain'])
       next[stock.key + suffix] = B.defaults[stock.key + suffix];
+    if (p.slian===9 || p.slian===10) next[B.styleKeys[p.slian]]=-1;
     applyParameters(B.selectStyle(next, B.currentStyle(p)), true, true);
   };
   const custom = {
@@ -176,13 +177,13 @@
       markModel = m;
     }
     for (const tag of all('.inspect')) {
-      tag.hidden = !mark;
+      tag.hidden = !mark || (!mark.used && ['hzkc','hzkc2'].includes(selected));
       if (mark) {
         const label = input.parentElement.firstChild.nodeValue.replace(/ (?:%|mm)$/, '');
         const value =
           input.tagName === 'SELECT'
             ? input.selectedOptions[0].textContent
-            : B.fmt(Number(input.value)) + (selected === 'scale' ? ' %' : ' mm');
+            : B.fmt(Number(input.value)) + (['scale','fillLevel'].includes(selected) ? ' %' : ' mm');
         tag.textContent = label + ' · ' + (mark.used ? value : '当前样式未使用');
       }
     }
@@ -220,7 +221,7 @@
     } else {
       el.type = 'number';
       el.min =
-        key === 'ckkdd'
+        key === 'windowX' || key === 'windowY' ? -3000 : key === 'ckkdd'
           ? -10
           : source === art && key !== 'scale'
             ? -3000
@@ -229,11 +230,12 @@
               : key === 'scale'
                 ? 5
                 : 0;
-      el.max = key === 'scale' ? 600 : 3000;
+      el.max = key === 'scale' ? 600 : key === 'fillLevel' ? 100 : 3000;
       el.step =
-        (source === p && p.slian >= 6) || ['zzhd1', 'zzhd2', 'xgbc', 'xwsj', 'ckkdd', 'ckgd'].includes(key)
+        (source === p && p.slian >= 6) || ['windowX', 'windowY', 'zzhd1', 'zzhd2', 'xgbc', 'xwsj', 'ckkdd', 'ckgd'].includes(key)
           ? 0.1
           : 1;
+      if (key==='bandH') el.step=.001;
       if (B.gaugeRange[key]) {
         el.step = key === 'filmGauge' ? 0.01 : 0.05;
         [el.min, el.max] = B.gaugeRange[key];
@@ -257,7 +259,7 @@
           return;
         }
         if (source === p && !recorded) {
-          checkpoint();
+          checkpoint(key !== 'fillLevel');
           recorded = true;
         }
         if (source === p) {
@@ -327,7 +329,7 @@
         : stock.custom
           ? '自定厚度 · 标称 ' + B.fmt(stock.gauge) + ' mm · '
           : '') +
-      (thickHanger
+      (p.slian===10 ? '膜厚用于环标贴合，瓶罐轮廓仅供示意。' : thickHanger
         ? '厚板吊孔限右盖。'
         : stock.flute
           ? '厚度参与结构计算，楞向仅作 3D 示意。'
@@ -344,7 +346,13 @@
     const t = p.slian,
       key = B.styleKeys[t],
       j = p[key];
-    for (const id of ['structure', 'dims', 'basic', 'advanced']) $(id).replaceChildren();
+    for (const id of ['structure', 'dims', 'basic', 'advanced', 'opening']) $(id).replaceChildren();
+    const open = t===0 ? 'hzkc2' : t<=2 ? 'hzkc' : '';
+    $('moveHint').hidden = !open || !p[open];
+    if (open) field('opening',open,null,true);
+    if (open && p[open]) {
+      for(const k of ['kccd4','kcgd4','kcbg4','windowFilm','windowX','windowY']) field('opening',k);
+    }
     $('lockTools').querySelector('label')?.remove();
     $('familyName').textContent = B.families[t].name;
     $('styleName').textContent = B.currentStyle(p).label;
@@ -359,14 +367,15 @@
     syncStockFields();
     $('dims').classList.toggle('pouch', t === 7);
     $('sealKey').hidden = t !== 7;
-    $('creaseKey').hidden = t === 7 && !p.pouchStyle;
+    $('creaseKey').hidden = (t === 7 && !p.pouchStyle) || t===9 || t===10;
     $('netHint').hidden = t < 6;
     B.dimensionKeys(t, p).forEach((k, i) =>
-      field('dims', k, (t === 7 ? ['袋宽', '袋高'] : ['长 L', '宽 W', '高 H'])[i]),
+      field('dims', k, t===9 || t===10 ? B.labels[k] : (t === 7 ? ['袋宽', '袋高'] : ['长 L', '宽 W', '高 H'])[i]),
     );
     if (t >= 6) {
       $('lockTools').hidden = true;
       const [basic, advanced] = B.catalogFields(p);
+      $('extra').hidden=!advanced.length;
       basic.forEach((k) => field('basic', k));
       advanced.forEach((k) => field('advanced', k, null, !!B.options[k]));
       $('basic').classList.toggle('three', basic.length === 3);
@@ -381,8 +390,10 @@
       ['zkkd2', 'kckd5', 'ngjg5'],
       ['zkkd', 'kckd', 'xgbc'],
     ][t];
-    $('basic').classList.add('three');
-    $('basic').classList.remove('one');
+    if (t===0 && [6,16].includes(j)) basic.pop();
+    if ((t===2 && j>=5) || (t===3 && j>=7)) basic.splice(1);
+    $('basic').classList.toggle('three',basic.length===3);
+    $('basic').classList.toggle('one',basic.length===1);
     basic.forEach((k) => field('basic', k));
     const adv = [
       [
@@ -476,15 +487,39 @@
       for (const k of ['csk', 'csgd', 'cskd', 'ckgd']) if (adv.includes(k)) adv.splice(adv.indexOf(k), 1);
     if ([2, 3].includes(t) && !p.tsgdzd) adv.splice(adv.indexOf('tsgd'), 1);
     if (t === 0 && p.zdsd) adv.push('kkkd');
-    if (t <= 2 && (t === 0 ? p.hzkc2 : p.hzkc)) adv.push('kccd4', 'kcgd4', 'kcbg4');
+    // V3.1 style indices. Only expose controls used by the selected closure.
+    const rules = [
+      { zjyj:![6,16].includes(j), kksl:![6,16].includes(j), zdsd:![6,16].includes(j),
+        kkkd:![6,16].includes(j), yssy:![2,4,7].includes(j),
+        stck4:j===3 || j>=12&&j<=15, stcg4:j===3 || j>=12&&j<=15,
+        cskd:j>=8&&j<=15, csgd:j>=8&&j<=15, bxbk:[10,11,14,15].includes(j),
+        scsjj:[9,11,13,15].includes(j), csjj4:[9,11,13,15].includes(j)&&!!p.scsjj,
+        llhd:j===7, lckd:j===7, zkkd4:j===1 },
+      { skgd:j!==7, zkkd4:j===1, dkzj:j>=3&&j<=6, degd:j>=3&&j<=6,
+        deng:j>=3&&j<=6, fjck:[4,6].includes(j), fjcg:[4,6].includes(j) },
+      { skkd:j<5, skgd:j<5, zkkd4:j===1||j>=5, dkzj:j===3||j===4, degd:j===3||j===4,
+        zddx:p.kdhxin>=4, tssl:p.kdhxin<4, tsys:p.kdhxin<4, tsbg:p.kdhxin<4 },
+      { stgdd:j!==7&&j!==8, tkbjj:j<5, kekd:j===0, tsjg:j===0, tskk:j<5, skdx:j>=5&&j<=8,
+        cskd:j>=2&&j<=6, csgd:j>=2&&j<=6, llhd:j===9, lckd:j===9, tssl:p.sthxin!==2 },
+      { gsgd:j===0, gsbg:j===0, llhd:j===2, lckd:j===2 },
+      { xwsj:j%2===0, slxw:j%2===0, tkcd4:!!p.stco, tkgd4:!!p.stco,
+        tkbj4:!!p.stco, tkdx4:p.stco===2 },
+    ][t];
+    if (t===3 && p.sthxin===2) adv.push('zddx');
+    if ((t===0 && j>=8 && j<=15) || (t===2 && j>=5) || (t===3 && j>=2 && j<=6)) adv.push('ckkdd');
+    if ((t===2 && j===6) || (t===3 && [4,6].includes(j))) {
+      adv.push('scsjj');
+      if (p.scsjj) adv.push('csjj4');
+    }
     for (const k of adv)
-      if (k in p)
+      if (k in p && k!==open && rules[k]!==false)
         field(
           'advanced',
           k,
           null,
           (B.options[k] || []).some((v) => v.length > 6),
         );
+    $('extra').hidden = !$('advanced').childElementCount;
   }
   function validate() {
     const t = p.slian,
@@ -513,10 +548,10 @@
         return '请让插孔高度大于纸厚且小于盖舌高度，半圆直径小于插孔宽度。';
     }
     if (t === 5 && l === w && p.zzhd1 > p.cgjg) return '正方纸箱的侧盖减高不能小于纸张厚度。';
-    if (t === 5 && (p.xwsj >= w || p.kckd >= w || p.zkkd <= 0)) return '请检查箱尾缩进、开槽与粘口宽度。';
+    if (t === 5 && ((p.zxhxin%2===0 && p.xwsj >= w) || p.kckd >= w || p.zkkd <= 0)) return '请检查箱尾缩进、开槽与粘口宽度。';
     if (t > 0 && t < 5 && (p.zkwj2 * 2 >= h || p.zkkd2 <= 0 || p.zzhd2 * 2 >= w))
       return '请检查纸厚、粘口宽度和粘口外减。';
-    if ((t === 1 || t === 2) && (p.gsgd <= 0 || p.skkd * 2 >= l)) return '请检查盖舌高度和锁口宽度。';
+    if ((t === 1 || (t === 2 && p.hegk3<5)) && (p.gsgd <= 0 || p.skkd * 2 >= l)) return '请检查盖舌高度和锁口宽度。';
     if (t === 0 && (h < 10 || p.zzhd1 * 2 >= h)) return '盒高须大于两倍纸厚。';
     return '';
   }
@@ -553,7 +588,21 @@
           m = B.prepare(B.sketch(p), art);
           $('metrics').textContent = `展开尺寸  ${B.fmt(m.w)} × ${B.fmt(m.h)} mm`;
           $('dieIcon').innerHTML = thumbnail(m);
-          if (m.kit) {
+          B.finishPlate(m, processSpec());
+          $('plateSave').hidden=!m.effect;
+          $('quality').title='贴图清晰度 · '+m.atlas.width+' × '+m.atlas.height+' px';
+          if (m.shift) {
+            for (const [i,key] of ['windowX','windowY'].entries()) {
+              if (Math.abs(p[key]-m.shift[i])<1e-6) continue;
+              p[key]=m.p[key]=m.shift[i];
+              $('opt-'+key).value=B.fmt(p[key]);
+            }
+          }
+          if (m.product) {
+            $('netHint').textContent=({cup:'杯壁扇形展开，搭接量按杯口计算，不含杯底和卷边。',
+              label:'环标沿直身包覆，距底按容器底面计算。仅输出标签刀线。',
+              band:'套长沿开口方向，宽、高按餐盒外尺寸加装配余量填写。'})[m.product];
+          } else if (m.kit) {
             const [, outer] = m.kit.sheets;
             $('netHint').textContent =
               `左：底托 · 右：${outer.name} ${B.fmt(outer.w)} × ${B.fmt(outer.h)} mm` +
@@ -572,8 +621,8 @@
           $('precision').textContent = m.kit
             ? '双片装配 · 结构示意'
             : m.pouch
-              ? '平袋对合 · 不模拟充填'
-              : m.panels || m.wrap
+              ? '充盈度仅影响成型预览'
+              : m.product ? "参考尺寸 · 生产前请打样" : m.panels || m.wrap
                 ? '制造尺寸 · 生产前请打样'
                 : p.slian === 5 && p.zxhxin % 2
                   ? '单联展开 · 仅半箱'
@@ -627,6 +676,7 @@
       s = Math.max(0.001, Math.min((W - 2 * pad) / (m.w + 2 * plan.bleed), (H - 2 * pad) / (m.h + 2 * plan.bleed)) * plan.z),
       x = (W - m.w * s) / 2 + plan.x,
       y = (H - m.h * s) / 2 + plan.y;
+    Object.assign(plan,{tx:x,ty:y,s});
     c.save();
     c.translate(x, y);
     c.scale(s, s);
@@ -634,7 +684,9 @@
       c.save();
       c.clip(m.clip, 'evenodd');
       c.drawImage(m.atlas, 0, 0, m.w, m.h);
+      if(m.effect) c.drawImage(m.effect.preview,0,0,m.w,m.h);
       c.restore();
+      B.film(c,m);
     }
     // One point is 96/72 CSS pixels at 100% workbench zoom.
     const unit = 96 / 72 * plan.z / s;
@@ -681,6 +733,12 @@
     }
     c.setLineDash([]);
     if (mark) B.highlight(c, m, mark, s);
+    if (marquee) {
+      c.lineWidth=1.5/s;
+      c.strokeStyle='#205bff';
+      c.setLineDash([5/s,3/s]);
+      c.strokeRect(...marquee);
+    }
     c.restore();
     $('scale').textContent = Math.round(plan.z * 100) + '%';
   }
@@ -828,12 +886,55 @@
         y: e.clientY,
         pan: e.button === 1 || e.shiftKey || id === 'plan',
       };
+      if (id==='plan' && picking && !problem && m?.ready && !e.button && !e.shiftKey) {
+        const x=(e.clientX-area.left-plan.tx)/plan.s, y=(e.clientY-area.top-plan.ty)/plan.s;
+        if(picking==='color') {
+          const ctx=el.getContext('2d');
+          ctx.save();
+          ctx.resetTransform();
+          const hit=ctx.isPointInPath(m.clip,x,y,'evenodd');
+          ctx.restore();
+          drag=null;
+          if(!hit) return notice('请在刀模印刷区域内取色。');
+          inkColor=m.atlas.getContext('2d').getImageData(x*m.atlas.width/m.w,y*m.atlas.height/m.h,1,1).data;
+          $('inkSample').style.backgroundColor='rgb('+Array.from(inkColor.slice(0,3)).join(',')+')';
+          pick('');
+          refresh();
+          return;
+        }
+        marquee=[x,y,0,0];
+      } else if (id==='plan' && !problem && m?.windowCut && !e.button && !e.shiftKey) {
+        const ctx=el.getContext('2d');
+        ctx.save();
+        ctx.resetTransform();
+        const hit=ctx.isPointInPath(new Path2D(B.path(m.windowCut)),
+          (e.clientX-area.left-plan.tx)/plan.s,(e.clientY-area.top-plan.ty)/plan.s);
+        ctx.restore();
+        if(hit) drag.opening={ x:e.clientX,y:e.clientY,shift:m.shift,range:m.windowRange };
+      }
       el.setPointerCapture(e.pointerId);
       el.style.cursor = dolly ? 'zoom-in' : drag.pan ? 'grabbing' : 'move';
     };
     el.onpointermove = (e) => {
       if (!drag || drag.pointer !== e.pointerId) return;
-      if (drag.dolly)
+      if(id==='plan' && marquee){
+        const area=el.getBoundingClientRect();
+        marquee[2]=(e.clientX-area.left-plan.tx)/plan.s-marquee[0];
+        marquee[3]=(e.clientY-area.top-plan.ty)/plan.s-marquee[1];
+        schedule();
+      } else if (drag.opening) {
+        const {x,y,shift,range}=drag.opening;
+        const deltas=[e.clientX-x,e.clientY-y];
+        for (const [i,key] of ['windowX','windowY'].entries()) {
+          const val=Math.min(range[i][1],Math.max(range[i][0],Math.round((shift[i]+deltas[i]/plan.s)*10)/10));
+          if(p[key]===val) continue;
+          if (!drag.recorded) checkpoint();
+          drag.recorded=true;
+          p[key]=val;
+          $('opt-'+key).value=B.fmt(val);
+          refresh();
+        }
+      } else if (drag.dolly)
         zoom(view, Math.exp((e.clientX - drag.x + drag.y - e.clientY) * 0.008), drag.ax, drag.ay);
       else move(id, e.clientX - drag.x, e.clientY - drag.y, drag.pan);
       drag.x = e.clientX;
@@ -844,6 +945,11 @@
       el.onpointercancel =
         (e) => {
           if (drag?.pointer !== e.pointerId) return;
+          if(id==='plan' && marquee) {
+            if(e.type==='pointerup' && Math.min(Math.abs(marquee[2]),Math.abs(marquee[3]))>.2) inkArea=marquee;
+            pick(inkColor?'':'color');
+            refresh();
+          }
           drag = null;
           el.style.cursor = '';
         };
@@ -1067,6 +1173,69 @@
     for (const k of ['scale', 'x', 'y']) field('offset', k, null, false, art);
     refresh();
   }
+  let maskImage=null, picking='', marquee=null, inkArea=null, inkColor=null;
+  function pick(action) {
+    picking=action;
+    marquee=null;
+    if (action && mode==='fold') setMode(innerWidth<=980?'flat':'both');
+    $('plan').classList.toggle('selecting',!!action);
+    $('pickHint').textContent=action==='color'?'点击展开图内的文字或图案取色。':
+      action==='box'?'在展开图拖出矩形，限定同色区域。':
+      inkArea?'仅在框选范围内应用工艺，点「整张」清除范围。':'已选整张图的相近颜色，可框选范围。';
+  }
+  $('pickBox').onclick=()=>pick('box');
+  $('pickInk').onclick=()=>pick('color');
+  $('allInk').onclick=()=>{inkArea=null;pick(inkColor?'':'color');refresh();};
+  function processSpec() {
+    return {kind:$('method').selectedIndex, source:$('region').value,
+      color:inkColor,area:inkArea,image:maskImage, text:$('words').value, font:$('typeface').value,
+      size:Math.max(.5,Math.min(300,Number($('emSize').value))), x:Number($('letterX').value),
+      y:Number($('letterY').value)};
+  }
+  $('quality').onchange=()=>{
+    art.quality=Number($('quality').value);
+    refresh();
+  };
+  for(const id of ['method','region','words','typeface','emSize','letterX','letterY']) {
+    $(id).oninput=()=>{
+      $('process').hidden=!$('method').selectedIndex;
+      $('lettering').hidden=$('region').value!=='text';
+      $('maskControls').hidden=$('region').value!=='mask';
+      $('pickControls').hidden=$('region').value!=='pick';
+      pick(!$('process').hidden && !$('pickControls').hidden && !inkColor?'color':'');
+      refresh();
+    };
+  }
+  $('loadMask').onclick=()=>$('mask').click();
+  $('mask').onchange=async e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+    e.target.value='';
+    const url=URL.createObjectURL(file);
+    try {
+      const im=new Image();
+      im.src=url;
+      await im.decode();
+      if(!im.naturalWidth || im.naturalWidth*im.naturalHeight>8e7) throw Error();
+      maskImage=im;
+      $('loadMask').textContent=file.name;
+      refresh();
+    } catch { notice('请使用有效的黑白蒙版，像素总数不超过 8000 万。'); }
+    finally { URL.revokeObjectURL(url); }
+  };
+  function exportSheet() {
+    if (!art.quality || art.quality===3000) return m;
+    const sheet=B.prepare(B.sketch(p),{...art,quality:3000});
+    B.finishPlate(sheet,processSpec());
+    return sheet;
+  }
+  $('plateSave').onclick=async ()=>{
+    if(dirty) paint();
+    if(!m?.effect || problem) return;
+    try {
+      await host.save(B.blackPlate(exportSheet()),$('method').value+'_'+B.fmt(m.w)+'x'+B.fmt(m.h)+'mm.png');
+    } catch(e) { notice(e.message); }
+  };
   let loadingID = 0;
   async function loadURL(url, name) {
     const id = ++loadingID;
@@ -1168,6 +1337,7 @@
     ['手提与礼盒', [3, 8]],
     ['运输包装', [0, 6, 5]],
     ['软包装', [7]],
+    ['杯瓶与餐饮', [9, 10, 11]],
   ];
   const sections = [
     [['基础与开合', 0], ['插锁与保险扣', 8], ['手提锁扣', 12], ['简化结构', 16]],
@@ -1185,7 +1355,7 @@
     $('category').append(group);
   }
   const compactPicker = matchMedia('(max-width: 680px)');
-  const sizePicker = () => { $('category').size = compactPicker.matches ? 1 : 13; };
+  const sizePicker = () => { $('category').size = compactPicker.matches ? 1 : 17; };
   compactPicker.addEventListener('change', sizePicker);
   sizePicker();
   function showTemplates() {
@@ -1262,7 +1432,7 @@
       if (kind === '刀模') return await host.save(B.drawingSVG(m, plan), name + '.svg');
       if (!m.ready) return;
       let a;
-      if (kind === '图稿') a = B.cropped(m);
+      if (kind === '图稿') a = B.cropped(exportSheet());
       else {
         a = document.createElement('canvas');
         a.width = 2000;
