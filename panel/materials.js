@@ -81,8 +81,9 @@
     if (key === 'zzhd2') return span <= 110 ? 'light' : 'white';
     return span <= 220 ? 'whiteE' : span <= 450 ? 'whiteB' : span <= 700 ? 'c' : 'bc';
   }
+  const stockKey=p=>keys[p.slian] || B.families[p.slian].gauge;
   function stockOf(p) {
-    const key = keys[p.slian],
+    const key = stockKey(p),
       ids = groups[key],
       selected = p[key + 'Stock'] || ids[0],
       finish = p[key + 'Finish'] || 'natural';
@@ -115,7 +116,7 @@
     };
   }
   function syncStock(p) {
-    const key = keys[p.slian];
+    const key = stockKey(p);
     if (p[key + 'Stock'] === 'auto') p[key] = stockOf(p).gauge;
     return p;
   }
@@ -128,15 +129,16 @@
     return p;
   }
   function chooseStock(p, id) {
-    const key = keys[p.slian],
+    const key = stockKey(p),
       next = { ...p, [key + 'Stock']: id };
     next[key] = stockOf(next).gauge;
     return fitStock(next);
   }
   function changeValue(p, key, value) {
-    const gauge = keys[p.slian];
+    const gauge = stockKey(p);
     if (key === gauge && p[gauge + 'Stock'] === 'auto') p[gauge + 'Stock'] = stockOf(p).id;
     p[key] = value;
+    if (B.families[p.slian].plates) B.resizePlate(p,key);
     return fitStock(p);
   }
   function dieChanged(a, b) {

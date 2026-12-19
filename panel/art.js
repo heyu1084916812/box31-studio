@@ -161,7 +161,17 @@
       for (const d of [-43, 43]) star(w / 2 + d, h / 2, 4, cream);
     }
     rect(0, 0, m.w, m.h, orange);
-    if (m.product) {
+    if (m.tube) {
+      const {xs,flip,ends}=m.tube;
+      for (const [i,paint] of [side,front,side,back].entries()) {
+        const x=flip?m.w-xs[i+1]:xs[i], w=xs[i+1]-xs[i];
+        unit(x,m.ys[0],w,m.ys[1]-m.ys[0],paint);
+        for (const e of ends) if (e.lid===i) unit(x,Math.min(e.tongue,e.roots[i]),w,
+          Math.abs(e.tongue-e.roots[i]),lid,e.sign<0?Math.PI:0);
+      }
+      return;
+    }
+    if (m.product && !m.pouch) {
       if (m.product === 'band') {
         for (const [i, paint] of [front, side, back, side].entries())
           unit(m.xs[i], 0, m.xs[i + 1] - m.xs[i], m.h, paint);

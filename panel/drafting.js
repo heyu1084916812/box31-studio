@@ -99,7 +99,7 @@
     if (!distance) return [];
     if (cache.get(m)?.distance === distance) return cache.get(m).paths;
     const outline = m.outline || B.outline(m);
-    const count = m.kit?.sheets.length || m.pouch?.sheets.length || 1;
+    const count = outline.blanks || m.kit?.sheets.length || m.pouch?.sheets.length || 1;
     if (outline.ratio <= 0.1 || outline.rings.length < count)
       throw Error('请先闭合刀模外轮廓，再开启出血线。');
     const paths = outline.rings.slice(0, count).map((ring) => offset(ring, distance));
@@ -124,10 +124,10 @@
     }
     measure(0, -gap, m.w);
     measure(-gap, m.h, m.h, true);
-    if (m.product === 'cup' || m.product === 'label') return { list, labels };
+    if (m.flatPlate || m.product === 'cup' || m.product === 'label') return { list, labels };
     for (let i = 1; i < Math.min(m.xs.length, 3); i++)
       measure(m.xs[i - 1], m.h + gap, m.xs[i] - m.xs[i - 1]);
-    if (!m.product) measure(m.w + gap, m.ys[1], m.ys[1] - m.ys[0], true);
+    if (!m.product || m.plate) measure(m.w + gap, m.ys[1], m.ys[1] - m.ys[0], true);
     return { list, labels };
   }
   // Local, fixed-size reference plates contain numeric geometry only.
@@ -152,7 +152,7 @@
     const windows = B.windowPaths(m);
     for (const it of m.list) {
       const { type, ps, closed } = it;
-      const opening = windows.includes(it);
+      const opening = windows.includes(it) || !!m.windowSegments?.has(it);
       for (let i = 1; i < ps.length + Number(closed); i++) {
         const [a, , out] = ps[i - 1], [b, into] = ps[i % ps.length];
         if (length(sub(a, b)) + length(sub(a, out)) + length(sub(b, into)) < eps) continue;

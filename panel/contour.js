@@ -109,6 +109,15 @@
       }
     rings.sort((a, b) => b.area - a.area);
     const ratio = rings.length ? rings[0].area / (m.w * m.h) : 0;
+    if (m.plate) {
+      // Multiple blanks share one artboard. Only exterior rings receive bleed.
+      const outer=[],holes=[];
+      for (const {ring} of rings) {
+        if (outer.some(poly=>inside(ring[0],edges(poly)))) holes.push(ring);
+        else outer.push(ring);
+      }
+      return {ratio, rings:outer.concat(holes), blanks:outer.length};
+    }
     return { ratio, rings: rings.map((r) => r.ring) };
   }
   // The imported cubics stay untouched in the print and texture paths.

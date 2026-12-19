@@ -60,7 +60,39 @@ if (fs.existsSync('panel/refs.json')) {
     for (const type of new Set(m.list.map(it=>it.type)))
       assert(svg.includes('LAYER_'+type.toUpperCase()),m.title);
   }
-  console.log('Fixed-size references and layer exports:',sheets.length);
+  require('../panel/plates');
+  const styles=B.installPlates(sheets).flatMap(f=>f.styles);
+  assert.equal(styles.length,sheets.length);
+  assert.equal(new Set(styles.map(s=>s.id)).size,styles.length);
+  let folded=0;
+  for (const style of styles) {
+    const p=B.selectStyle(B.defaults,style), original=B.sketch(p);
+    assert.equal(B.currentStyle(p),style);
+    assert.deepEqual(original.list,style.sheet.list,style.label);
+    if (!original.flatPlate) folded++;
+    if (style.spec.opening) {
+      const d=B.drawing(original);
+      assert.equal(d.windows.length,1);
+      assert.equal(d.list.filter(it=>it.opening).length,d.windows[0].ps.length);
+      const customWindow={registration:d.registration,paths:d.windows.map(it=>it.ps)};
+      assert.deepEqual(B.drawing(B.sketch({...p,customWindow})).windows,d.windows);
+    }
+    const first=style.fields[0];
+    B.changeValue(p,first,+(p[first]*1.15).toFixed(3));
+    const m=B.sketch(p), outline=B.outline(m);
+    assert(m.w>original.w && outline.ratio>.1,style.label);
+    const output=B.drawing(m,{bleed:3});
+    assert(output.registration && output.registration!==B.registration(original));
+    assert.equal(output.list.filter(it=>it.type==='bleed').length,outline.blanks);
+    if (style.label.endsWith(' 362080')) assert.equal(outline.blanks,4);
+    for (const t of [0,.5,.86,1]) {
+      const frame=B.camera(m,700,530,B.preset('product'),t);
+      assert(frame.points.length && frame.points.every(pt=>frame.toScreen(pt).every(Number.isFinite)),style.label);
+    }
+    B.resetPlate(p,style);
+    assert.deepEqual(B.sketch(p).list,original.list);
+  }
+  console.log('Editable dies, original coordinates, resizing, view, outer bleeds and export:',styles.length,'animated:',folded);
 }
 
 // The AI layer may return the inner loop before its enclosing Bézier path.

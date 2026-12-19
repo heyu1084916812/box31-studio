@@ -85,7 +85,20 @@ function cut(a, b, rings) {
     if (valid(a, p) && valid(b, p)) return [p, uv(a, p), uv(b, p)].map((t) => t.map((z) => +z.toFixed(3)));
   }
 }
+const plates=[];
+if (require('node:fs').existsSync(require('node:path').join(__dirname,'../panel/refs.json'))) {
+  require('../panel/drafting');
+  require('../panel/plates');
+  for (const family of B.installPlates(require('../panel/refs.json').map(B.referenceSheet)))
+    for (const style of family.styles) {
+      if (style.spec.mode==='展开材质') continue;
+      const p=B.selectStyle(B.defaults,style);
+      plates.push(p,{...p,plateL:150,plateW:76,plateH:180});
+      if (style.spec.xs) plates.push({...p,plateL:60,plateW:40,plateH:80},{...p,plateL:160,plateW:130,plateH:100});
+    }
+}
 for (const p of [
+  ...plates,
   ...[0.25, 0.5, 1, 1.5, 2].map((zzhd2) => ({ slian: 3, stkxin: 2, zzhd2 })),
   ...[8, 9, 10, 11, 12, 13, 14, 15].flatMap((fjhxin) => [
     { slian: 0, fjhxin },

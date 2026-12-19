@@ -480,7 +480,7 @@
   // must never invalidate the original document's coordinate system.
   B.registration = (m) => {
     let h = 2166136261;
-    for (const it of m.list) if (it.type === 'cut' && it.tag !== 'window') {
+    for (const it of m.list) if (it.type === 'cut' && it.tag !== 'window' && !m.windowSegments?.has(it)) {
       const d = path(it);
       for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 16777619);
     }

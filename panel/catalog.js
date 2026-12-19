@@ -179,7 +179,7 @@
   });
   const dims = B.dimensionKeys;
   B.dimensionKeys = (t, p = B.defaults) =>
-    t === 9
+    B.families?.[t]?.plates ? B.currentStyle(p).fields : t === 9
       ? ['cupTop', 'cupBase', 'cupHeight']
       : t === 10
         ? ['jarD', 'jarH', 'labelH']
@@ -213,7 +213,10 @@
   B.selectStyle = (p, style, reset = false) => {
     const { t, j } = style;
     const next = { ...(reset ? B.defaults : p), slian: t, [B.styleKeys[t]]: j };
-    if (reset || B.currentStyle(p) !== style) next.customWindow = null;
+    if (reset || B.currentStyle(p) !== style) {
+      next.customWindow = null;
+      if (style.sheet) B.resetPlate(next,style);
+    }
     if (reset || j !== p[B.styleKeys[t]]) {
       if (t === 9) [next.cupTop, next.cupBase, next.cupHeight] = cups[j];
       if (t === 10) [next.jarD, next.jarH, next.labelH, next.fromBase] = jars[j];
@@ -230,6 +233,10 @@
   B.kitParts = (j) => j === 11 ? ['底托'] : j === 14 ? ['底托','上盖','围条'] :
     ['底托', ['上盖','外套','书壳','双门外壳'][B.kitBase[j]]];
   function groups(p) {
+    if (B.families[p.slian].plates) {
+      const {spec}=B.currentStyle(p);
+      return [spec.xs?[]:[spec.bag!==undefined?'fillLevel':'keepRatio'],[]];
+    }
     if (p.slian === 9) return [['lap'], []];
     if (p.slian === 10) return [['fromBase', 'labelGap'], []];
     if (p.slian === 11) return [['bandTab'], []];
@@ -265,6 +272,7 @@
   }
   B.catalogFields = groups;
   B.checkNet = (p) => {
+    if (B.families[p.slian].plates) return B.checkPlate(p);
     const [L, W, H] = B.dimensionKeys(p.slian, p).map((k) => p[k]);
     if (
       ![...B.dimensionKeys(p.slian, p), ...groups(p).flat()].every(
@@ -697,6 +705,7 @@
     m.ys = [0, m.h];
   }
   B.catalogNet = (p) => {
+    if (B.families[p.slian].plates) return B.plateNet(p);
     if (p.slian===7 && p.pouchStyle===5) p = {...p,zipper:0,hang:0,tear:0,bagRadius:0};
     const error = B.checkNet(p);
     if (error) throw Error(error);

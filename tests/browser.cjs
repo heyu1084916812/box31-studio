@@ -85,8 +85,36 @@ const { pathToFileURL } = require('url');
       await page.click('#templates button');
       assert.match(await page.innerText('#refTitle'),/ 362080$/);
       await snap('ref-double');
-      await page.click('#backRef');
-      await page.click('#toggleRefs');
+      await page.click('#usePlate');
+      await wait();
+      assert.match(await page.innerText('#styleName'),/362080/);
+      assert.equal(await page.inputValue('#opt-sheetWidth'),'787.8');
+      assert(await page.isHidden('#playbar'));
+      await page.fill('#opt-sheetWidth','393.9');
+      await wait();
+      assert.equal(await page.inputValue('#opt-sheetHeight'),'115.3');
+      await page.click('#undo');
+      assert.equal(await page.inputValue('#opt-sheetWidth'),'787.8');
+      await page.click('#reset');
+      await page.click('#library');
+      await page.fill('#query','卡纸反插盒');
+      await page.click('#templates [data-plate]');
+      await wait();
+      assert.equal(await page.inputValue('#opt-plateH'),'150');
+      assert(await page.isVisible('#playbar'));
+      await page.fill('#opt-plateH','165');
+      await wait();
+      assert.match(await page.innerText('#metrics'),/294.54/);
+      await snap('plate-tuck');
+      await page.click('#library');
+      await page.fill('#query','三边封底折袋');
+      await page.click('#templates [data-plate]');
+      await wait();
+      assert.equal(await page.inputValue('#opt-fillLevel'),'100');
+      await page.fill('#opt-plateL','165');
+      await wait();
+      assert.match(await page.innerText('#metrics'),/165 × 400/);
+      await page.click('#library');
     }
     await page.fill('#query','RTE');
     await page.click('#templates [data-style="1-0"]');
@@ -223,7 +251,8 @@ const { pathToFileURL } = require('url');
       if (t === 0) await snap('airplane');
     }
     await page.click('#library');
-    assert.equal(await page.locator('#category option').count(), 12);
+    const extended=await page.evaluate(()=>Box31.families.filter(f=>f.plates).length);
+    assert.equal(await page.locator('#category option').count(), 12+extended);
     const ids = [];
     for (let t = 0; t < 12; t++) {
       await page.selectOption('#category', String(t));
@@ -301,7 +330,7 @@ const { pathToFileURL } = require('url');
       for (const family of B.families)
         for (const style of family.styles) {
           const params = B.selectStyle(B.defaults, style);
-          if (params.slian < 6) continue;
+          if (params.slian < 6 || style.sheet) continue;
           const m = B.prepare(B.sketch({ ...params, zipper: 1, hang: 1, bagRadius: 4 }), {
             enabled: true,
             sample: true,
@@ -338,7 +367,7 @@ const { pathToFileURL } = require('url');
     await page.click('#extra summary');
     await page.click('#library');
     await page.fill('#query', '天地盖');
-    assert.equal(await page.locator('#templates button').count(), 6);
+    assert.equal(await page.locator('#templates button:not([data-plate])').count(), 6);
     await page.click('#templates button[data-style="8-0"]');
     await wait();
     assert.equal(await page.innerText('#styleName'), '天地盖');

@@ -130,12 +130,13 @@
       resetPlan();
     }
     rebuildSidebar(switched || reset);
+    if (switched && B.currentStyle(p).sheet) scrub(1);
     if (old.kdhxin !== p.kdhxin && p.slian === 2 && p.zzhd2 >= 0.8 && [3, 4].includes(p.hegk3))
       notice('厚板吊孔已改用可闭合的右盖方向。');
     if (geometry || dirty || !m || old.fillLevel !== p.fillLevel || old.windowFilm !== p.windowFilm) refresh();
     else {
       // Tint/finish changes reuse the uploaded sheet and keep AI capture bound.
-      m.p = m.pouch?.fin ? { ...p, zipper:0,hang:0,tear:0,bagRadius:0 } : { ...p };
+      m.p = m.plate && m.pouch ? {...p,bagW:m.dims[0],bagH:m.dims[2],seal:m.p.seal,hang:0,zipper:0} : m.pouch?.fin ? { ...p, zipper:0,hang:0,tear:0,bagRadius:0 } : { ...p };
       m.stock = B.stockOf(p);
       schedule();
     }
@@ -158,6 +159,8 @@
     }
     for (const suffix of ['Stock', 'Finish', 'Grain'])
       next[stock.key + suffix] = B.defaults[stock.key + suffix];
+    const current=B.currentStyle(p);
+    if (current.sheet) B.resetPlate(next,current);
     if (p.slian===9 || p.slian===10) next[B.styleKeys[p.slian]]=-1;
     applyParameters(B.selectStyle(next, B.currentStyle(p)), true, true);
   };
@@ -276,6 +279,11 @@
           ? 0.1
           : 1;
       if (key==='bandH') el.step=.001;
+      if (source===p && B.currentStyle(p).sheet && B.dimensionKeys(p.slian,p).includes(key)) {
+        el.classList.add('plateDimension');
+        el.step=.001;
+        el.max=5000;
+      }
       if (B.gaugeRange[key]) {
         el.step = key === 'filmGauge' ? 0.01 : 0.05;
         [el.min, el.max] = B.gaugeRange[key];
@@ -304,6 +312,10 @@
         }
         if (source === p) {
           B.changeValue(p, key, val);
+          if (B.currentStyle(p).sheet && p.keepRatio) {
+            for (const other of ['sheetWidth','sheetHeight'])
+              if (key!==other && $('opt-'+other)) $('opt-'+other).value=p[other];
+          }
           syncStockFields();
         } else source[key] = val;
         refresh();
@@ -369,7 +381,7 @@
         : stock.custom
           ? '自定厚度 · 标称 ' + B.fmt(stock.gauge) + ' mm · '
           : '') +
-      (p.slian===10 ? '膜厚用于环标贴合，瓶罐轮廓仅供示意。' : thickHanger
+      (B.currentStyle(p).sheet ? '材质用于预览，厚度不改变原刀线。' : p.slian===10 ? '膜厚用于环标贴合，瓶罐轮廓仅供示意。' : thickHanger
         ? '厚板吊孔限右盖。'
         : stock.flute
           ? '厚度参与结构计算，楞向仅作 3D 示意。'
@@ -396,7 +408,7 @@
     $('openingStatus').textContent = p.customWindow
       ? '已导入 '+p.customWindow.paths.length+' 条闭合轮廓。再次读取可更新。'
       : '在 AI 的「开窗」层绘制闭合路径，支持复合路径和跨面开窗。';
-    if (p.customWindow) {
+    if (p.customWindow || B.currentStyle(p).spec?.opening) {
       $('moveHint').hidden = true;
       field('opening','windowFilm',null,true);
     } else if (open) field('opening', open, null, true);
@@ -429,12 +441,14 @@
     partControls();
     if (t >= 1 && t <= 3) field('structure', ['', 'schxin', 'kdhxin', 'sthxin'][t], null, true);
     syncStockFields();
-    $('dims').classList.toggle('pouch', t === 7);
-    $('sealKey').hidden = t !== 7;
-    $('creaseKey').hidden = (t === 7 && p.pouchStyle%3===0) || t===9 || t===10;
+    const plate=B.currentStyle(p).sheet;
+    const spec=B.currentStyle(p).spec;
+    $('dims').classList.toggle('pouch', t === 7 || (plate && !spec.xs));
+    $('sealKey').hidden = plate ? !plate.list.some(it=>it.type==='seal') : t !== 7;
+    $('creaseKey').hidden = plate ? !plate.list.some(it=>it.type==='crease') : (t === 7 && p.pouchStyle%3===0) || t===9 || t===10;
     $('netHint').hidden = t < 6;
     B.dimensionKeys(t, p).forEach((k, i) =>
-      field('dims', k, t===9 || t===10 ? B.labels[k] : (t === 7 ? ['袋宽', '袋高'] : ['长 L', '宽 W', '高 H'])[i]),
+      field('dims', k, plate ? (spec.bag!==undefined?['袋宽','袋高'][i]:B.labels[k]) : t===9 || t===10 ? B.labels[k] : (t === 7 ? ['袋宽', '袋高'] : ['长 L', '宽 W', '高 H'])[i]),
     );
     if (t >= 6) {
       $('lockTools').hidden = true;
@@ -629,6 +643,11 @@
     const ready = !!m?.ready && !reason;
     for (const id of ['save3D', 'saveArt', 'play', 'progress', 'unfold', 'closeBox', 'spin', 'seeLock'])
       $(id).disabled = !ready;
+    const flatOnly=!!m?.flatPlate;
+    $('playbar').hidden=flatOnly;
+    if (flatOnly) $('play').disabled=true;
+    $('modelHeading').textContent=flatOnly?'展开材质预览':'折叠预览';
+    $('shotLabel').textContent=flatOnly?'展开材质':'当前折叠视图';
     $('unavailable').hidden = ready || !!reason;
     $('unavailable').textContent = '此参数组合的外轮廓未闭合，仅显示刀线。请调整尺寸或更换样式。';
   }
@@ -665,7 +684,12 @@
               if($('opt-'+key)) $('opt-'+key).value=B.fmt(p[key]);
             }
           }
-          if (m.product) {
+          if (m.plate) {
+            const source=m.plate.base.map(B.fmt).join(' × ');
+            $('netHint').textContent=m.flatPlate
+              ? '原展开 '+source+' mm。按整版缩放，含孔位和粘口。未配置装配顺序，可旋转查看展开材质。'
+              : '原尺寸 '+source+' mm · '+m.plate.mode+'。按原刀线联动，生产前请打样。';
+          } else if (m.product) {
             $('netHint').textContent=({cup:'杯壁扇形展开，搭接量按杯口计算，不含杯底和卷边。',
               label:'环标沿直身包覆，距底按容器底面计算。仅输出标签刀线。',
               band:'套长沿开口方向，宽、高按餐盒外尺寸加装配余量填写。'})[m.product];
@@ -687,7 +711,7 @@
               m.pouch.side ? '沿侧边对折，上下及另一侧热封。' : m.pouch.gusset?'底部沿三道折线折成 W 形，背膜图稿需倒置。':m.pouch.joined
               ? '沿底部压痕对折，背膜图稿需倒置。'
               : `前后膜间距 ${B.fmt(m.pouch.gap)} mm，易撕口填 0 可关闭。`;
-          $('precision').textContent = m.kit
+          $('precision').textContent = m.flatPlate ? '展开材质 · 未配置折叠' : m.kit
             ? ['','单片托盘','双片装配','三片装配'][m.kit.sheets.length] + ' · 结构示意'
             : m.pouch
               ? '充盈度仅影响成型预览'
@@ -714,7 +738,7 @@
         $('dieIcon').replaceChildren();
         $('netHint').hidden = true;
       } else $('netHint').hidden = p.slian < 6;
-      if (problem || !m?.ready) stop();
+      if (problem || !m?.ready || m.flatPlate) stop();
     }
     updateInspection();
     for (const id of ['plan', 'model']) {
@@ -1544,6 +1568,25 @@
     const raw = host.referenceData?.();
     if (raw) references = JSON.parse(raw).map(B.referenceSheet);
   } catch (_) { notice('本地参考刀线无法读取，参数化结构可正常使用。'); }
+  const plateFamilies=B.installPlates(references);
+  const plateStyles=new Map();
+  if (plateFamilies.length) {
+    const section=document.createElement('optgroup');
+    section.label='扩展刀模 · '+references.length;
+    for (const family of plateFamilies) {
+      section.append(new Option(family.name+' · '+family.styles.length,family.t));
+      for (const style of family.styles) plateStyles.set(style.sheet,style);
+    }
+    $('category').append(section);
+  }
+  function usePlate(style) {
+    const next=B.selectStyle(p,style);
+    if ($('reference').open) $('reference').close();
+    $('catalog').close();
+    if (B.currentStyle(p)!==style) applyParameters(next);
+    else if (style.sheet) notice('当前刀模已载入，点「重置」可恢复原尺寸。');
+  }
+  $('usePlate').onclick=()=>usePlate(plateStyles.get(reference));
   const referenceGroups = [...new Set(references.map(r=>r.group))];
   const refCategories = $('refCategories');
   for (const name of referenceGroups) {
@@ -1563,9 +1606,10 @@
     const button = event.currentTarget;
     button.disabled = true;
     try {
-      const options = {dims:plan.dims};
-      if (button.id==='refAI') await host.create(reference, options);
-      else await host.save(B.drawingSVG(reference,options), reference.title + '_二维参考.svg');
+      const options = {dims:plan.dims,bleed:plan.bleed};
+      const original=B.sketch(B.selectStyle(B.defaults,plateStyles.get(reference),true));
+      if (button.id==='refAI') await host.create(original, options);
+      else await host.save(B.drawingSVG(original,options), reference.title + '_刀模.svg');
     } catch (e) { $('refInfo').textContent = e.message; }
     finally { button.disabled = false; }
   };
@@ -1598,21 +1642,22 @@
         const keys={cut:'红色裁切',crease:'蓝色压痕',seal:'紫色热封',halfcut:'棕色半穿',perf:'绿色齿刀'};
         const source=sheet.group.startsWith('礼盒')?'Pacdora':'盒艺家';
         $('refInfo').textContent=source+' · '+sheet.dims.join(' × ')+' mm · '+Array.from(types,t=>keys[t]).join(' / ')+
-          '。固定尺寸，仅导出分段线稿'+(plan.dims?'和外尺寸':'')+'。不含出血和 3D，生产前请打样。';
+          '。使用刀模后可调尺寸、贴图、开窗和设置出血。'+
+          (plateStyles.get(sheet).spec.mode==='展开材质'?'支持展开材质预览，未配置折叠。':'支持'+plateStyles.get(sheet).spec.mode+'预览。');
         $('reference').showModal();
       };
       container.append(button);
       count++;
     }
-    $('catalogHint').textContent=(query?'全部分类':group.startsWith('礼盒')?'Pacdora':'盒艺家')+' · '+count+' 张固定尺寸参考图 · 点击预览或导出';
+    $('catalogHint').textContent=(query?'全部分类':group.startsWith('礼盒')?'Pacdora':'盒艺家')+' · '+count+' 款刀模 · 点击大图后可载入工作台';
     container.scrollTop=0;
   }
   function setLibraryMode(refs) {
     browsingRefs=refs;
     $('category').hidden=refs;
     refCategories.hidden=!refs;
-    $('toggleRefs').textContent=refs?'返回参数刀模':'二维参考 · '+references.length;
-    $('catalogTitle').textContent=refs?'二维参考':'选择包装结构';
+    $('toggleRefs').textContent=refs?'全部刀模':'扩展刀模 · '+references.length;
+    $('catalogTitle').textContent=refs?'扩展刀模 · 大图选模':'选择包装结构';
     $('query').placeholder=refs?'搜索名称或编号，如 微坑、风琴、362080':'搜索名称、结构缩写或样机编号';
   }
   $('toggleRefs').onclick=()=>{
@@ -1626,12 +1671,34 @@
     const query = $('query').value.trim().toLowerCase();
     if (browsingRefs) return showReferences(query);
     if (!query && $('category').selectedIndex < 0) $('category').value = p.slian;
-    const groups = query ? B.families : [B.families[Number($('category').value)]];
+    const groups = query ? [...plateFamilies,...B.families.filter(f=>!f.plates)] : [B.families[Number($('category').value)]];
+    const exact=/^\d{5,}$/.test(query) && references.some(s=>s.title.endsWith(' '+query));
     const current = B.currentStyle(p);
     $('templates').replaceChildren();
     let lastHeading = '', n = 0;
     for (const { name, styles } of groups)
       for (const style of styles) {
+        if (style.sheet) {
+          if (exact && !style.label.endsWith(' '+query)) continue;
+          if (query && !query.split(/\s+/).every(word=>(name+style.label).toLowerCase().includes(word))) continue;
+          if (lastHeading!==name) {
+            const title=document.createElement('h3');
+            title.textContent='扩展刀模 · '+name;
+            lastHeading=name;
+            $('templates').append(title);
+          }
+          const button=document.createElement('button');
+          button.dataset.style=style.id;
+          button.dataset.plate=style.label;
+          button.setAttribute('aria-pressed',style===current);
+          button.innerHTML=thumbnail(style.sheet)+'<span><strong></strong><small></small></span>';
+          button.querySelector('strong').textContent=style.label;
+          button.querySelector('small').textContent=style.spec.mode+' · '+style.sheet.dims.join(' × ')+' mm';
+          button.onclick=()=>usePlate(style);
+          $('templates').append(button);
+          n++;
+          continue;
+        }
         const section = sections[style.t]?.filter(([, first]) => first <= style.j).pop()?.[0] || '';
         const department = departments.find(([, ids]) => ids.includes(style.t))[0];
         const terms = (name + style.label + section + department + (related[style.id] || '') +
@@ -1672,10 +1739,9 @@
     if (query) $('category').selectedIndex = -1;
     const matches=references.filter(s=>query && (/^\d+$/.test(query) ?
       s.title.endsWith(' '+query) : query.split(/\s+/).every(word=>s.title.includes(word))));
-    $('toggleRefs').textContent='二维参考 · '+(matches.length || references.length);
+    $('toggleRefs').textContent='扩展刀模 · '+(matches.length || references.length);
     $('catalogHint').textContent = n
       ? `${query ? '全部分类' : groups[0].name} · ${n} 款　选择后保留图稿`
-      : matches.length ? '找到 '+matches.length+' 张固定尺寸刀线，点右上「二维参考」查看。'
       : '没有找到结构，试试“抽屉”或“0202”。';
     $('templates').scrollTop = 0;
   }
@@ -1690,6 +1756,7 @@
     $('query').value = '';
     showTemplates();
     $('catalog').showModal();
+    if (!compactPicker.matches) $('category').selectedOptions[0]?.scrollIntoView({block:'nearest'});
     $('templates').querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
   };
   $('closeCatalog').onclick = () => $('catalog').close();
