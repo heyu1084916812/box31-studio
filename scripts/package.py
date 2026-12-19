@@ -10,6 +10,13 @@ html=re.sub(r'<script src="([\w.-]+)"></script>',replace,html)
 assert len(hashes)==15
 html=html.replace('default-src \'self\';',"default-src 'none'; script-src "+' '.join(hashes)+';')
 html=re.sub(r'<link rel="stylesheet" href="style.css"\s*/?>',lambda m:'<style>'+(panel/'style.css').read_text(encoding='utf8')+'</style>',html);assert '<style>' in html
+# Optional local plates remain outside source control and executable code.
+refs = panel/'refs.json'
+if refs.is_file():
+    import json
+    raw = refs.read_text(encoding='utf8')
+    assert isinstance(json.loads(raw), list) and '<' not in raw
+    html = html.replace('id="referenceData"></script>', 'id="referenceData">'+raw+'</script>')
 single.write_text(html,encoding='utf8',newline='\n')
 with zipfile.ZipFile(root/'盒型工作台_Illustrator扩展与本地版.zip','w',zipfile.ZIP_DEFLATED) as z:
     for p in [single,root/'使用说明.md',root/'安装到Illustrator.cmd',*panel.rglob('*')]:

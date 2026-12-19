@@ -6,6 +6,8 @@
     cut: { color: '#e14b43', width: 1.2, dash: [] },
     crease: { color: '#277bdb', width: 1.2, dash: [5, 3] },
     seal: { color: '#8338aa', width: 1.2, dash: [2, 2] },
+    halfcut: { color: '#b25b16', width: 1.2, dash: [6, 2, 1, 2] },
+    perf: { color: '#008076', width: 1.2, dash: [3, 2] },
     bleed: { color: '#008566', width: 1, dash: [7, 3, 1, 3] },
     dimension: { color: '#64748b', width: 0.65, dash: [] },
   };
@@ -128,6 +130,23 @@
     if (!m.product) measure(m.w + gap, m.ys[1], m.ys[1] - m.ys[0], true);
     return { list, labels };
   }
+  // Local, fixed-size reference plates contain numeric geometry only.
+  // Never interpret imported data as SVG markup, scripts or fold instructions.
+  function referenceSheet([group,title,segments]) {
+    if (![group,title].every(s=>typeof s==='string' && s.length<=60 && !/[<>&"'/\\]/.test(s)) ||
+        !Array.isArray(segments) || !segments.length || segments.length>5000) throw Error('参考刀线格式有误');
+    const list = segments.map(([type,...v])=>{
+      if (!['cut','crease','halfcut','perf','seal'].includes(type) || ![4,8].includes(v.length) ||
+          !v.every(n=>Number.isFinite(n) && Math.abs(n)<10000)) throw Error('参考线段格式有误');
+      const a=v.slice(0,2), b=v.slice(2,4);
+      return {type,closed:false,ps:[[a,a,v.length===8?v.slice(4,6):a],[b,v.length===8?v.slice(6):b,b]]};
+    });
+    const [l,t,r,b] = B.bounds(list), w=r-l, h=b-t;
+    if (!(w>0 && h>0 && w<5400 && h<5400)) throw Error('参考图尺寸超出范围');
+    for (const it of list) it.ps=it.ps.map(pt=>pt.map(([x,y])=>[x-l,y-t]));
+    return {group,title,list,w,h,product:'reference',xs:[],dims:[+B.fmt(w),+B.fmt(h)]};
+  }
+  B.referenceSheet = referenceSheet;
   function drawing(m, { dims = true, bleed = 0 } = {}) {
     const { list, labels } = dims ? dimensions(m, bleed) : { list: [], labels: [] };
     for (const { type, ps, closed } of m.list) {

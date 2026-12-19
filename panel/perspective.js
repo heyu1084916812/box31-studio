@@ -66,8 +66,8 @@
         float textureScale=finish.z;
         if(seals.x>0.){
           vec2 dist=min(uv,sheet-uv);
-          if(dist.x<seals.x || dist.y<seals.x || abs(uv.x-seals.y)<seals.x ||
-             abs(sheet.x-uv.x-seals.y)<seals.x) textureScale+=.13;
+          if(dist.y<seals.x || (seals.y<0. ? dist.x < -seals.y :
+             min(dist.x,min(abs(uv.x-seals.y),abs(sheet.x-uv.x-seals.y)))<seals.x)) textureScale+=.13;
           if(seals.w>0.){
             float dy=min(abs(dist.y-seals.z),abs(dist.y-seals.z-seals.w));
             if(dy<2.) color*=1.+.24*cos(dy*4.)*(1.-dy*.5);
@@ -120,7 +120,7 @@
   }
   function gloss(m, f, frame, side) {
     if (!f.solid) return B.sheen(m.stock, f, frame, side);
-    const d = f.n.reduce((s, v, i) => s + v * (frame.cam[i] * 0.92 - frame.right[i] * 0.39), 0);
+    const d = f.n.reduce((s, v, i) => s + v * frame.half[i], 0);
     return 0.45 * Math.pow(Math.abs(d), 42);
   }
   function studio(m, frame) {
@@ -133,7 +133,7 @@
       frame.intensity * (p.windowFilm === 2 ? 0.55 : 0.96),
     ];
     const rect = m.windowCut && p.windowFilm ? B.bounds([m.windowCut]) : [-1, -1, -1, -1];
-    const seals = m.pouch ? [p.seal, p.bagW, p.zipY, p.zipper ? p.zipW : 0] : [0, 0, 0, 0];
+    const seals = m.pouch ? [p.seal, m.pouch.fin ? -m.pouch.fin : m.pouch.side ? 0 : p.bagW, p.zipY, p.zipper ? p.zipW : 0] : [0, 0, 0, 0];
     return { finish, rect, seals };
   }
   function mesh(W, H, frame, sorted, mark, t, m) {
@@ -284,7 +284,7 @@
       else gl.disable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.uniform1i(u.processID, m.effect?.kind || 0);
-      gl.uniform1f(u.angle, frame.cam[0] * 5 + frame.cam[1] * 3);
+      gl.uniform1f(u.angle, frame.half[0] * 5 + frame.half[1] * 3);
       if (atlas !== lastAtlas) {
         upload(0, B.previewCrop({ ...m, atlas }));
         if (m.effect) upload(2, m.effect.plate);
@@ -377,7 +377,7 @@
         out = buffer.data;
       const zbuf = sorted[0]?.uv ? new Float32Array(width * height) : null;
       const kind = m.effect?.kind,
-        angle = frame.cam[0] * 5 + frame.cam[1] * 3;
+        angle = frame.half[0] * 5 + frame.half[1] * 3;
       const { finish, rect: win, seals } = studio(m, frame);
       const bell = (x) => Math.exp(-x * x);
       const [rx, ry, depth] = B.surface(m.stock, frame);
@@ -473,7 +473,8 @@
                   if (seals[0]) {
                     const x = Math.min(u, m.w - u),
                       y = Math.min(v, m.h - v);
-                    if (Math.min(x, y, Math.abs(u - seals[1]), Math.abs(m.w - u - seals[1])) < seals[0])
+                    if (y<seals[0] || (seals[1]<0 ? x < -seals[1] :
+                        Math.min(x, Math.abs(u-seals[1]), Math.abs(m.w-u-seals[1])) < seals[0]))
                       textureScale += 0.13;
                     const dy = Math.min(Math.abs(y - seals[2]), Math.abs(y - seals[2] - seals[3]));
                     if (seals[3] && dy < 2) factor *= 1 + 0.24 * Math.cos(dy * 4) * (1 - dy * 0.5);

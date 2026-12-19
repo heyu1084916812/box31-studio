@@ -15,7 +15,7 @@ var Box31Host = (function () {
             function xy(q){return [rect[0]+(margin+q[0])*mm,rect[1]-(margin+q[1])*mm];}
             var art=doc.layers[0];art.name='图稿';
             var fold=doc.layers.add(),cut=doc.layers.add();cut.name=cutName;fold.name=creaseName;
-            var layers={cut:cut,crease:fold}, names={seal:sealName,dimension:dimName,bleed:bleedName};
+            var layers={cut:cut,crease:fold}, names={halfcut:'盒型工作台 · 半穿',perf:'盒型工作台 · 齿刀',seal:sealName,dimension:dimName,bleed:bleedName};
             var pens=data.pens||{cut:{width:1.2,dash:[]},crease:{width:1.2,dash:[5,3]},seal:{width:1.2,dash:[2,2]}};
             var inks={cut:color(225,75,67),crease:color(39,123,219),seal:color(131,56,170)};
             for(var key in pens)if(pens[key].color){
@@ -63,7 +63,7 @@ var Box31Host = (function () {
             for(i=0;i<doc.layers.length;i++){
                 ly=doc.layers[i];
                 var cut=ly.name===cutName||ly.name==='刀线图层';
-                if(cut||ly.name===creaseName||ly.name===sealName||ly.name===dimName||ly.name===bleedName||ly.name==='标注图层')layers.push(ly);
+                if(cut||ly.name==='盒型工作台 · 半穿'||ly.name==='盒型工作台 · 齿刀'||ly.name===creaseName||ly.name===sealName||ly.name===dimName||ly.name===bleedName||ly.name==='标注图层')layers.push(ly);
                 if(cut&&mode==='auto')cuts.push(ly);
             }
             if(cuts.length>1)throw Error('检测到多个刀线图层，请仅保留一个专用层名，或改用画板截取。');

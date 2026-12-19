@@ -10,8 +10,8 @@ const extent = (face, axis) => [
   Math.max(...face.poly.map((q) => q[axis])),
 ];
 const styles = B.families.flatMap((f) => f.styles);
-assert.equal(styles.length, 75);
-assert.equal(new Set(styles.map((s) => s.id)).size, 75);
+assert.equal(styles.length, 85);
+assert.equal(new Set(styles.map((s) => s.id)).size, 85);
 for (const style of styles) {
   const p = B.selectStyle(B.defaults, style),
     m = B.sketch(p);
@@ -25,7 +25,7 @@ function check(p) {
     o = B.outline(m),
     svg = B.svg(m);
   assert(o.ratio > 0.1);
-  assert.equal(o.rings.length, (m.kit?.sheets.length || m.pouch?.sheets.length || 1) + m.slots.length);
+  assert.equal(o.rings.length, (m.kit?.sheets.length || m.pouch?.sheets.length || 1) + m.slots.length + Number(!!m.windowCut));
   assert.equal((svg.match(/<path /g) || []).length, m.list.length);
   assert(!/NaN|Infinity/.test(svg));
   assert(B.bounds(m.list).every((n, i) => near(n, [0, 0, m.w, m.h][i])));
@@ -60,6 +60,8 @@ function check(p) {
   nets++;
   return m;
 }
+for (let kitStyle=9;kitStyle<=16;kitStyle++) check({slian:8,kitStyle});
+for (const pouchStyle of [4,5]) check({slian:7,pouchStyle});
 for (const kitStyle of [0, 1, 2])
   for (const kitGauge of [0.5, 1.5, 2]) {
     const m = check({ slian: 8, kitStyle, kitGauge }),

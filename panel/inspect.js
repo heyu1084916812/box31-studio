@@ -67,7 +67,16 @@
         for (const it of m.list) if (it.type === 'cut' && it.part === cover.name) trace(it);
       } else if (key === 'sleeveTab') {
         xray = true;
-        box(cover.l, cover.ys[4], cover.r, cover.b);
+        const strip = m.kit.sheets[2];
+        if (strip) box(strip.xs[4],strip.y,strip.xs[5],strip.y+strip.h);
+        else box(cover.l, cover.ys[4], cover.r, cover.b);
+      } else if (key==='collarRise') {
+        const strip = m.kit.sheets[2];
+        box(strip.x,strip.y,strip.x+strip.w,strip.y+p.collarRise);
+      } else if (key==='cordD' || key==='tieWidth') {
+        for (const slot of m.slots) trace(slot,true);
+      } else if (key==='beltWidth' || key==='doorGap') {
+        for (const it of m.list) if (it.type==='cut' && it.part===cover.name) trace(it);
       } else if (axis === 0 || axis === 1) {
         xray = true;
         if (axis === 0) for (const y of [a, b]) line(l, y, r, y);
@@ -150,7 +159,7 @@
                 box(x - d, v - d, x + d, v + d);
               }
         const tag =
-          key === 'seal'
+          key === 'finWidth' ? 'fin' : key === 'seal'
             ? 'seal'
             : key.startsWith('zip')
               ? 'zip'

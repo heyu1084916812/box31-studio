@@ -76,6 +76,47 @@
     $('undo').disabled = !history.length;
     $('redo').disabled = !future.length;
   }
+  const sidebar = document.querySelector('aside');
+  const shortcuts = all('#sectionLinks button');
+  let sectionTarget;
+  function markSection() {
+    const edge = $('sectionLinks').getBoundingClientRect().bottom + 5;
+    if (sectionTarget && Math.abs(sidebar.scrollTop-sectionTarget.scroll)>1) sectionTarget=null;
+    const atEnd = sidebar.scrollTop>0 && sidebar.scrollTop + sidebar.clientHeight >= sidebar.scrollHeight - 1;
+    const current = sectionTarget?.button || shortcuts.slice().reverse().find((b) =>
+      atEnd || $(b.dataset.section).getBoundingClientRect().top <= edge);
+    for (const b of shortcuts) b.setAttribute('aria-current', b === (current || shortcuts[0]) ? 'location' : 'false');
+  }
+  for (const b of shortcuts) b.onclick = () => {
+    sidebar.scrollTop += $(b.dataset.section).getBoundingClientRect().top -
+      $('sectionLinks').getBoundingClientRect().bottom;
+    sectionTarget={button:b,scroll:sidebar.scrollTop};
+    markSection();
+  };
+  sidebar.addEventListener('focusin', e=>{
+    if (e.target.closest('section')) {
+      sectionTarget={button:shortcuts.slice().reverse().find(b=>$(b.dataset.section).contains(e.target))||shortcuts[0],
+        scroll:sidebar.scrollTop};
+      markSection();
+    }
+  });
+  sidebar.addEventListener('scroll', markSection, {passive:true});
+  // Rebuilding the form can temporarily shrink the scroll range to zero.
+  // Restore the control under the pointer, even if other rows came and went.
+  function rebuildSidebar(reset) {
+    const active = document.activeElement;
+    const id = sidebar.contains(active) && active.id;
+    const y = id && active.getBoundingClientRect().top;
+    const scroll = sidebar.scrollTop;
+    form();
+    const next = id && $(id);
+    if (reset) { sectionTarget=null; sidebar.scrollTop = 0; }
+    else if (next && next.getClientRects().length) {
+      if (active !== next) next.focus({ preventScroll: true });
+      sidebar.scrollTop += next.getBoundingClientRect().top - y;
+    } else sidebar.scrollTop = scroll;
+    markSection();
+  }
   function applyParameters(next, record = true, reset = false) {
     const geometry = B.dieChanged(p, next),
       switched = B.currentStyle(p) !== B.currentStyle(next);
@@ -87,15 +128,14 @@
       stop();
       resetView();
       resetPlan();
-      document.querySelector('aside').scrollTop = 0;
     }
-    form();
+    rebuildSidebar(switched || reset);
     if (old.kdhxin !== p.kdhxin && p.slian === 2 && p.zzhd2 >= 0.8 && [3, 4].includes(p.hegk3))
       notice('厚板吊孔已改用可闭合的右盖方向。');
     if (geometry || dirty || !m || old.fillLevel !== p.fillLevel || old.windowFilm !== p.windowFilm) refresh();
     else {
       // Tint/finish changes reuse the uploaded sheet and keep AI capture bound.
-      m.p = { ...p };
+      m.p = m.pouch?.fin ? { ...p, zipper:0,hang:0,tear:0,bagRadius:0 } : { ...p };
       m.stock = B.stockOf(p);
       schedule();
     }
@@ -348,7 +388,7 @@
       j = p[key];
     for (const id of ['structure', 'dims', 'basic', 'advanced', 'opening']) $(id).replaceChildren();
     const open = t === 0 ? 'hzkc2' : t <= 2 ? 'hzkc' : t === 7 ? 'bagWindow' : '';
-    const fixed = t === 8 && [3, 4].includes(j);
+    const fixed = t === 8 && [3, 4, 16].includes(j);
     const cross = (t === 1 || t === 2) && p.windowShape === 3;
     $('moveHint').hidden = !fixed && (!open || !p[open]);
     if (open) field('opening', open, null, true);
@@ -392,7 +432,7 @@
       $('lockTools').hidden = true;
       const [basic, advanced] = B.catalogFields(p);
       $('extra').hidden=!advanced.length;
-      basic.forEach((k) => field('basic', k));
+      basic.forEach((k) => field('basic', k, k==='seal' && p.pouchStyle===5 ? '上下封宽 K1' : null));
       advanced.forEach((k) => field('advanced', k, null, !!B.options[k]));
       $('basic').classList.toggle('three', basic.length === 3);
       $('basic').classList.toggle('one', basic.length === 1);
@@ -623,7 +663,8 @@
               band:'套长沿开口方向，宽、高按餐盒外尺寸加装配余量填写。'})[m.product];
           } else if (m.kit) {
             const [, outer] = m.kit.sheets;
-            $('netHint').textContent =
+            $('netHint').textContent = !outer ? '单片托盘 · 四角粘耳成型' :
+              m.kit.sheets.length===3 ? '从左到右为底托、上盖和内围条。' :
               `左：底托 · 右：${outer.name} ${B.fmt(outer.w)} × ${B.fmt(outer.h)} mm` +
               (p.kitStyle === 0 && !p.lidDrop ? ` · 自动盖深 ${B.fmt(outer.depth)} mm` : '');
           } else if (m.panels) {
@@ -634,11 +675,12 @@
             const widths = m.wrap.ends.slice(0, 2).map((f) => B.fmt(Math.abs(f.tip - f.root)));
             $('netHint').textContent = `填 0 自动计算：端墙 ${widths[1]} · 副摇盖 ${widths[0]} mm`;
           } else if (m.pouch)
-            $('netHint').textContent = m.pouch.gusset?'底部沿三道折线折成 W 形，背膜图稿需倒置。':m.pouch.joined
+            $('netHint').textContent = m.pouch.fin ? '正面居中，两侧在背面中封。背窗位于中封一侧。' :
+              m.pouch.side ? '沿侧边对折，上下及另一侧热封。' : m.pouch.gusset?'底部沿三道折线折成 W 形，背膜图稿需倒置。':m.pouch.joined
               ? '沿底部压痕对折，背膜图稿需倒置。'
               : `前后膜间距 ${B.fmt(m.pouch.gap)} mm，易撕口填 0 可关闭。`;
           $('precision').textContent = m.kit
-            ? '双片装配 · 结构示意'
+            ? ['','单片托盘','双片装配','三片装配'][m.kit.sheets.length] + ' · 结构示意'
             : m.pouch
               ? '充盈度仅影响成型预览'
               : m.product ? "参考尺寸 · 生产前请打样" : m.panels || m.wrap
@@ -781,13 +823,13 @@
   let narrow = innerWidth <= 980;
   window.addEventListener('resize', () => {
     if (narrow !== innerWidth <= 980) {
-      document.querySelector('aside').scrollTop = 0;
       narrow = !narrow;
       setMode(narrow ? (mode === 'both' ? 'flat' : mode) : lastWide);
     }
     schedule();
   });
   const observer = new ResizeObserver(schedule);
+  new ResizeObserver(markSection).observe(sidebar);
   observer.observe($('plan'));
   observer.observe($('model'));
   function resetPlan() {
@@ -881,6 +923,17 @@
   $('intensity').oninput = () => {
     view.intensity = Number($('intensity').value) / 100;
     $('intensityValue').textContent = $('intensity').value + '%';
+    schedule();
+  };
+  $('resetLight').onclick = () => {
+    for (const id of ['lamp','elevation','intensity']) {
+      $(id).value = $(id).defaultValue;
+      $(id).oninput();
+    }
+  };
+  $('elevation').oninput = () => {
+    view.elevation = Number($('elevation').value);
+    $('elevationValue').textContent = view.elevation + '°';
     schedule();
   };
   $('lamp').oninput = () => {
@@ -1187,7 +1240,7 @@
     group.hidden = p.slian !== 8;
     group.replaceChildren();
     if (group.hidden) return;
-    for (const part of ['底托', ['上盖', '外套', '书壳'][B.kitBase[p.kitStyle]]]) {
+    for (const part of B.kitParts(p.kitStyle)) {
       const patch = art.patches[part],
         row = document.createElement('div'),
         pick = document.createElement('button');
@@ -1397,7 +1450,7 @@
     if (!e.target.closest('#export')) menu(false);
   });
   window.onkeydown = (e) => {
-    if ($('catalog').open || $('guide').open) return;
+    if ($('catalog').open || $('reference').open || $('guide').open) return;
     if (e.key === 'Escape') {
       menu(false);
       document.body.classList.remove('focus3d');
@@ -1416,7 +1469,7 @@
     const paths = model.list
       .map(
         (it) =>
-          `<path d="${B.path(it)}" stroke="${it.type === 'cut' ? '#ca433b' : it.type === 'seal' ? '#8338aa' : '#3374bf'}" vector-effect="non-scaling-stroke" stroke-width="0.95"/>`,
+          `<path d="${B.path(it)}" stroke="${B.pens[it.type].color}" vector-effect="non-scaling-stroke" stroke-width="0.95"/>`,
       )
       .join('');
     return `<svg aria-hidden="true" fill="none" viewBox="-4 -4 ${model.w + 8} ${model.h + 8}">${paths}</svg>`;
@@ -1447,8 +1500,117 @@
   const sizePicker = () => { $('category').size = compactPicker.matches ? 1 : 17; };
   compactPicker.addEventListener('change', sizePicker);
   sizePicker();
+  // A sample number is a search aid for a related structure, not a
+  // promise that the source sample and a local die are interchangeable.
+  const related = {
+    '0-0':'roll end tray 飞机盒 一体成型 外插',
+    '0-10':'微坑安全扣',
+    '1-0':'反插盒 直插盒 异向 同向 rte ste 10001003 10001002',
+    '1-3':'吊口挂盒',
+    '2-0':'ttab ttslb 自动锁底 自动扣底 102010',
+    '3-0':'手提礼箱 纸杯蛋糕 121111',
+    '3-7':'穿绳 615314',
+    '6-0':'fefco rsc','6-1':'fefco','6-2':'fefco','6-3':'平板纸箱',
+    '7-2':'doypack','7-5':'中封枕形袋 pillow',
+    '8-0':'带盖棋盘游戏盒 桌游 甜品盒 16001001 16016001 160160 360010 366012 161012',
+    '8-1':'硬质抽屉 滑动惊喜礼盒 362010 603651 12802001 36021001 36201103',
+    '8-2':'折叠书型 翻盖珠宝盒 15001103 15001104 361010',
+    '8-3':'带窗甜品盒 芭比 10263002 102630 10001402',
+    '8-4':'抽屉式袖套香水盒 362011',
+    '8-5':'磁性礼品盒 磁性礼盒 翻盖式桌游 361011 36101105 36101102 603652',
+    '8-6':'鞋包装盒 160031','8-7':'全包 天地盖',
+    '8-8':'抽屉式珠宝盒 36201104','8-9':'双开门硬质礼盒 珠宝 362080 362081 36208001',
+    '8-10':'定制套筒礼盒 定制礼品套盒 603675 603674',
+    '8-11':'开口 展示盒 陈列','8-12':'手柄 绳孔 615314',
+    '8-13':'蝴蝶结 丝带 615310 615301 615302 615304',
+    '8-14':'精装平口天地盖','8-16':'带窗甜品盒',
+  };
+  let references = [], browsingRefs = false, reference = null;
+  try {
+    const raw = host.referenceData?.();
+    if (raw) references = JSON.parse(raw).map(B.referenceSheet);
+  } catch (_) { notice('本地参考刀线无法读取，参数化结构可正常使用。'); }
+  const referenceGroups = [...new Set(references.map(r=>r.group))];
+  const refCategories = $('refCategories');
+  for (const name of referenceGroups) {
+    const count = references.filter(r=>r.group===name).length;
+    refCategories.add(new Option(name+' · '+count,name));
+  }
+  const sizeReferencePicker=()=>{refCategories.size=compactPicker.matches?1:Math.max(2,referenceGroups.length);};
+  compactPicker.addEventListener('change',sizeReferencePicker);
+  refCategories.onchange=()=>{
+    $('query').value='';
+    showTemplates();
+  };
+  $('toggleRefs').hidden = !references.length;
+  $('refAI').hidden = !host.active;
+  $('closeRef').onclick = $('backRef').onclick = () => $('reference').close();
+  $('refSVG').onclick = $('refAI').onclick = async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const options = {dims:plan.dims};
+      if (button.id==='refAI') await host.create(reference, options);
+      else await host.save(B.drawingSVG(reference,options), reference.title + '_二维参考.svg');
+    } catch (e) { $('refInfo').textContent = e.message; }
+    finally { button.disabled = false; }
+  };
+  function showReferences(query) {
+    let group='', count=0;
+    const container = $('templates');
+    container.replaceChildren();
+    sizeReferencePicker();
+    if (query) refCategories.selectedIndex=-1;
+    else if (refCategories.selectedIndex<0) refCategories.selectedIndex=0;
+    const exact = /^\d+$/.test(query) && references.some(s=>s.title.endsWith(' '+query));
+    for (const sheet of references) {
+      if (exact && !sheet.title.endsWith(' '+query)) continue;
+      if (!query && sheet.group!==refCategories.value) continue;
+      if (!query.split(/\s+/).every(q=>(sheet.group + sheet.title).toLowerCase().includes(q))) continue;
+      if (group!==sheet.group) {
+        const title = document.createElement('h3');
+        title.textContent=group=sheet.group;
+        container.append(title);
+      }
+      const button = document.createElement('button');
+      button.innerHTML=thumbnail(sheet)+'<span><strong></strong><small></small></span>';
+      button.querySelector('strong').textContent=sheet.title;
+      button.querySelector('small').textContent=sheet.dims.join(' × ')+' mm';
+      button.onclick=()=>{
+        reference=sheet;
+        $('refTitle').textContent=sheet.title;
+        $('refPreview').innerHTML=thumbnail(sheet);
+        const types=new Set(sheet.list.map(it=>it.type));
+        const keys={cut:'红色裁切',crease:'蓝色压痕',seal:'紫色热封',halfcut:'棕色半穿',perf:'绿色齿刀'};
+        const source=sheet.group.startsWith('礼盒')?'Pacdora':'盒艺家';
+        $('refInfo').textContent=source+' · '+sheet.dims.join(' × ')+' mm · '+Array.from(types,t=>keys[t]).join(' / ')+
+          '。固定尺寸，仅导出分段线稿'+(plan.dims?'和外尺寸':'')+'。不含出血和 3D，生产前请打样。';
+        $('reference').showModal();
+      };
+      container.append(button);
+      count++;
+    }
+    $('catalogHint').textContent=(query?'全部分类':group.startsWith('礼盒')?'Pacdora':'盒艺家')+' · '+count+' 张固定尺寸参考图 · 点击预览或导出';
+    container.scrollTop=0;
+  }
+  function setLibraryMode(refs) {
+    browsingRefs=refs;
+    $('category').hidden=refs;
+    refCategories.hidden=!refs;
+    $('toggleRefs').textContent=refs?'返回参数刀模':'二维参考 · '+references.length;
+    $('catalogTitle').textContent=refs?'二维参考':'选择包装结构';
+    $('query').placeholder=refs?'搜索名称或编号，如 微坑、风琴、362080':'搜索名称、结构缩写或样机编号';
+  }
+  $('toggleRefs').onclick=()=>{
+    setLibraryMode(!browsingRefs);
+    const words=$('query').value.trim().toLowerCase().split(/\s+/);
+    if (!browsingRefs || !references.some(s=>words.every(q=>(s.group+s.title).toLowerCase().includes(q))))
+      $('query').value='';
+    showTemplates();
+  };
   function showTemplates() {
     const query = $('query').value.trim().toLowerCase();
+    if (browsingRefs) return showReferences(query);
     if (!query && $('category').selectedIndex < 0) $('category').value = p.slian;
     const groups = query ? B.families : [B.families[Number($('category').value)]];
     const current = B.currentStyle(p);
@@ -1458,7 +1620,7 @@
       for (const style of styles) {
         const section = sections[style.t]?.filter(([, first]) => first <= style.j).pop()?.[0] || '';
         const department = departments.find(([, ids]) => ids.includes(style.t))[0];
-        const terms = (name + style.label + section + department +
+        const terms = (name + style.label + section + department + (related[style.id] || '') +
           (style.label.includes('吊孔') ? '挂孔 吊卡' : '')).toLowerCase();
         if (query && style.id !== query && !query.split(/\s+/).every((word) => terms.includes(word))) continue;
         const heading = query ? name : section;
@@ -1470,8 +1632,13 @@
         n++;
         const next = B.selectStyle(p, style),
           button = document.createElement('button');
-        let model,
-          hint = '';
+        let model, hint = /^\d{5,}$/.test(query) ? '相近结构 · 请核对刀线' : '';
+        if (style.id==='1-0' && /反插|异向|rte/.test(query)) next.schxin=1;
+        if (style.id==='1-0' && /直插|同向|ste/.test(query)) next.schxin=0;
+        if (style.id==='2-0' && /自动|ttab/.test(query)) next.kdhxin=5;
+        if (style.id==='2-0' && /ttslb/.test(query)) next.kdhxin=2;
+        if (style.t===1 && next.schxin!==p.schxin) hint=B.options.schxin[next.schxin];
+        if (style.t===2 && next.kdhxin!==p.kdhxin) hint=B.options.kdhxin[next.kdhxin];
         try {
           model = B.sketch(next);
           if (next.hzcd2 !== p.hzcd2) hint = `长度改为 ${B.fmt(next.hzcd2)} mm`;
@@ -1484,13 +1651,17 @@
         button.innerHTML = `${thumbnail(model)}<span><strong>${style.label}</strong><small>${hint || (query ? name + ' · ' : '') + (model.printDims || model.dims).map(B.fmt).join(' × ') + ' mm'}</small></span>`;
         button.onclick = () => {
           $('catalog').close();
-          if (style !== current) applyParameters(next);
+          if (style !== current || B.dieChanged(p,next)) applyParameters(next);
         };
         $('templates').append(button);
       }
     if (query) $('category').selectedIndex = -1;
+    const matches=references.filter(s=>query && (/^\d+$/.test(query) ?
+      s.title.endsWith(' '+query) : query.split(/\s+/).every(word=>s.title.includes(word))));
+    $('toggleRefs').textContent='二维参考 · '+(matches.length || references.length);
     $('catalogHint').textContent = n
       ? `${query ? '全部分类' : groups[0].name} · ${n} 款　选择后保留图稿`
+      : matches.length ? '找到 '+matches.length+' 张固定尺寸刀线，点右上「二维参考」查看。'
       : '没有找到结构，试试“抽屉”或“0202”。';
     $('templates').scrollTop = 0;
   }
@@ -1500,6 +1671,7 @@
   };
   $('query').oninput = showTemplates;
   $('library').onclick = () => {
+    setLibraryMode(false);
     $('category').value = p.slian;
     $('query').value = '';
     showTemplates();

@@ -156,7 +156,7 @@
   function sheen(stock, f, frame, side) {
     if (!stock) return 0;
     const h = f.n.reduce(
-      (s, n, i) => s + n * (frame.cam[i] * 0.914 - frame.right[i] * 0.355 + frame.down[i] * 0.196),
+      (s, n, i) => s + n * frame.half[i],
       0,
     );
     return (

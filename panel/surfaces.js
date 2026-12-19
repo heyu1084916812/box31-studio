@@ -20,20 +20,23 @@
   }
   B.puffed = (m, fill) => {
     const { bagW: W, bagH: H, seal, zipper, zipY, zipW, hang, holeY, filmGauge } = m.p;
+    const {fin,side} = m.pouch;
     const top = Math.max(seal, zipper ? zipY + zipW : 0, hang ? holeY + (hang === 2 ? 9 : 6) : 0);
     const bottom = H - (m.pouch.joined ? 0 : seal);
-    const width = W - 2 * seal,
+    const left = fin ? 0 : seal, right = fin || side ? W : W-seal;
+    const width = right-left,
       height = bottom - top;
     const g = m.pouch.gusset;
     const depth = Math.min(width, height) * 0.136 * fill;
     const edges = [];
-    const xs = grid(W, seal, W - seal, 32),
+    const xs = grid(W, left, right, 32),
       ys = grid(H, top, bottom, 34);
+    if (fin) xs[xs.length>>1] = W/2;
     const faces = [];
     for (const back of [false, true]) {
       const rows = ys.map((y) =>
         xs.map((x) => {
-          const a = Math.min(1, Math.max(0, (x - seal) / width));
+          const a = Math.min(1, Math.max(0, (x - left) / width));
           const b = Math.min(1, Math.max(0, (y - top) / height));
           const sx = sin(pi * a),
             sy = sin(pi * b);
@@ -47,8 +50,8 @@
           const X = x - (((a - 0.5) * depth * depth) / width) * (1.1 + 0.8 * sy);
           const Y = y - (((b - 0.5) * depth * depth) / height) * (1.1 + 0.9 * sx);
           return {
-            point: [X, Y, back ? -z - filmGauge * ((m.pouch.joined ? 1 - y / H : 1) + (g ? 1 : 0)) : z],
-            uv: !back ? [x, y] : m.pouch.joined ? [x, m.h - y] : [m.w - x, y],
+            point: [X+m.xs[0], Y, back ? -z - filmGauge * ((side ? 1-x/W : fin ? 2*Math.min(x,W-x)/W : m.pouch.joined ? 1 - y / H : 1) + (g ? 1 : 0)) : z],
+            uv: !back ? [x+m.xs[0], y] : m.pouch.joined ? [x, m.h - y] : [m.w - x, y],
           };
         }),
       );
@@ -69,12 +72,26 @@
           const face = tile(
             m,
             corners.map((q) => q.point),
-            corners.map((q) => q.uv),
+            corners.map((q) => fin && back ?
+              [(xs[j]<=W/2 ? m.xs[0] : m.xs[1]+W) - (m.w-q.uv[0]), q.uv[1]] : q.uv),
             back ? '背膜' : '正膜',
           );
           if (corners.every((q) => q.normal)) face.normals = corners.map((q) => q.normal);
           faces.push(face);
         }
+      // Carry both UV strips out along the curved rear centre line.
+      if (fin && back) for (let i=1;i<rows.length;i++) {
+        const mid=xs.length>>1;
+        for (const dir of [-1,1]) {
+          const edge=dir<0 ? fin : m.w-fin;
+          const strip=[ [i-1,0],[i-1,fin],[i,fin],[i,0] ];
+          if (dir<0) strip.reverse();
+          faces.push(tile(m,strip.map(([row,d])=>{
+            const [x,y,z]=rows[row][mid].point;
+            return [x+dir*filmGauge*d/(2*fin), y,z-d];
+          }),strip.map(([row,d])=>[edge+dir*d,ys[row]]),'中封边'));
+        }
+      }
     }
     if (g) {
       const inner = edges[0].map(({ point: [x, y, z] }, i) => ({

@@ -44,5 +44,13 @@
     link.remove();
     if (!png) setTimeout(() => URL.revokeObjectURL(link.href), 3000);
   }
-  window.BoxHost = { active: !!cep, capture, create, save, unlink: () => call('unlink') };
+  function referenceData() {
+    const embedded = document.getElementById('referenceData')?.textContent;
+    if (embedded) return embedded;
+    if (!fs || !cep?.getSystemPath) return '';
+    const dir = decodeURI(cep.getSystemPath('extension')).replace(/^file:\/\/\/?/i, '');
+    const pack = fs.readFile(dir + '/refs.json', 'UTF8');
+    return pack.err ? '' : pack.data;
+  }
+  window.BoxHost = { referenceData, active: !!cep, capture, create, save, unlink: () => call('unlink') };
 })();

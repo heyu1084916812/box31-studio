@@ -40,6 +40,58 @@ const { pathToFileURL } = require('url');
       await page.screenshot({ path: 'tests/results/' + name + '.png' });
     };
     await snap('desktop');
+    await page.setViewportSize({width:1250,height:585});
+    await page.click('#sectionLinks [data-section="materials"]');
+    await wait();
+    assert.equal(await page.getAttribute('#sectionLinks [data-section="materials"]','aria-current'),'location');
+    const scrollState=()=>page.evaluate(()=>[document.querySelector('aside').scrollTop,
+      document.querySelector('#finish').getBoundingClientRect().top]);
+    const pos=await scrollState();
+    assert(pos[0]>100);
+    for (const finish of ['matte','natural']) {
+      await page.focus('#finish');
+      await page.selectOption('#finish',finish);
+      await wait();
+      const now=await scrollState();
+      assert(now[0]>100 && Math.abs(now[1]-pos[1])<2,'sidebar jumped on finish');
+    }
+    await page.focus('#opt-hzkc');
+    const anchor = () => page.locator('#opt-hzkc').evaluate(e=>e.getBoundingClientRect().top);
+    const beforeWindow = await anchor();
+    await page.selectOption('#opt-hzkc','1');
+    await wait();
+    assert(Math.abs(await anchor()-beforeWindow)<2,'window control moved after a rebuild');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-hzkc');
+    await page.selectOption('#opt-hzkc','0');
+    await wait();
+    await page.click('#sectionLinks [data-section="die"]');
+    await page.setViewportSize({width:1500,height:930});
+    await page.click('#library');
+    if (await page.isVisible('#toggleRefs')) {
+      const total=await page.locator('#referenceData').evaluate(el=>JSON.parse(el.textContent).length);
+      await page.click('#toggleRefs');
+      const names=await page.locator('#refCategories option').allTextContents();
+      assert.equal(names.reduce((n,text)=>n+Number(text.split('·').pop()),0),total);
+      await page.fill('#query','围条');
+      await page.click('#templates button');
+      await snap('ref-collar');
+      const download=page.waitForEvent('download');
+      await page.click('#refSVG');
+      const svg=fs.readFileSync(await (await download).path(),'utf8');
+      for (const layer of ['CUT','CREASE','HALFCUT','DIMENSION']) assert(svg.includes('LAYER_'+layer));
+      await page.click('#backRef');
+      await page.fill('#query','362080');
+      assert.equal(await page.locator('#templates button').count(),1);
+      await page.click('#templates button');
+      assert.match(await page.innerText('#refTitle'),/ 362080$/);
+      await snap('ref-double');
+      await page.click('#backRef');
+      await page.click('#toggleRefs');
+    }
+    await page.fill('#query','RTE');
+    await page.click('#templates [data-style="1-0"]');
+    assert.equal(await page.inputValue('#opt-schxin'),'1');
+    await page.click('#reset');
     await page.click('#library');
     await snap('library-tuck');
     await page.fill('#query', '双插盒 圆孔插锁');
@@ -181,8 +233,8 @@ const { pathToFileURL } = require('url');
           .evaluateAll((buttons) => buttons.map((b) => b.dataset.style))),
       );
     }
-    assert.equal(ids.length, 75);
-    assert.equal(new Set(ids).size, 75);
+    assert.equal(ids.length, 85);
+    assert.equal(new Set(ids).size, 85);
     await page.selectOption('#category', '6');
     assert.equal(await page.locator('#templates button').count(), 4);
     await snap('library');
@@ -268,9 +320,15 @@ const { pathToFileURL } = require('url');
           function alpha(x, y) {
             return ctx.getImageData((x * crop.width) / m.w, (y * crop.height) / m.h, 1, 1).data[3];
           }
+          if (m.pouch.fin) {
+            if (alpha(160,40)!==255 || alpha(4,40)!==255) throw Error('missing web/fin');
+            continue;
+          }
           if (alpha(75, 8) !== 0 || alpha(75, 40) !== 255) throw Error('pouch hole mask');
           if (m.pouch.joined) {
             if (alpha(75, m.h-8) !== 0) throw Error('back hole');
+          } else if (m.pouch.side) {
+            if (alpha(225,8)!==0 || alpha(150,40)!==255) throw Error('side-fold web');
           } else if (alpha(155, 100) !== 0 || alpha(235, 8) !== 0 || alpha(235, 40) !== 255)
             throw Error('pouch film mask');
         }
@@ -280,7 +338,7 @@ const { pathToFileURL } = require('url');
     await page.click('#extra summary');
     await page.click('#library');
     await page.fill('#query', '天地盖');
-    assert.equal(await page.locator('#templates button').count(), 2);
+    assert.equal(await page.locator('#templates button').count(), 6);
     await page.click('#templates button[data-style="8-0"]');
     await wait();
     assert.equal(await page.innerText('#styleName'), '天地盖');

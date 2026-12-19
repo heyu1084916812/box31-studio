@@ -45,3 +45,20 @@ for (const family of B.families) for (const style of family.styles) {
   count++;
 }
 console.log('Drawing: independent paths, labels, sheet margins and exterior offsets for', count, 'styles');
+
+const fs=require('node:fs');
+assert.throws(()=>B.referenceSheet(['abc','<script>',[['cut',0,1,2,3]]]));
+assert.throws(()=>B.referenceSheet(['abc','title',[['cut',0,1,NaN,3]]]));
+if (fs.existsSync('panel/refs.json')) {
+  const sheets=JSON.parse(fs.readFileSync('panel/refs.json','utf8')).map(B.referenceSheet);
+  for (const m of sheets) {
+    const output=B.drawing(m);
+    assert(output.margin>=15 && output.labels.length===2);
+    assert(m.list.some(it=>it.type==='cut'));
+    const svg=B.drawingSVG(m);
+    assert(!/undefined|Infinity|NaN/.test(svg));
+    for (const type of new Set(m.list.map(it=>it.type)))
+      assert(svg.includes('LAYER_'+type.toUpperCase()),m.title);
+  }
+  console.log('Fixed-size references and layer exports:',sheets.length);
+}

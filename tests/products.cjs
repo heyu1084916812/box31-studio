@@ -95,13 +95,13 @@ for (const slian of [1, 2])
       if (Math.abs(axis - a) + Math.abs(axis - c) < 0.001) assert(b >= v - 0.001 || d <= y + 0.001);
     }
   }
-for (const pouchStyle of [0, 1, 2, 3])
+for (const pouchStyle of [0, 1, 2, 3, 4, 5])
   for (const bagWindow of [1, 2])
     for (const windowShape of [0, 1, 2]) {
       const m = B.sketch({ slian: 7, pouchStyle, bagWindow, windowShape, zipper: 1, hang: 2, windowY: -400 });
       const [x, y, u, v] = B.bounds([m.windowCut]);
-      assert.equal(B.outline(m).rings.length, m.pouch.sheets.length + 3);
-      assert((bagWindow === 2 && m.pouch.joined ? m.h - v : y) >= 48.99);
+      assert.equal(B.outline(m).rings.length, m.pouch.sheets.length + (m.pouch.fin ? 1 : 3));
+      assert((bagWindow === 2 && m.pouch.joined ? m.h - v : y) >= (m.pouch.fin ? 6.99 : 48.99));
       for (const t of [0, 0.38, 0.66, 0.75, 0.88, 1]) {
         const f = B.camera(m, 500, 600, B.preset('under'), t);
         assert(f.points.every((p) => f.toScreen(p).every(Number.isFinite)));

@@ -176,7 +176,11 @@
       for (const [i, s] of m.kit.sheets.entries()) {
         const { x, y, w, h, l, r, a, b, ys } = s;
         rect(x, y, w, h, i ? leaf : orange);
-        if (!ys) {
+        if (s.xs) {
+          for (let j=0;j<4;j++) unit(s.xs[j],y,s.xs[j+1]-s.xs[j],h,lid);
+        } else if (ys && m.kit.style===3) {
+          for (let j=0;j<5;j++) unit(l,ys[j],w,ys[j+1]-ys[j],j===2?back:lid,j>=3?Math.PI:0);
+        } else if (!ys) {
           unit(l, a, r - l, b - a, i ? front : back, i ? 0 : Math.PI);
           unit(l, y, r - l, a - y, lid, i ? Math.PI : 0);
           unit(l, b, r - l, y + h - b, lid, i ? 0 : Math.PI);
@@ -191,6 +195,12 @@
     }
     if (m.pouch) {
       const [W, , H] = m.dims;
+      if (m.pouch.fin) {
+        unit(0,0,m.xs[0],H,back);
+        unit(m.xs[1],0,m.xs[0],H,back);
+        unit(m.xs[0],0,W,H,front);
+        return;
+      }
       unit(0, 0, W, H, front);
       if (m.pouch.joined) unit(0, m.h-H, W, H, back, Math.PI);
       else unit(W + m.pouch.gap, 0, W, H, back);

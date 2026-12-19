@@ -178,6 +178,18 @@
         gauge = p.filmGauge,
         [W, , H] = m.dims,
         fold = ease(t, 0, 0.66);
+      if (m.pouch.fin) {
+        put(flat,xs[0],0,xs[1],H,'正面');
+        // Turn both seal strips out before their carriers wrap behind the bag.
+        for (const dir of [-1,1]) {
+          const x=dir<0?xs[0]:xs[1], end=x+dir*W/2;
+          const back=hinge(flat,'u',x,-dir*(pi-2*gauge/W)*ease(t,.12,.66));
+          const fin=hinge(back,'u',end,dir*(Q-2*gauge/W)*ease(t,0,.12));
+          put(back,Math.min(x,end),0,Math.max(x,end),H,'背膜');
+          put(fin,dir<0?0:end,0,dir<0?end:w,H,'中封边');
+        }
+        return parts;
+      }
       put(flat, 0, 0, W, H, '正面');
       // Independent films turn about the gap midpoint, not a fictitious crease.
       // Keep the backing film just behind the front without altering either UV.
@@ -195,8 +207,8 @@
       }
       const back = joined
         ? hinge(flat, 'v', H, -(pi - gauge / H) * fold)
-        : hinge(flat, 'u', W + gap / 2, -pi * fold);
-      if (!joined) back.o = add(back.o, Z, -gauge * fold);
+        : hinge(flat, 'u', W + gap / 2, -(pi - (m.pouch.side ? gauge/W : 0)) * fold);
+      if (!joined && !m.pouch.side) back.o = add(back.o, Z, -gauge * fold);
       put(back, joined ? 0 : W + gap, joined ? H : 0, w, h, '背面');
       return parts;
     }
@@ -670,7 +682,7 @@
       return t === 0
         ? '展开'
         : t < 0.66
-          ? m.pouch.joined
+          ? m.pouch.fin ? '背部中封' : m.pouch.side ? '沿侧折合' : m.pouch.joined
             ? '沿底折合'
             : '翻转背膜'
           : !m.p.fillLevel ? '平袋合拢' : t < 1 ? '充填鼓起' : '充填完成';
@@ -810,18 +822,32 @@
     if (last?.t === t) return last;
     const faces = m.pouch && t > .66 && m.p.fillLevel
       ? B.puffed(m,ease(t,.66,1)*m.p.fillLevel/100) : pieces(m, t),
-      rings = (m.outline || B.outline(m)).rings.slice(
-        0,
-        m.kit?.sheets.length || m.pouch?.sheets.length || 1,
-      );
-    const points = [];
-    if (!faces[0]?.uv) for (const f of faces)
-      for (const ring of rings) {
-        const uv = material(ring, f.rect);
-        if (uv.length >= 3) for (const q of uv) points.push(pos(f, ...q));
+      rings = (m.outline || B.outline(m)).rings;
+    const points = [], silhouettes = [];
+    const blanks = m.kit?.sheets.length || m.pouch?.sheets.length || 1;
+    for (const f of faces) {
+      if (f.uv) {
+        points.push(...f.poly);
+        silhouettes.push([f.poly]);
+        continue;
       }
+      // Preserve the cut contour, holes and moving tab openings on each panel.
+      const contours = [];
+      for (const [i, ring] of rings.entries()) {
+        const uv = material(ring, f.rect);
+        if (uv.length < 3) continue;
+        const path = uv.map((q) => pos(f, ...q));
+        if (i < blanks) points.push(...path);
+        contours.push(path);
+      }
+      for (const [x,y,w,h] of f.exclude || []) {
+        const uv = material([[x,y],[x+w,y],[x+w,y+h],[x,y+h]], f.rect);
+        if (uv.length >= 3) contours.push(uv.map((q) => pos(f, ...q)));
+      }
+      if (contours.length) silhouettes.push(contours);
+    }
     if (!points.length) for (const f of faces) points.push(...f.poly);
-    const frame = { faces, points, t };
+    const frame = { faces, points, silhouettes, t };
     poseCache.set(m, frame);
     return frame;
   }
@@ -864,7 +890,7 @@
   // change perspective. Zoom magnifies the image plane, never one axis or face.
   function camera(m, W, H, view, t, zoom = 1) {
     const { center, radius, reach } = body(m),
-      { faces, points } = pose(m, t);
+      { faces, points, silhouettes } = pose(m, t);
     const { yaw, pitch: el } = view,
       turn = ease(t, 0, 0.53);
     const worldRight = [Math.cos(yaw), 0, -Math.sin(yaw)],
@@ -910,6 +936,17 @@
     const lamp = ((view.lamp || 0) * pi) / 180;
     const axis = local([Math.cos(lamp), 0.32, Math.sin(lamp)]),
       up = local(Y);
+    // World Y increases downwards. Only rotating the object or lamp changes
+    // diffuse light. The eye belongs in the specular half-vector alone.
+    const az = lamp - pi / 4, altitude = (view.elevation ?? 52) * pi / 180;
+    const worldLight = [Math.sin(az)*Math.cos(altitude), -Math.sin(altitude), Math.cos(az)*Math.cos(altitude)];
+    const light = local(worldLight);
+    const bisector = add(light, mul(eye, 1 / Math.hypot(...eye)));
+    const half = mul(bisector, 1 / Math.max(1e-8, Math.hypot(...bisector)));
+    const originY = dot(sub(center, displacement), up);
+    let ground = -Infinity;
+    for (const q of points) ground = Math.max(ground, dot(q, up) - originY);
+    const cast = (q) => add(q, light, (ground + originY - dot(q, up)) / worldLight[1]);
     const reflection = (p, n) => {
       const offset = sub(p, center),
         ray = sub(eye, offset);
@@ -921,7 +958,7 @@
       ];
     };
     const shade = (f, front) => {
-      const sun = dot(f.n, add(add(mul(right, -0.56), down, -0.7), cam, 0.44)) * (front > 0 ? 1 : -1);
+      const sun = dot(f.n, light) * (front > 0 ? 1 : -1);
       return Math.min(0.35, Math.max(0.012, 0.165 - 0.19 * sun)) * (0.18 + 0.82 * turn);
     };
     return {
@@ -935,6 +972,7 @@
       worldRight,
       worldDown,
       worldCam,
+      worldLight, light, half, ground, cast, silhouettes,
       reflection,
       focal: focal * zoom,
       px,
@@ -976,7 +1014,7 @@
   }
   function floorGrid(c, m, W, H, f) {
     const { worldCam: cam, worldDown: down, worldRight: right, distance, s, cx, cy, px, py, radius } = f;
-    const y = m.dims[2] / 2;
+    const y = f.ground;
     const spacing = Math.pow(2, Math.round(Math.log2(radius / 115))) * 20;
     const fade = c.createLinearGradient(0, 0, 0, H);
     fade.addColorStop(0, '#fafbfd');
@@ -1027,6 +1065,47 @@
       c.fillRect(0, horizon, W, 1);
     }
   }
+  // Union opaque projections before softening, so overlapping flaps cast
+  // one shadow. Keep the mask bounded even for high-resolution PNG exports.
+  let shadowMask;
+  function castShadow(c, W, H, frame) {
+    const { ground, distance, worldCam, worldDown, py, s, cast, project, cx, cy } = frame;
+    if (ground <= distance * worldCam[1] - py * worldDown[1] / s) return;
+    const scale = Math.min(1, 1200 / Math.max(W, H));
+    if (!shadowMask) shadowMask = document.createElement('canvas');
+    const w = Math.ceil(W * scale), h = Math.ceil(H * scale);
+    if (shadowMask.width !== w || shadowMask.height !== h) {
+      shadowMask.width = w;
+      shadowMask.height = h;
+    }
+    const mask = shadowMask.getContext('2d');
+    mask.setTransform(w/W, 0, 0, h/H, 0, 0);
+    mask.clearRect(0, 0, W, H);
+    mask.fillStyle = '#142137';
+    for (const contours of frame.silhouettes) {
+      mask.beginPath();
+      for (const path of contours) {
+        let start = true;
+        for (const q of path) {
+          const [x,y,d] = project(cast(q));
+          if (d <= 0.001) continue;
+          if (start) mask.moveTo(cx + x/d, cy + y/d);
+          else mask.lineTo(cx + x/d, cy + y/d);
+          start = false;
+        }
+        mask.closePath();
+      }
+      mask.fill('evenodd');
+    }
+    c.save();
+    const size = Math.max(1, s * frame.radius * c.getTransform().a);
+    for (const [spread, alpha] of [[0.024,0.13], [0.004,0.115]]) {
+      c.filter = 'blur(' + Math.max(0.65, spread * size) + 'px)';
+      c.globalAlpha = alpha * frame.turn;
+      c.drawImage(shadowMask, 0, 0, W, H);
+    }
+    c.restore();
+  }
   function folded(c, m, atlas, W, H, view, t, zoom = 1, mark = null) {
     const frame = camera(m, W, H, view, t, zoom);
     const { faces, points, turn, toScreen, facing } = frame;
@@ -1036,29 +1115,7 @@
         ? [...faces.filter((f) => facing(f) < 0), ...faces.filter((f) => facing(f) >= 0)]
         : faces
       : ordered(faces, facing);
-    if (t > 0.15) {
-      // Projected bounds affect only the soft contact shadow, never the camera.
-      let l = Infinity,
-        r = -Infinity,
-        top = Infinity,
-        bottom = -Infinity;
-      for (const q of points) {
-        const [x, y] = toScreen(q);
-        l = Math.min(l, x);
-        r = Math.max(r, x);
-        top = Math.min(top, y);
-        bottom = Math.max(bottom, y);
-      }
-      c.save();
-      c.translate((l + r) / 2, bottom - (bottom - top) * 0.042);
-      c.scale(Math.max(8, (r - l) * 0.61), Math.max(4, (bottom - top) * 0.066));
-      const shade = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-      shade.addColorStop(0, `rgba(29,35,45,${0.21 * turn})`);
-      shade.addColorStop(1, 'rgba(29,35,45,0)');
-      c.fillStyle = shade;
-      c.fillRect(-1, -1, 2, 2);
-      c.restore();
-    }
+    if (turn > 0) castShadow(c, W, H, frame);
     B.renderPerspective(c, m, atlas, W, H, frame, sorted, mark, t);
     if (view.pivot && c.canvas.isConnected) {
       const [x, y] = toScreen(frame.center);

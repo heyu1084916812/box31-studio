@@ -385,3 +385,25 @@ for (const slian of [0, 1, 2, 3, 4, 5]) {
   }
 }
 console.log('Fixed-body orbit, playback, zoom and full-sweep framing:', stable, 'poses');
+
+// Orbit and pan change screen coordinates but cannot move the world light.
+for (const t of [0.38,0.86,1]) {
+  const m=B.sketch({slian:1,hegk:5,hzkc:1});
+  const lamp={lamp:37,elevation:46,objectYaw:.52,objectPitch:-.18,position:[20,7,-12]};
+  const at=(params)=>B.camera(m,620,770,{...B.preset('product'),...lamp,...params},t);
+  const first=at({}), turned=at({yaw:-1.61,pitch:.18,panX:84,panY:-42});
+  assert.deepEqual(first.light,turned.light);
+  assert.notDeepEqual(first.half,turned.half);
+  for (const face of first.faces) assert.equal(first.shade(face,1),turned.shade(face,1));
+  for (const q of first.points) assert.deepEqual(first.cast(q),turned.cast(q));
+  const base=at({objectPitch:0,objectYaw:0,lamp:0});
+  const spun=at({objectPitch:0,objectYaw:0,lamp:180});
+  const high=at({objectPitch:0,objectYaw:0,lamp:0,elevation:80});
+  for (const q of base.points) {
+    const a=base.cast(q), b=spun.cast(q), c=high.cast(q);
+    assert(near(a[1]-base.center[1]+lamp.position[1],base.ground));
+    assert(near(a[0]-q[0],q[0]-b[0]) && near(a[2]-q[2],q[2]-b[2]));
+    assert(Math.abs(c[0]-q[0])<=Math.abs(a[0]-q[0])+1e-6);
+  }
+}
+console.log('World-space lighting, directional projection and elevation OK');

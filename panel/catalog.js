@@ -27,10 +27,18 @@
       '半穿天地盖',
       '天包地 · 全盖',
       '珠宝抽屉盒 · 指扣',
+      '双开门礼盒',
+      '滑套礼盒 · 窄腰封',
+      '开顶陈列托盘',
+      '穿绳手提天地盖',
+      '丝带孔翻盖礼盒',
+      '平口天地盖 · 卡纸围条',
+      '双侧指扣天地盖',
+      '开窗翻盖甜品盒',
     ],
     caseStyle: ['0201 平口对口', '0202 搭接开槽', '0203 全叠开槽', '中封纸箱'],
     seamSide: ['左粘口', '右粘口'],
-    pouchStyle: ['三边封袋 · 双片', '三边封袋 · 底折连片', '自立袋 · W 底折', '四边封袋 · 双片'],
+    pouchStyle: ['三边封袋 · 双片', '三边封袋 · 底折连片', '自立袋 · W 底折', '四边封袋 · 双片', '三边封袋 · 侧折连片', '中封枕式袋'],
     zipper: ['无拉链', '带拉链'],
     hang: ['无挂孔', '圆形挂孔', '飞机孔'],
   });
@@ -56,6 +64,12 @@
     bagWindow: 0,
     flapDrop: 28,
     thumbRadius: 12,
+    doorGap: 2,
+    beltWidth: 72,
+    tieWidth: 12,
+    cordD: 5,
+    collarRise: 16,
+    finWidth: 10,
     bagWinW: 80,
     bagWinH: 55,
     kitWinW: 120,
@@ -107,6 +121,12 @@
     bagWindow: '开窗',
     gusset: '折底深度',
     flapDrop: '前襟高度',
+    doorGap: '双门中缝',
+    beltWidth: '腰封宽度',
+    tieWidth: '丝带孔宽',
+    cordD: '绳孔直径',
+    collarRise: '围条露高',
+    finWidth: '中封宽 K2',
     thumbRadius: '指扣半径',
     cupTop: '口径',
     cupBase: '底径',
@@ -205,26 +225,31 @@
     B.fitStock(next);
     return next;
   };
-  B.kitBase = [0, 1, 2, 0, 1, 2, 0, 0, 1];
+  B.kitBase = [0, 1, 2, 0, 1, 2, 0, 0, 1, 3, 1, 4, 0, 2, 0, 0, 2];
+  B.kitParts = (j) => j === 11 ? ['底托'] : j === 14 ? ['底托','上盖','围条'] :
+    ['底托', ['上盖','外套','书壳','双门外壳'][B.kitBase[j]]];
   function groups(p) {
     if (p.slian === 9) return [['lap'], []];
     if (p.slian === 10) return [['fromBase', 'labelGap'], []];
     if (p.slian === 11) return [['bandTab'], []];
+    if (p.slian === 8 && p.kitStyle === 11) return [[], []];
     if (p.slian === 8)
       return [
         [
           'clearance',
-          ...(p.kitStyle === 5 ? ['flapDrop'] : p.kitStyle === 8 ? ['thumbRadius'] : []),
-          ...([0, 3].includes(p.kitStyle) ? ['lidDrop'] : B.kitBase[p.kitStyle] === 1 ? ['sleeveTab'] : []),
+          ...({5:['flapDrop'],8:['thumbRadius'],9:['doorGap'],10:['beltWidth'],12:['cordD'],
+            13:['tieWidth'],14:['collarRise','sleeveTab'],15:['thumbRadius']}[p.kitStyle] || []),
+          ...([0, 3, 12, 15].includes(p.kitStyle) ? ['lidDrop'] : B.kitBase[p.kitStyle] === 1 ? ['sleeveTab'] : []),
         ],
         ['sheetGap'],
       ];
+    if (p.slian === 7 && p.pouchStyle === 5) return [['seal','finWidth','fillLevel'], []];
     if (p.slian === 7)
       return [
         [
           'seal',
           'tear',
-          ...(p.pouchStyle === 2 ? ['gusset'] : p.pouchStyle === 1 ? [] : ['doubleCut']),
+          ...(p.pouchStyle === 2 ? ['gusset'] : [1,4].includes(p.pouchStyle) ? [] : ['doubleCut']),
           'bagRadius',
           'fillLevel',
         ],
@@ -271,9 +296,21 @@
         Math.min(L, W, H) < Math.max(10, p.kitGauge * 6)
       )
         return '组合盒板厚 0.1–4 mm，长宽高均须至少 10 mm，且不小于六倍板厚。';
+      if (p.kitStyle === 11) return '';
+      if (p.kitStyle === 9 && (p.doorGap < 0.2 || p.doorGap > W/3)) return '中缝应在 0.2 mm 与盒宽的三分之一之间。';
+      if (p.kitStyle === 10 && (p.beltWidth < 5 || p.beltWidth > L)) return '腰封宽度应在 5 mm 与盒长之间。';
+      if (p.kitStyle === 12 && (p.cordD < 1 || p.cordD > Math.min(L/6,H/4,((p.lidDrop || H*.7)-p.kitGauge-p.clearance)/3)))
+        return '请减小绳孔直径或增加盖深。';
+      if (p.kitStyle === 13 && (p.tieWidth < 2 || p.tieWidth > Math.min(L/4,W/3) || W < 24))
+        return '丝带孔宽至少 2 mm，不能超过盒长的四分之一或盒宽的三分之一，盒宽至少 24 mm。';
+      if (p.kitStyle === 14 && (p.collarRise < 2 || p.collarRise > H*.5 - p.kitGauge ||
+          p.sleeveTab < 3 || p.sleeveTab >= W-4*p.kitGauge || Math.min(L,W) < 6*(p.clearance+p.kitGauge)))
+        return '围条露高应在 2 mm 与半盒高减板厚之间，请同时检查粘口和间隙。';
+      if (p.kitStyle === 15 && (p.thumbRadius < 1 || p.thumbRadius > Math.min(W/3,(p.lidDrop || H*.7)*.8)))
+        return '请减小指扣半径或增加盖深。';
       if (p.sheetGap < 1 || p.clearance > Math.min(L, W, H) / 3)
         return '刀模间距至少 1 mm，单边间隙不能超过最短边的三分之一。';
-      if ([0, 3].includes(p.kitStyle) && p.lidDrop && (p.lidDrop < 4 * p.kitGauge || p.lidDrop > H))
+      if ([0, 3, 12, 15].includes(p.kitStyle) && p.lidDrop && (p.lidDrop < 4 * p.kitGauge || p.lidDrop > H))
         return '盖深应在四倍板厚和盒高之间，或填 0 自动计算。';
       if (p.kitStyle === 5 && (p.flapDrop < 3 || p.flapDrop > H)) return '前襟高度应在 3 mm 与盒高之间。';
       if (p.kitStyle === 8 && (p.thumbRadius < 1 || p.thumbRadius > Math.min(L / 3, W / 3)))
@@ -285,6 +322,12 @@
     if (p.slian === 7) {
       if (!Number.isFinite(p.filmGauge) || p.filmGauge < 0.03 || p.filmGauge > 0.5)
         return '请输入 0.03–0.5 mm 的膜厚。';
+      if (p.pouchStyle === 5) {
+        if (Math.min(L,W)<45 || p.seal<5 || p.seal>30 || p.seal*2+10>=W ||
+            p.finWidth<5 || p.finWidth>25 || p.finWidth>=L/2)
+          return '袋宽和袋高至少 45 mm，上下封宽 5–30 mm，中封宽 5–25 mm 且小于半袋宽。';
+        return '';
+      }
       const { seal: k, bagRadius: r, tear: e, zipper, zipW, zipY, hang, holeY } = p;
       if (
         Math.min(L, W) < 45 ||
@@ -475,13 +518,24 @@
       hang,
       holeY,
     } = m.p;
+    if (pouchStyle===5) {
+      const fin = m.p.finWidth, start = W/2+fin, w=2*(W+fin);
+      contour(m,[[0,0],[w,0],[w,H],[0,H]]);
+      for (const x of [start,start+W]) crease(m,x,0,x,H);
+      for (const x of [fin,w-fin]) add(m,'seal',[[x,0],[x,H]],false,'fin');
+      for (const y of [k,H-k]) add(m,'seal',[[0,y],[w,y]],false,'seal');
+      Object.assign(m,{w,h:H,xs:[start,start+W],ys:[0,H],center:[w/2,H/2,0],dims:[W,0,H],
+        pouch:{fin,sheets:[[0,0,w,H]],notches:[],gap:0,gusset:0}});
+      return;
+    }
+    const side = pouchStyle===4;
     const joined = pouchStyle === 1 || pouchStyle === 2,
       gusset = pouchStyle === 2 ? m.p.gusset : 0;
-    const gap = joined ? 0 : F * 2,
+    const gap = joined || side ? 0 : F * 2,
       w = joined ? W : 2 * W + gap,
       h = joined ? 2 * (H + gusset) : H;
-    const sheets = joined
-      ? [[0, 0, W, h]]
+    const sheets = joined || side
+      ? [[0, 0, w, h]]
       : [
           [0, 0, W, H],
           [W + gap, 0, w, H],
@@ -509,7 +563,7 @@
       ]);
       // Two separate films are sealed on three edges with an open mouth.
       // On a folded web the two end seals coincide at the mouth after folding.
-      const top = joined || pouchStyle === 3 ? y + k : y;
+      const top = side || joined || pouchStyle === 3 ? y + k : y;
       add(
         m,
         'seal',
@@ -519,10 +573,11 @@
           [right - k, bottom - k],
           [right - k, top],
         ],
-        joined || pouchStyle === 3,
+        side || joined || pouchStyle === 3,
         'seal',
       );
     }
+    if (side) crease(m,W,0,W,H);
     if (joined) crease(m, 0, H, W, H);
     if (gusset) for (const y of [H + gusset, H + 2 * gusset]) crease(m, 0, y, W, y);
     for (let i = 0; i < 2; i++) {
@@ -574,7 +629,7 @@
       h,
       xs: [0, W],
       ys: [0, H],
-      pouch: { joined, gusset, sheets, notches, gap },
+      pouch: { side, joined, gusset, sheets, notches, gap },
       center: [W / 2, H / 2, 0],
       dims: [W, 0, H],
     });
@@ -641,6 +696,7 @@
     m.ys = [0, m.h];
   }
   B.catalogNet = (p) => {
+    if (p.slian===7 && p.pouchStyle===5) p = {...p,zipper:0,hang:0,tear:0,bagRadius:0};
     const error = B.checkNet(p);
     if (error) throw Error(error);
     const dims = B.dimensionKeys(p.slian, p).map((k) => p[k]);
@@ -663,10 +719,12 @@
         flip = back && m.pouch.joined;
       const top = Math.max(p.seal, p.zipper ? p.zipY + p.zipW : 0, p.hang ? p.holeY + 10 : 0) + 2;
       const bottom = p.bagH - p.seal - m.pouch.gusset - 2,
-        x = back && !flip ? p.bagW + m.pouch.gap : 0;
+        x = m.pouch.fin ? (back ? m.xs[1] : m.xs[0]) : back && !flip ? p.bagW + m.pouch.gap : 0;
+      const span = back && m.pouch.fin ? p.bagW/2 : p.bagW;
+      const inset = m.pouch.fin ? 2 : p.seal + 2;
       B.insertWindow(
         m,
-        [x + p.seal + 2, flip ? m.h - bottom : top, x + p.bagW - p.seal - 2, flip ? m.h - top : bottom],
+        [x + inset, flip ? m.h - bottom : top, x + span - inset, flip ? m.h - top : bottom],
         p.bagWinW,
         p.bagWinH,
       );
