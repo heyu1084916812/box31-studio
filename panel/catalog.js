@@ -3,24 +3,63 @@
   'use strict';
   B.options.slian.push('瓦楞坑箱', '软包装袋', '组合盒', '纸杯', '瓶罐标签', '餐盒封套');
   B.styleKeys.push('caseStyle', 'pouchStyle', 'kitStyle', 'cupStyle', 'labelStyle', 'bandStyle');
-  const cups = [[80, 56, 90], [90, 60, 110], [90, 60, 135]];
-  const jars = [[58.1, 155, 78, 16], [70.5, 85, 48, 11]];
+  const cups = [
+    [80, 56, 90],
+    [90, 60, 110],
+    [90, 60, 135],
+  ];
+  const jars = [
+    [58.1, 155, 78, 16],
+    [70.5, 85, 48, 11],
+  ];
   Object.assign(B.options, {
+    bagWindow: ['不开窗', '正面开窗', '背面开窗'],
     cupStyle: ['8 oz · 单层纸杯', '12 oz · 单层纸杯', '16 oz · 单层纸杯'],
     labelStyle: ['果汁瓶 · 250 ml 环标', '玻璃罐 · 250 ml 环标'],
     bandStyle: ['快餐盒 · 两端开口封套'],
-    kitStyle: ['天地盖', '抽屉盒', '书型翻盖盒'],
+    kitStyle: [
+      '天地盖',
+      '抽屉盒',
+      '书型翻盖盒',
+      '开窗蛋糕礼盒',
+      '香水开窗抽屉盒',
+      '翻盖磁吸礼盒 · 带前襟',
+      '半穿天地盖',
+      '天包地 · 全盖',
+      '珠宝抽屉盒 · 指扣',
+    ],
     caseStyle: ['0201 平口对口', '0202 搭接开槽', '0203 全叠开槽', '中封纸箱'],
     seamSide: ['左粘口', '右粘口'],
-    pouchStyle: ['三边封袋 · 双片', '三边封袋 · 底折连片'],
+    pouchStyle: ['三边封袋 · 双片', '三边封袋 · 底折连片', '自立袋 · W 底折', '四边封袋 · 双片'],
     zipper: ['无拉链', '带拉链'],
     hang: ['无挂孔', '圆形挂孔', '飞机孔'],
   });
   Object.assign(B.defaults, {
-    cupStyle: 0, cupTop: 80, cupBase: 56, cupHeight: 90, lap: 5,
-    labelStyle: 0, jarD: 58.1, jarH: 155, labelH: 78, fromBase: 16, labelGap: 3,
-    bandStyle: 0, bandL: 252, bandW: 149, bandH: 60.325, bandTab: 15,
-    fillLevel: 75,
+    cupStyle: 0,
+    cupTop: 80,
+    cupBase: 56,
+    cupHeight: 90,
+    lap: 5,
+    labelStyle: 0,
+    jarD: 58.1,
+    jarH: 155,
+    labelH: 78,
+    fromBase: 16,
+    labelGap: 3,
+    bandStyle: 0,
+    bandL: 252,
+    bandW: 149,
+    bandH: 60.325,
+    bandTab: 15,
+    fillLevel: 100,
+    gusset: 22,
+    bagWindow: 0,
+    flapDrop: 28,
+    thumbRadius: 12,
+    bagWinW: 80,
+    bagWinH: 55,
+    kitWinW: 120,
+    kitWinH: 75,
     kitStyle: 0,
     kitL: 180,
     kitW: 120,
@@ -61,9 +100,25 @@
     holeY: 5,
   });
   Object.assign(B.labels, {
-    cupTop: '口径', cupBase: '底径', cupHeight: '杯高', lap: '杯口搭接',
-    jarD: '身径', jarH: '总高', labelH: '标高', fromBase: '距底', labelGap: '接缝留空',
-    bandTab: '粘口宽度', fillLevel: '充盈度 %',
+    bagWinW: '窗宽',
+    bagWinH: '窗高',
+    kitWinW: '窗宽',
+    kitWinH: '窗高',
+    bagWindow: '开窗',
+    gusset: '折底深度',
+    flapDrop: '前襟高度',
+    thumbRadius: '指扣半径',
+    cupTop: '口径',
+    cupBase: '底径',
+    cupHeight: '杯高',
+    lap: '杯口搭接',
+    jarD: '身径',
+    jarH: '总高',
+    labelH: '标高',
+    fromBase: '距底',
+    labelGap: '接缝留空',
+    bandTab: '粘口宽度',
+    fillLevel: '充盈度 %',
     kitGauge: '板厚',
     filmGauge: '膜厚',
     clearance: '单边间隙',
@@ -104,18 +159,21 @@
   });
   const dims = B.dimensionKeys;
   B.dimensionKeys = (t, p = B.defaults) =>
-    t === 9 ? ['cupTop', 'cupBase', 'cupHeight'] :
-    t === 10 ? ['jarD', 'jarH', 'labelH'] :
-    t === 11 ? ['bandL', 'bandW', 'bandH'] :
-    t === 8
-      ? ['kitL', 'kitW', 'kitH']
-      : t === 6
-        ? p.caseStyle === 3
-          ? ['wrapL', 'wrapW', 'wrapH']
-          : ['caseL', 'caseW', 'caseH']
-        : t === 7
-          ? ['bagW', 'bagH']
-          : dims(t);
+    t === 9
+      ? ['cupTop', 'cupBase', 'cupHeight']
+      : t === 10
+        ? ['jarD', 'jarH', 'labelH']
+        : t === 11
+          ? ['bandL', 'bandW', 'bandH']
+          : t === 8
+            ? ['kitL', 'kitW', 'kitH']
+            : t === 6
+              ? p.caseStyle === 3
+                ? ['wrapL', 'wrapW', 'wrapH']
+                : ['caseL', 'caseW', 'caseH']
+              : t === 7
+                ? ['bagW', 'bagH']
+                : dims(t);
   // Every selectable die has one ID. Material, flap orientation and closures
   // are orthogonal settings, never extra entries masquerading as new dies.
   B.families = B.options.slian.map((name, t) => ({
@@ -147,18 +205,29 @@
     B.fitStock(next);
     return next;
   };
+  B.kitBase = [0, 1, 2, 0, 1, 2, 0, 0, 1];
   function groups(p) {
     if (p.slian === 9) return [['lap'], []];
     if (p.slian === 10) return [['fromBase', 'labelGap'], []];
     if (p.slian === 11) return [['bandTab'], []];
     if (p.slian === 8)
       return [
-        ['clearance', ...(p.kitStyle === 0 ? ['lidDrop'] : p.kitStyle === 1 ? ['sleeveTab'] : [])],
+        [
+          'clearance',
+          ...(p.kitStyle === 5 ? ['flapDrop'] : p.kitStyle === 8 ? ['thumbRadius'] : []),
+          ...([0, 3].includes(p.kitStyle) ? ['lidDrop'] : B.kitBase[p.kitStyle] === 1 ? ['sleeveTab'] : []),
+        ],
         ['sheetGap'],
       ];
     if (p.slian === 7)
       return [
-        ['seal', 'tear', ...(p.pouchStyle ? [] : ['doubleCut']), 'bagRadius', 'fillLevel'],
+        [
+          'seal',
+          'tear',
+          ...(p.pouchStyle === 2 ? ['gusset'] : p.pouchStyle === 1 ? [] : ['doubleCut']),
+          'bagRadius',
+          'fillLevel',
+        ],
         ['zipper', ...(p.zipper ? ['zipY', 'zipW'] : []), 'hang', ...(p.hang ? ['holeY'] : [])],
       ];
     if (p.caseStyle === 3)
@@ -179,12 +248,16 @@
       return '请检查结构参数。';
     if (p.slian >= 9 && Math.min(L, W, H) < 10) return '主要尺寸不能小于 10 mm。';
     if (p.slian === 9) {
-      if (L - W < .1 || L - W > H || p.lap > L / 3) return '杯口须比杯底至少大 0.1 mm，直径差不能超过杯高，搭接不能超过口径的三分之一。';
+      if (L - W < 0.1 || L - W > H || p.lap > L / 3)
+        return '杯口须比杯底至少大 0.1 mm，直径差不能超过杯高，搭接不能超过口径的三分之一。';
       return '';
     }
     if (p.slian === 10) {
-      if (p.labelGap > Math.PI * L / 2 || p.fromBase < W * 0.04 ||
-        H + p.fromBase > W * (p.labelStyle ? 0.78 : 0.65))
+      if (
+        p.labelGap > (Math.PI * L) / 2 ||
+        p.fromBase < W * 0.04 ||
+        H + p.fromBase > W * (p.labelStyle ? 0.78 : 0.65)
+      )
         return '请将标签放在直身区内，避开瓶肩和底部圆角，接缝留空不得超过半周。';
       return '';
     }
@@ -200,9 +273,12 @@
         return '组合盒板厚 0.1–4 mm，长宽高均须至少 10 mm，且不小于六倍板厚。';
       if (p.sheetGap < 1 || p.clearance > Math.min(L, W, H) / 3)
         return '刀模间距至少 1 mm，单边间隙不能超过最短边的三分之一。';
-      if (!p.kitStyle && p.lidDrop && (p.lidDrop < 4 * p.kitGauge || p.lidDrop > H))
+      if ([0, 3].includes(p.kitStyle) && p.lidDrop && (p.lidDrop < 4 * p.kitGauge || p.lidDrop > H))
         return '盖深应在四倍板厚和盒高之间，或填 0 自动计算。';
-      if (p.kitStyle === 1 && (p.sleeveTab < 3 || p.sleeveTab >= W))
+      if (p.kitStyle === 5 && (p.flapDrop < 3 || p.flapDrop > H)) return '前襟高度应在 3 mm 与盒高之间。';
+      if (p.kitStyle === 8 && (p.thumbRadius < 1 || p.thumbRadius > Math.min(L / 3, W / 3)))
+        return '指扣半径至少 1 mm，最大为底托短边的三分之一。';
+      if (B.kitBase[p.kitStyle] === 1 && (p.sleeveTab < 3 || p.sleeveTab >= W))
         return '外套粘口至少 3 mm 且小于盒宽。';
       return '';
     }
@@ -216,9 +292,14 @@
         k > 20 ||
         k * 2 + 10 >= Math.min(L, W) ||
         r > Math.min(10, k * 2) ||
-        (!p.pouchStyle && (p.doubleCut < 2 || p.doubleCut > 10))
+        (p.pouchStyle % 3 === 0 && (p.doubleCut < 2 || p.doubleCut > 10))
       )
         return '袋宽和袋高至少 45 mm；边封 3–20 mm，双刀位 2–10 mm，圆角不能超过 10 mm 或两倍边封。';
+      if (
+        p.pouchStyle === 2 &&
+        (p.gusset < k || p.gusset > Math.min(L / 4, (W - (zipper ? zipY + zipW : k)) / 3))
+      )
+        return '折底深度须至少等于边封宽，且不超过袋宽的四分之一及袋身净高的三分之一。';
       if (e && (e <= Math.max(k, r) + 2 || e >= W - Math.max(r, k) - 2))
         return '易撕口应避开上下封边和圆角，填 0 可关闭。';
       const holeHeight = hang === 2 ? 9 : 6;
@@ -247,8 +328,7 @@
     } else {
       if (L < W || glue < 1 || glue >= W || slot < 1 || slot >= W / 3)
         return '长须不小于宽，糊口须小于箱宽，槽宽须在 1 mm 到箱宽的三分之一之间。';
-      if (j === 1 && (overlap < 1 || overlap >= W))
-        return '搭接量应至少 1 mm 且小于箱宽；全叠请选择 0203。';
+      if (j === 1 && (overlap < 1 || overlap >= W)) return '搭接量应至少 1 mm 且小于箱宽；全叠请选择 0203。';
     }
     return '';
   };
@@ -384,7 +464,7 @@
     const {
       bagW: W,
       bagH: H,
-      pouchStyle: joined,
+      pouchStyle,
       seal: k,
       bagRadius: r,
       tear: e,
@@ -395,9 +475,11 @@
       hang,
       holeY,
     } = m.p;
+    const joined = pouchStyle === 1 || pouchStyle === 2,
+      gusset = pouchStyle === 2 ? m.p.gusset : 0;
     const gap = joined ? 0 : F * 2,
       w = joined ? W : 2 * W + gap,
-      h = joined ? 2 * H : H;
+      h = joined ? 2 * (H + gusset) : H;
     const sheets = joined
       ? [[0, 0, W, h]]
       : [
@@ -427,7 +509,7 @@
       ]);
       // Two separate films are sealed on three edges with an open mouth.
       // On a folded web the two end seals coincide at the mouth after folding.
-      const top = joined ? y + k : y;
+      const top = joined || pouchStyle === 3 ? y + k : y;
       add(
         m,
         'seal',
@@ -437,11 +519,12 @@
           [right - k, bottom - k],
           [right - k, top],
         ],
-        !!joined,
+        joined || pouchStyle === 3,
         'seal',
       );
     }
     if (joined) crease(m, 0, H, W, H);
+    if (gusset) for (const y of [H + gusset, H + 2 * gusset]) crease(m, 0, y, W, y);
     for (let i = 0; i < 2; i++) {
       const x = i && !joined ? W + gap : 0,
         y = (value) => (i && joined ? h - value : value);
@@ -491,45 +574,68 @@
       h,
       xs: [0, W],
       ys: [0, H],
-      pouch: { joined, sheets, notches, gap },
+      pouch: { joined, gusset, sheets, notches, gap },
       center: [W / 2, H / 2, 0],
       dims: [W, 0, H],
     });
   }
   function productNet(m) {
-    const { p, dims: [L, W, H] } = m;
+    const {
+      p,
+      dims: [L, W, H],
+    } = m;
     if (p.slian === 9) {
       // Develop the conical wall, including the specified overlap at the lip.
-      const slant = Math.hypot(H, (L - W) / 2), k = (L - W) / (2 * slant);
-      const outer = L / (2 * k), inner = outer - slant;
+      const slant = Math.hypot(H, (L - W) / 2),
+        k = (L - W) / (2 * slant);
+      const outer = L / (2 * k),
+        inner = outer - slant;
       const half = (Math.PI * L + p.lap) / (2 * outer);
-      const w = 2 * outer * Math.sin(half), h = outer - inner * Math.cos(half);
+      const w = 2 * outer * Math.sin(half),
+        h = outer - inner * Math.cos(half);
       const wall = add(m, 'cut', [], true);
       function arc(radius, start, end) {
         const count = 2 * Math.ceil(half / 0.4);
         const step = (end - start) / count;
-        const handle = radius * 4 / 3 * Math.tan(step / 4);
+        const handle = ((radius * 4) / 3) * Math.tan(step / 4);
         for (let i = 0; i <= count; i++) {
-          const a = start + step * i, x = Math.sin(a), y = Math.cos(a);
+          const a = start + step * i,
+            x = Math.sin(a),
+            y = Math.cos(a);
           const pt = (d) => [w / 2 + radius * x + d * y, outer - radius * y + d * x];
           wall.ps.push([pt(0), pt(i ? -handle : 0), pt(i === count ? 0 : handle)]);
         }
       }
       arc(outer, -half, half);
       arc(inner, half, -half);
-      Object.assign(m, { w, h, product: 'cup', cup: { outer, inner, half, k },
-        dims: [L, L, H], center: [w / 2, h / 2, 0] });
+      Object.assign(m, {
+        w,
+        h,
+        product: 'cup',
+        cup: { outer, inner, half, k },
+        dims: [L, L, H],
+        center: [w / 2, h / 2, 0],
+      });
     } else if (p.slian === 10) {
       const w = Math.PI * L - p.labelGap;
-      contour(m, [[0, 0], [w, 0], [w, H], [0, H]]);
+      contour(m, [
+        [0, 0],
+        [w, 0],
+        [w, H],
+        [0, H],
+      ]);
       Object.assign(m, { w, h: H, product: 'label', dims: [L, L, W], center: [w / 2, H / 2, 0] });
     } else {
       const w = 2 * (W + H) + p.bandTab;
       const scores = [W, W + H, 2 * W + H, 2 * (W + H)];
-      contour(m, [[0, 0], [w, 0], [w, L], [0, L]]);
+      contour(m, [
+        [0, 0],
+        [w, 0],
+        [w, L],
+        [0, L],
+      ]);
       for (const x of scores) crease(m, x, 0, x, L);
-      Object.assign(m, { w, h: L, scores, product: 'band', dims: [W, H, L],
-        center: [W / 2, L / 2, -H / 2] });
+      Object.assign(m, { w, h: L, scores, product: 'band', dims: [W, H, L], center: [W / 2, L / 2, -H / 2] });
     }
     m.xs = m.scores ? [0, ...m.scores] : [0, m.w];
     m.ys = [0, m.h];
@@ -552,6 +658,19 @@
     else if (p.slian === 7) pouch(m);
     else if (p.caseStyle === 3) wrap(m);
     else slotted(m);
+    if (m.pouch && p.bagWindow) {
+      const back = p.bagWindow === 2,
+        flip = back && m.pouch.joined;
+      const top = Math.max(p.seal, p.zipper ? p.zipY + p.zipW : 0, p.hang ? p.holeY + 10 : 0) + 2;
+      const bottom = p.bagH - p.seal - m.pouch.gusset - 2,
+        x = back && !flip ? p.bagW + m.pouch.gap : 0;
+      B.insertWindow(
+        m,
+        [x + p.seal + 2, flip ? m.h - bottom : top, x + p.bagW - p.seal - 2, flip ? m.h - top : bottom],
+        p.bagWinW,
+        p.bagWinH,
+      );
+    }
     return m;
   };
 })(globalThis.Box31);

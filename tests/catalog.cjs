@@ -10,8 +10,8 @@ const extent = (face, axis) => [
   Math.max(...face.poly.map((q) => q[axis])),
 ];
 const styles = B.families.flatMap((f) => f.styles);
-assert.equal(styles.length, 67);
-assert.equal(new Set(styles.map((s) => s.id)).size, 67);
+assert.equal(styles.length, 75);
+assert.equal(new Set(styles.map((s) => s.id)).size, 75);
 for (const style of styles) {
   const p = B.selectStyle(B.defaults, style),
     m = B.sketch(p);
@@ -208,6 +208,16 @@ doc.imageCapture = () => {
 };
 assert.match(sandbox.Box31Host.capture('auto', bag.w, bag.h), /^OK:/);
 assert(captured && layers.slice(1).every((l) => l.visible && l.locked));
+for(const params of [
+  {slian:1,hzkc:2,windowShape:3},{slian:7,pouchStyle:2,bagWindow:1,windowShape:2},
+  {slian:8,kitStyle:3},{slian:8,kitStyle:8}
+]){
+  const m=B.sketch(params);
+  layers.length=1; // New Illustrator documents start with one artwork layer.
+  assert.match(sandbox.Box31Host.create(m),/^OK:/);
+  assert.equal(layers.find(l=>l.name.endsWith('刀线')).pathItems.length,m.list.filter(o=>o.type==='cut').length);
+  assert.equal(layers.find(l=>l.name.endsWith('压痕')).pathItems.length,m.list.filter(o=>o.type==='crease').length);
+}
 console.log(
   'Library:',
   styles.length,

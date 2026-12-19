@@ -78,8 +78,36 @@ for (const pouchStyle of [0, 1]) {
     assert(height > prev);
     prev = height;
   }
-  assert(prev > 15);
+  assert(prev > 15 && prev < 21);
 }
+// An optional cut across a carton corner must also interrupt its score.
+for (const slian of [1, 2])
+  for (const hzkc of [1, 2]) {
+    const m = B.sketch({ slian, hzkc, windowShape: 3, wrapWindow: 17, kcgd4: 96 });
+    const [x, y, u, v] = B.bounds([m.windowCut]);
+    near(u - x, 117);
+    near(v - y, 96);
+    assert.equal(B.outline(m).rings.length, 2);
+    const axis = m.xs.find((q) => q > x && q < u);
+    assert(axis);
+    for (const it of m.list.filter((o) => o.type === 'crease')) {
+      const [a, b, c, d] = B.bounds([it]);
+      if (Math.abs(axis - a) + Math.abs(axis - c) < 0.001) assert(b >= v - 0.001 || d <= y + 0.001);
+    }
+  }
+for (const pouchStyle of [0, 1, 2, 3])
+  for (const bagWindow of [1, 2])
+    for (const windowShape of [0, 1, 2]) {
+      const m = B.sketch({ slian: 7, pouchStyle, bagWindow, windowShape, zipper: 1, hang: 2, windowY: -400 });
+      const [x, y, u, v] = B.bounds([m.windowCut]);
+      assert.equal(B.outline(m).rings.length, m.pouch.sheets.length + 3);
+      assert((bagWindow === 2 && m.pouch.joined ? m.h - v : y) >= 48.99);
+      for (const t of [0, 0.38, 0.66, 0.75, 0.88, 1]) {
+        const f = B.camera(m, 500, 600, B.preset('under'), t);
+        assert(f.points.every((p) => f.toScreen(p).every(Number.isFinite)));
+        if (t > 0.66 && pouchStyle === 2) assert(f.faces.some((q) => q.name === '展开底褶'));
+      }
+    }
 (async () => {
   require('node:fs').mkdirSync('tests/results', { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -226,6 +254,31 @@ for (const pouchStyle of [0, 1]) {
       await page.click('#closeBox');
       await page.selectOption('#angle', 'product');
     }
+    const reflectionCheck = async () => {
+      const result = await page.evaluate(() => {
+        const m = Box31.prepare(Box31.sketch({ slian: 7, bagWindow: 1, windowShape: 2 }), {
+          enabled: false,
+          quality: 750,
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 460;
+        const c = canvas.getContext('2d');
+        const draw = (lamp) => {
+          c.clearRect(0, 0, 460, 460);
+          Box31.folded(c, m, m.atlas, 460, 460, { ...Box31.preset('front'), lamp }, 1);
+          return c.getImageData(191, 208, 62, 44).data;
+        };
+        const a = draw(0),
+          b = draw(90);
+        return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length;
+      });
+      assert(result > 3, 'Window must respond to the studio light: ' + result);
+    };
+    await reflectionCheck();
+    await choose(7, 2);
+    await page.selectOption('#opt-bagWindow', '1');
+    await page.selectOption('#opt-windowShape', '2');
+    await snap('stand-up');
     await page.selectOption('#angle', 'side');
     await snap('puffed-side');
     await page.evaluate(() => {
@@ -233,6 +286,7 @@ for (const pouchStyle of [0, 1]) {
     });
     await page.selectOption('#angle', 'iso');
     await snap('puffed-software');
+    await reflectionCheck();
     await choose(10);
     await snap('juice-software');
     assert.deepEqual(errors, []);

@@ -192,7 +192,7 @@
     if (m.pouch) {
       const [W, , H] = m.dims;
       unit(0, 0, W, H, front);
-      if (m.pouch.joined) unit(0, H, W, H, back, Math.PI);
+      if (m.pouch.joined) unit(0, m.h-H, W, H, back, Math.PI);
       else unit(W + m.pouch.gap, 0, W, H, back);
       return;
     }

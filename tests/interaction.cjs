@@ -589,6 +589,27 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     );
     await page.click('#fit3d');
     await wait();
+    await page.mouse.move(x,y);
+    await page.keyboard.down('Space');
+    await swipe('left', 71, 18);
+    const rotated=await read();
+    assert(rotated.pivot && rotated.objectYaw!==0 && rotated.objectPitch!==0);
+    assert.equal(rotated.yaw,first.yaw);
+    assert.deepEqual(rotated.center,first.center);
+    await page.keyboard.up('Space');
+    await wait();
+    assert.equal((await read()).pivot,false);
+    await page.click('#objectMode');
+    await swipe('middle',12,26);
+    assert((await read()).position.some(v=>Math.abs(v)>0));
+    assert.equal((await read()).panX,0);
+    await page.click('#objectMode');
+    await page.click('#grid');
+    await wait();
+    assert.equal((await read()).grid,false);
+    await page.click('#grid');
+    await page.click('#fit3d');
+    await wait();
     const plan = page.locator('#plan'),
       area = await plan.boundingBox();
     const planPixels = () => plan.evaluate((c) => c.toDataURL());

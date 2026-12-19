@@ -97,14 +97,9 @@
   };
   B.film = (c, m) => {
     if (!m.windowCut || !m.p.windowFilm) return;
-    const [x, y, r, b] = B.bounds([m.windowCut]);
-    const g = c.createLinearGradient(x, y, r, b);
-    const frost = m.p.windowFilm === 2;
-    const base = frost ? 'rgba(211,226,238,.65)' : 'rgba(132,190,223,.19)';
-    for (const stop of [0, 0.23, 0.29, 0.34, 0.39, 0.42, 0.46, 0.76, 0.86, 1])
-      g.addColorStop(stop, [0.29, 0.42, 0.86].includes(stop) ? 'rgba(255,255,255,.65)' : base);
+    // Constant transmission only. Reflections come from the 3D light field.
     c.save();
-    c.fillStyle = g;
+    c.fillStyle=m.p.windowFilm===2?'rgba(208,222,233,.58)':'rgba(170,207,224,.18)';
     c.fill(new Path2D(B.path(m.windowCut)));
     c.restore();
   };

@@ -46,11 +46,11 @@
           if (path) trace(path, true);
         }
     }
-    if (m.product || key === 'fillLevel') {
+    if (m.product || ['fillLevel','gusset'].includes(key)) {
       stroke.addPath(m.clip);
       return { stroke, fill, used: true, xray: false, key, pins };
     }
-    if (m.windowCut && ['hzkc', 'hzkc2', 'kccd4', 'kcgd4', 'kcbg4', 'windowX', 'windowY', 'windowFilm'].includes(key)) {
+    if (m.windowCut && ['bagWindow','windowShape','waveDepth','wrapWindow','kitWinW','kitWinH','bagWinW','bagWinH','hzkc', 'hzkc2', 'kccd4', 'kcgd4', 'kcbg4', 'windowX', 'windowY', 'windowFilm'].includes(key)) {
       trace(m.windowCut, true);
       return { stroke, fill, used, xray: false, key, pins };
     }

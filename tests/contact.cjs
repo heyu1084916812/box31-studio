@@ -109,10 +109,10 @@ for (const p of [
   ...[3, 4].flatMap((hegk3) =>
     [0, 1, 2, 3].map((kdhxin) => ({ slian: 2, hegk3, kdhxin })),
   ),
-  ...[0, 1, 2].flatMap((kitStyle) => [
+  ...[0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap((kitStyle) => [
     { slian: 8, kitStyle },
     { slian: 8, kitStyle, kitGauge: 2, kitH: 75, kitW: 90, clearance: 0.3 },
-    { slian: 8, kitStyle, kitL: 90, kitW: 60, kitH: 25, kitGauge: 1.5, clearance: 0, sheetGap: 1 },
+    { slian: 8, kitStyle, kitL: 90, kitW: 60, kitH: 25, flapDrop:20, kitGauge: 1.5, clearance: 0, sheetGap: 1 },
   ]),
   ...[0, 1, 2].flatMap((caseStyle) =>
     [0, 1].flatMap((seamSide) => [
@@ -123,6 +123,10 @@ for (const p of [
   { slian: 6, caseStyle: 3 },
   { slian: 6, caseStyle: 3, wrapW: 125, wrapH: 95, board: 4 },
   { slian: 7, pouchStyle: 0, hang: 1, bagRadius: 4 },
+  { slian: 7, pouchStyle: 2, hang: 1, bagRadius: 4 },
+  { slian: 7, pouchStyle: 3, hang: 1, bagRadius: 4 },
+  { slian: 1, hzkc:1, windowShape:3, hegk:2 },
+  { slian: 2, hzkc:2, windowShape:3, hegk3:2 },
   { slian: 7, pouchStyle: 1, hang: 1, bagRadius: 4 },
   // The receiver on a short mirrored carton must clear the inside glue seam.
   { slian: 2, hzcd2: 70, hzkd2: 45, zzhd2: 0.25, kdhxin: 3 },

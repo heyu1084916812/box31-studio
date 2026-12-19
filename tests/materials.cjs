@@ -25,7 +25,7 @@ for (const family of B.families)
       count++;
     }
   }
-assert.equal(options.size, 19);
+assert.equal(options.size, 27);
 const base = { ...B.defaults, slian: 1, hzcd2: 146, schxin: 1 };
 const kraft = B.chooseStock(base, 'kraft');
 assert.equal(B.svg(B.sketch(base)), B.svg(B.sketch(kraft)));

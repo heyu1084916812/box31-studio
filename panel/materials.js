@@ -30,13 +30,21 @@
   define('heavy', '加厚铝箔膜 · 120 μm', 0.12, [229, 233, 240], [174, 181, 190], 0.24);
   define('grey', '裱纸灰板 · 1.5 mm', 1.5, [248, 244, 236], [169, 166, 157], 0.03);
   define('rigid', '裱纸灰板 · 2 mm', 2, [248, 244, 236], [161, 158, 149], 0.03);
-  const cards = ['white', 'light', 'coated', 'kraft'];
+  define('cotton', '棉纹纸 · 300 g/m²', 0.47, [250, 246, 236], [244, 240, 231], 0.025);
+  define('pearl', '珠光卡 · 320 g/m²', 0.45, [248, 244, 242], ivory, 0.29);
+  define('silver', '镭银卡 · 350 g/m²', 0.5, [218, 225, 233], ivory, 0.44);
+  define('champagne', '香槟金卡 · 350 g/m²', 0.5, [249, 219, 163], ivory, 0.43);
+  define('satin', '柔触哑膜 · 90 μm', 0.09, [248, 245, 241], ivory, 0.09);
+  define('pet', '高亮 PET 复合膜 · 85 μm', 0.085, white, [231, 236, 239], 0.39);
+  define('mirror', '镜面银膜 · 110 μm', 0.11, [215, 220, 229], [175, 178, 185], 0.58);
+  define('bagKraft', '牛皮纸复合膜 · 140 μm', 0.14, kraft, ivory, 0.035);
+  const cards = ['white', 'light', 'coated', 'kraft', 'cotton', 'pearl', 'silver', 'champagne'];
   const boards = ['whiteE', 'e', 'whiteB', 'b', 'c', 'a', 'be', 'bc', 'ab'];
   const groups = {
     zzhd1: boards,
     zzhd2: [...cards, 'paperE'],
     board: ['whiteB', ...boards.filter((k) => k !== 'whiteB')],
-    filmGauge: ['al', 'pe', 'heavy'],
+    filmGauge: ['al', 'pe', 'heavy', 'mirror', 'pet', 'satin', 'bagKraft'],
     kitGauge: [...cards, 'grey', 'rigid'],
   };
   B.gaugeRange = {
@@ -46,8 +54,20 @@
     filmGauge: [0.03, 0.5],
     kitGauge: [0.1, 4],
   };
-  const keys = ['zzhd1', 'zzhd2', 'zzhd2', 'zzhd2', 'zzhd2', 'zzhd1', 'board', 'filmGauge', 'kitGauge',
-    'zzhd2', 'filmGauge', 'zzhd2'];
+  const keys = [
+    'zzhd1',
+    'zzhd2',
+    'zzhd2',
+    'zzhd2',
+    'zzhd2',
+    'zzhd1',
+    'board',
+    'filmGauge',
+    'kitGauge',
+    'zzhd2',
+    'filmGauge',
+    'zzhd2',
+  ];
   for (const [key, ids] of Object.entries(groups)) {
     B.defaults[key + 'Stock'] = ids[0];
     B.defaults[key + 'Finish'] = 'natural';
@@ -76,6 +96,15 @@
     return {
       ...stock,
       key,
+      fiber:
+        stock.id === 'cotton'
+          ? 0.128
+          : stock.id === 'bagKraft' || stock.id === 'kraft'
+            ? 0.082
+            : flute
+              ? 0.042
+              : 0,
+      metal: ['al', 'heavy', 'mirror', 'silver', 'champagne'].includes(stock.id),
       selected,
       finish,
       flute,
@@ -112,8 +141,9 @@
     return fitStock(p);
   }
   function dieChanged(a, b) {
-    return Object.keys(a).some((k) => !/(Stock|Finish|Grain)$/.test(k) &&
-      !['windowFilm', 'fillLevel'].includes(k) && a[k] !== b[k]);
+    return Object.keys(a).some(
+      (k) => !/(Stock|Finish|Grain)$/.test(k) && !['windowFilm', 'fillLevel'].includes(k) && a[k] !== b[k],
+    );
   }
   // Specular response rotates with each folded face. This affects rendering only,
   // never the flat artwork, crop masks or engineering paths.

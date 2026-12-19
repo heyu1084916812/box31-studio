@@ -24,9 +24,11 @@
     const bottom = H - (m.pouch.joined ? 0 : seal);
     const width = W - 2 * seal,
       height = bottom - top;
-    const depth = Math.min(width, height) * 0.24 * fill;
-    const xs = grid(W, seal, W - seal, 24),
-      ys = grid(H, top, bottom, 26);
+    const g = m.pouch.gusset;
+    const depth = Math.min(width, height) * 0.136 * fill;
+    const edges = [];
+    const xs = grid(W, seal, W - seal, 32),
+      ys = grid(H, top, bottom, 34);
     const faces = [];
     for (const back of [false, true]) {
       const rows = ys.map((y) =>
@@ -37,17 +39,20 @@
             sy = sin(pi * b);
           // Reserve the header, zipper and welded flanges. The film draws in
           // towards the belly as its area moves out of the plane.
-          const tension = Math.pow(sx * sy, 0.62);
-          const ripple = 0.035 * (1 - sx * sy) * sin(32 * a + 7 * b) * cos(25 * b - 4 * a);
-          const z = depth * tension * (0.87 + 0.23 * b + ripple);
-          const X = x - (((a - 0.5) * depth * depth) / width) * (1.3 + 1.2 * sy);
-          const Y = y - (((b - 0.5) * depth * depth) / height) * (1.3 + 1.2 * sx);
+          const tension = Math.pow(sx, 0.46) * Math.pow(sy, 0.49);
+          const ripple = 0.042 * (1 - sx * sy) * sin(37 * a + 10 * b) * cos(30 * b - 6 * a);
+          const foot = g * fill * 0.76 * Math.pow(sx, 0.55);
+          const weight = g ? Math.pow(b, 4) : 0;
+          const z = depth * tension * (0.83 + 0.29 * b + ripple) * (1 - weight) + weight * foot;
+          const X = x - (((a - 0.5) * depth * depth) / width) * (1.1 + 0.8 * sy);
+          const Y = y - (((b - 0.5) * depth * depth) / height) * (1.1 + 0.9 * sx);
           return {
-            point: [X, Y, back ? -z - filmGauge * (m.pouch.joined ? 1 - y / H : 1) : z],
-            uv: !back ? [x, y] : m.pouch.joined ? [x, 2 * H - y] : [m.w - x, y],
+            point: [X, Y, back ? -z - filmGauge * ((m.pouch.joined ? 1 - y / H : 1) + (g ? 1 : 0)) : z],
+            uv: !back ? [x, y] : m.pouch.joined ? [x, m.h - y] : [m.w - x, y],
           };
         }),
       );
+      edges.push(rows[rows.length - 1]);
       // Estimate continuous vertex normals inside the fill area. Preserve the
       // hard change of slope at the welded perimeter.
       for (let i = 1; i < rows.length - 1; i++)
@@ -69,6 +74,27 @@
           );
           if (corners.every((q) => q.normal)) face.normals = corners.map((q) => q.normal);
           faces.push(face);
+        }
+    }
+    if (g) {
+      const inner = edges[0].map(({ point: [x, y, z] }, i) => ({
+        point: [x, y - Math.sqrt(Math.max(0, g * g - (z + filmGauge / 2) ** 2)), -filmGauge / 2],
+        uv: [xs[i], H + g],
+      }));
+      for (const [a, b] of [
+        [edges[0], inner],
+        [inner, edges[1]],
+      ])
+        for (let j = 1; j < xs.length; j++) {
+          const q = [a[j - 1], a[j], b[j], b[j - 1]];
+          faces.push(
+            tile(
+              m,
+              q.map((v) => v.point),
+              q.map((v) => v.uv),
+              '展开底褶',
+            ),
+          );
         }
     }
     return faces;

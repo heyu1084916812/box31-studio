@@ -315,33 +315,160 @@
     }
     return m;
   }
-  Object.assign(B.defaults, { windowX: 0, windowY: 0, windowFilm: 1 });
-  Object.assign(B.labels, { windowX: '水平偏移', windowY: '垂直偏移', windowFilm: '窗口覆膜' });
+  Object.assign(B.defaults, {
+    windowX: 0,
+    windowY: 0,
+    windowFilm: 1,
+    windowShape: 0,
+    wrapWindow: 18,
+    waveDepth: 9,
+  });
+  Object.assign(B.labels, {
+    windowShape: '窗口形状',
+    wrapWindow: '跨角宽度',
+    waveDepth: '波浪深度',
+    windowX: '水平偏移',
+    windowY: '垂直偏移',
+    windowFilm: '窗口覆膜',
+  });
   B.options.windowFilm = ['无膜', '透明亮膜', '磨砂膜'];
+  B.options.windowShape = ['圆角矩形', '椭圆', '波浪异形', '跨角波浪'];
+  // Only the explicit cross-corner option interrupts a fold score. Geometry
+  // remains in sheet mm for the artwork, renderer and both vector exports.
+  B.insertWindow = function (m, [l, t, r, b], width, height, corner = 0, mirror = false) {
+    const { p } = m;
+    if (!(width > 0 && height > 0 && r > l && b > t)) throw Error('请检查开窗尺寸与可用区域。');
+    const w = Math.min(r - l, width),
+      h = Math.min(b - t, height);
+    const x = corner ? corner - w : (l + r - w) / 2,
+      y = (t + b - h) / 2;
+    const range = [
+      [l - x, r - w - x],
+      [t - y, b - h - y],
+    ];
+    if (corner) range[0] = [0, 0];
+    const shift = [p.windowX, p.windowY].map((v, i) => Math.max(range[i][0], Math.min(range[i][1], v)));
+    const ps = [],
+      point = (a, c, ix = 0, iy = 0, ox = 0, oy = 0) => {
+        const q = (u, v) => [mirror ? corner + w - a - u : x + shift[0] + a + u, y + shift[1] + c + v];
+        ps.push([q(0, 0), q(ix, iy), q(ox, oy)]);
+      };
+    if (p.windowShape >= 2) {
+      const d = Math.min(p.waveDepth, w * 0.4);
+      if (!corner) point(0, 0);
+      // Crossing to the next panel keeps the scallop on the principal face.
+      const wave = corner ? 0 : w,
+        sign = corner ? 1 : -1;
+      if (corner) {
+        if (!(p.wrapWindow > 0)) throw Error('跨角宽度应大于零。');
+        const over = Math.min(p.wrapWindow, mirror ? corner - l : r - corner);
+        point(w + over, 0);
+        point(w + over, h);
+      }
+      for (let i = 0; i <= 4; i++) {
+        const u = wave + sign * d * (i % 2);
+        point(
+          u,
+          ((corner ? 4 - i : i) * h) / 4,
+          0,
+          i ? ((corner ? 1 : -1) * h) / 10 : 0,
+          0,
+          i === 4 ? 0 : ((corner ? -1 : 1) * h) / 10,
+        );
+      }
+      if (!corner) point(0, h);
+    } else {
+      const rx = p.windowShape === 1 ? w / 2 : Math.min(p.kcbg4, w / 2, h / 2),
+        ry = p.windowShape === 1 ? h / 2 : rx;
+      const a = rx * 0.55228475,
+        c = ry * 0.55228475;
+      if (!rx) {
+        point(0, 0);
+        point(w, 0);
+        point(w, h);
+        point(0, h);
+      } else if (p.windowShape === 1) {
+        point(rx, 0, -a, 0, a, 0);
+        point(w, ry, 0, -c, 0, c);
+        point(rx, h, a, 0, -a, 0);
+        point(0, ry, 0, c, 0, -c);
+      } else {
+        point(rx, 0, -a);
+        point(w - rx, 0, 0, 0, a);
+        point(w, ry, 0, -c);
+        point(w, h - ry, 0, 0, 0, c);
+        point(w - rx, h, a);
+        point(rx, h, 0, 0, -a);
+        point(0, h - ry, 0, c);
+        point(0, ry, 0, 0, 0, -c);
+      }
+    }
+    const cut = { type: 'cut', closed: true, ps, tag: 'window' };
+    m.list.push(cut);
+    if (corner) {
+      const top = y + shift[1],
+        bottom = top + h;
+      m.list = m.list.flatMap((it) => {
+        if (it.type !== 'crease' || it.ps.length !== 2 || it.ps.some((q) => Math.abs(q[0][0] - corner) > 0.001))
+          return [it];
+        const [a, b] = it.ps.map((q) => q[0][1]).sort((a, b) => a - b);
+        if (b <= top || a >= bottom) return [it];
+        return [
+          [a, top],
+          [bottom, b],
+        ]
+          .filter(([v, u]) => u > v)
+          .map((pair) => ({ ...it, ps: pair.map((v) => Array.from({ length: 3 }, () => [corner, v])) }));
+      });
+    }
+    return Object.assign(m, { windowCut: cut, windowRange: range, shift });
+  };
   function positionWindow(m) {
     const { p, xs, ys, list } = m;
     const side = p.slian === 0 ? p.hzkc2 : p.slian <= 2 ? p.hzkc : 0;
     if (!side) return m;
     // The final closed cut on these V3.1 layouts is the rounded window.
-    const cut = list.filter(it => it.closed && it.type === 'cut').pop();
-    const [l,t,r,b] = bounds([cut]);
-    const col = xs.length>2 && (l+r)/2 > xs[2] ? 2 : 0;
+    const cut = list.filter((it) => it.closed && it.type === 'cut').pop();
+    const [l, t, r, b] = bounds([cut]);
+    const col = xs.length > 2 && (l + r) / 2 > xs[2] ? 2 : 0;
     const inset = 1;
-    const range = [[xs[col]+inset-l, xs[col+1]-inset-r], [ys[0]+inset-t, ys[1]-inset-b]];
+    const range = [
+      [xs[col] + inset - l, xs[col + 1] - inset - r],
+      [ys[0] + inset - t, ys[1] - inset - b],
+    ];
     for (const slot of m.slots) {
-      const [a,y,c,d] = bounds([slot]);
-      if (a>=xs[col+1] || c<=xs[col]) continue;
-      if (d<=t) range[1][0]=Math.max(range[1][0], d+inset-t);
-      if (y>=b) range[1][1]=Math.min(range[1][1], y-inset-b);
+      const [a, y, c, d] = bounds([slot]);
+      if (a >= xs[col + 1] || c <= xs[col]) continue;
+      if (d <= t) range[1][0] = Math.max(range[1][0], d + inset - t);
+      if (y >= b) range[1][1] = Math.min(range[1][1], y - inset - b);
     }
-    if (range.some(([min,max])=>max<min) || r-l<.1 || b-t<.1)
+    if (p.windowShape) {
+      list.splice(list.indexOf(cut), 1);
+      const corner = p.slian !== 0 && p.windowShape === 3 ? xs[col === 2 ? 2 : 1] : 0;
+      const mirror = !!corner && col === 2;
+      return B.insertWindow(
+        m,
+        [
+          xs[mirror ? 1 : col] + inset,
+          t + range[1][0],
+          xs[corner && !mirror ? 2 : col + 1] - inset,
+          b + range[1][1],
+        ],
+        Math.min(p.kccd4, xs[col + 1] - xs[col] - 2 * inset),
+        p.kcgd4,
+        corner,
+        mirror,
+      );
+    }
+    if (range.some(([min, max]) => max < min) || r - l < 0.1 || b - t < 0.1)
       throw Error('开窗需在面板内留出 1 mm 边距，请减小开窗尺寸。');
-    const shift = [p.windowX,p.windowY].map((v,i)=>Math.max(range[i][0],Math.min(range[i][1],v)));
-    for (const pt of cut.ps) for (const q of pt) {
-      q[0]+=shift[0];
-      q[1]+=shift[1];
-    }
-    return Object.assign(m,{ windowCut:cut, windowRange:range, shift });
+    const shift = [p.windowX, p.windowY].map((v, i) => Math.max(range[i][0], Math.min(range[i][1], v)));
+    for (const pt of cut.ps)
+      for (const q of pt) {
+        q[0] += shift[0];
+        q[1] += shift[1];
+      }
+    return Object.assign(m, { windowCut: cut, windowRange: range, shift });
   }
   const dimensionKeys = (t) =>
     t === 0 ? ['hzcd', 'hzkd', 'hzgd'] : t === 5 ? ['zxcd', 'zxkd', 'zxgd'] : ['hzcd2', 'hzkd2', 'hzgd2'];

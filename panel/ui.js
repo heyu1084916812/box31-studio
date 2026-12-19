@@ -48,7 +48,7 @@
     art = { patches: {}, enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
   const plan = { x: 0, y: 0, z: 1, lines: true, dims: true, bleed: 0 },
-    view = { ...B.preset('product'), wide: false, z: 1, x: 0, y: 0 };
+    view = { ...B.preset('product'), grid:true,position:[0,0,0],pivot:false, objectYaw:0, objectPitch:0, panX:0,panY:0, wide: false, z: 1, x: 0, y: 0 };
   let orbit = null,
     fitKey = null;
   const history = [],
@@ -347,11 +347,27 @@
       key = B.styleKeys[t],
       j = p[key];
     for (const id of ['structure', 'dims', 'basic', 'advanced', 'opening']) $(id).replaceChildren();
-    const open = t===0 ? 'hzkc2' : t<=2 ? 'hzkc' : '';
-    $('moveHint').hidden = !open || !p[open];
-    if (open) field('opening',open,null,true);
-    if (open && p[open]) {
-      for(const k of ['kccd4','kcgd4','kcbg4','windowFilm','windowX','windowY']) field('opening',k);
+    const open = t === 0 ? 'hzkc2' : t <= 2 ? 'hzkc' : t === 7 ? 'bagWindow' : '';
+    const fixed = t === 8 && [3, 4].includes(j);
+    const cross = (t === 1 || t === 2) && p.windowShape === 3;
+    $('moveHint').hidden = !fixed && (!open || !p[open]);
+    if (open) field('opening', open, null, true);
+    if (fixed || (open && p[open])) {
+      field('opening', 'windowShape', null, true);
+      if (t !== 1 && t !== 2) {
+        $('opt-windowShape').options[3].remove();
+        if (p.windowShape === 3) $('opt-windowShape').value = 2;
+      }
+      const sizes = fixed ? ['kitWinW', 'kitWinH'] : t === 7 ? ['bagWinW', 'bagWinH'] : ['kccd4', 'kcgd4'];
+      for (const k of [
+        ...sizes,
+        ...(!p.windowShape ? ['kcbg4'] : p.windowShape >= 2 ? ['waveDepth'] : []),
+        'windowFilm',
+        cross ? 'wrapWindow' : 'windowX',
+        'windowY',
+      ])
+        field('opening', k);
+      $('moveHint').textContent = cross ? '拖动调整高度，跨角宽度控制侧窗。' : '在展开图拖动窗口，右、下为正。';
     }
     $('lockTools').querySelector('label')?.remove();
     $('familyName').textContent = B.families[t].name;
@@ -367,7 +383,7 @@
     syncStockFields();
     $('dims').classList.toggle('pouch', t === 7);
     $('sealKey').hidden = t !== 7;
-    $('creaseKey').hidden = (t === 7 && !p.pouchStyle) || t===9 || t===10;
+    $('creaseKey').hidden = (t === 7 && p.pouchStyle%3===0) || t===9 || t===10;
     $('netHint').hidden = t < 6;
     B.dimensionKeys(t, p).forEach((k, i) =>
       field('dims', k, t===9 || t===10 ? B.labels[k] : (t === 7 ? ['袋宽', '袋高'] : ['长 L', '宽 W', '高 H'])[i]),
@@ -592,10 +608,13 @@
           $('plateSave').hidden=!m.effect;
           $('quality').title='贴图清晰度 · '+m.atlas.width+' × '+m.atlas.height+' px';
           if (m.shift) {
+            const [l,t,r,b]=B.bounds([m.windowCut]);
+            $('moveHint').textContent='实际展开窗宽 '+B.fmt(r-l)+' × '+B.fmt(b-t)+' mm。'+
+              (p.windowShape===3 && [1,2].includes(p.slian)?'上下拖动，跨角宽度控制侧窗。':'拖动窗口，右、下为正。');
             for (const [i,key] of ['windowX','windowY'].entries()) {
               if (Math.abs(p[key]-m.shift[i])<1e-6) continue;
               p[key]=m.p[key]=m.shift[i];
-              $('opt-'+key).value=B.fmt(p[key]);
+              if($('opt-'+key)) $('opt-'+key).value=B.fmt(p[key]);
             }
           }
           if (m.product) {
@@ -615,7 +634,7 @@
             const widths = m.wrap.ends.slice(0, 2).map((f) => B.fmt(Math.abs(f.tip - f.root)));
             $('netHint').textContent = `填 0 自动计算：端墙 ${widths[1]} · 副摇盖 ${widths[0]} mm`;
           } else if (m.pouch)
-            $('netHint').textContent = m.pouch.joined
+            $('netHint').textContent = m.pouch.gusset?'底部沿三道折线折成 W 形，背膜图稿需倒置。':m.pouch.joined
               ? '沿底部压痕对折，背膜图稿需倒置。'
               : `前后膜间距 ${B.fmt(m.pouch.gap)} mm，易撕口填 0 可关闭。`;
           $('precision').textContent = m.kit
@@ -778,7 +797,7 @@
   window.addEventListener('box31-gpu-lost', schedule);
   window.addEventListener('box31-gpu-restored', schedule);
   function framing(wide) {
-    Object.assign(view, { wide, x: 0, y: 0, z: 1 });
+    Object.assign(view, { wide, panX:0,panY:0,x: 0, y: 0, z: 1 });
     fitKey = wide ? {} : null;
     $('frameAll').setAttribute('aria-pressed', wide);
     $('frameAll').title = wide ? '聚焦盒身（F）' : '全程取景（F）';
@@ -787,7 +806,7 @@
   }
   function resetView() {
     takeOrbit();
-    Object.assign(view, B.preset('product'));
+    Object.assign(view, B.preset('product'),{objectYaw:0,objectPitch:0,position:[0,0,0]});
     $('angle').value = 'product';
     framing(progress < 1);
   }
@@ -822,6 +841,7 @@
     }
     const z = Math.max(0.25, Math.min(6, obj.z * factor)),
       ratio = z / obj.z;
+    if(obj===view){view.panX*=ratio;view.panY*=ratio;}
     obj.x = x + (obj.x - x) * ratio;
     obj.y = y + (obj.y - y) * ratio;
     obj.z = z;
@@ -839,15 +859,84 @@
     }
   }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let objectMode = false,
+    space = false;
+  function syncObjectTool() {
+    view.pivot = objectMode || space;
+    schedule();
+    $('objectMode').setAttribute('aria-pressed', objectMode || space);
+    $('model').classList.toggle('rotating', objectMode || space);
+    $('orbitHint').textContent = objectMode || space ? '拖动旋转物体' : '拖动环绕镜头';
+  }
+  $('objectMode').onclick = () => {
+    objectMode = !objectMode;
+    takeOrbit();
+    syncObjectTool();
+    $('model').focus({ preventScroll: true });
+  };
+  $('grid').onclick = () => {
+    $('grid').setAttribute('aria-pressed', (view.grid = !view.grid));
+    schedule();
+  };
+  $('intensity').oninput = () => {
+    view.intensity = Number($('intensity').value) / 100;
+    $('intensityValue').textContent = $('intensity').value + '%';
+    schedule();
+  };
+  $('lamp').oninput = () => {
+    view.lamp = Number($('lamp').value);
+    $('lampValue').textContent = view.lamp + '°';
+    schedule();
+  };
+  window.addEventListener('keydown', (e) => {
+    if (
+      e.code !== 'Space' ||
+      e.target.matches('input[type=text],textarea,[contenteditable=true]') ||
+      $('catalog').open ||
+      $('guide').open ||
+      mode === 'flat'
+    )
+      return;
+    if (e.target.matches('input,button,select') && !$('model').matches(':hover')) return;
+    e.preventDefault();
+    if (!space) {
+      space = true;
+      takeOrbit();
+      syncObjectTool();
+    }
+  });
+  function release() {
+    space = false;
+    syncObjectTool();
+  }
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') release();
+  });
+  window.addEventListener('blur', release);
   function move(id, dx, dy, pan = false) {
     if (id === 'model') {
       if (pan || spinning) takeOrbit();
       fitKey = null;
     }
-    if (id === 'plan' || pan) {
+    if (id === 'model' && pan && (space || objectMode) && !problem && m) {
+      const el = $('model');
+      const f = B.camera(m, el.clientWidth, el.clientHeight, view, progress, view.z);
+      const scale = f.project(f.center)[2] / f.s;
+      const next = view.position.map((x, i) => x + scale * (dx * f.worldRight[i] + dy * f.worldDown[i]));
+      const limit = Math.min(1, f.radius / (Math.hypot(...next) || 1));
+      view.position = next.map((x) => x * limit);
+    } else if (id === 'plan' || pan) {
       const target = id === 'plan' ? plan : view;
+      if (target === view) {
+        view.panX += dx;
+        view.panY += dy;
+      }
       target.x += dx;
       target.y += dy;
+    } else if (space || objectMode) {
+      const step = (2 * Math.PI) / Math.max(560, $('model').clientHeight);
+      view.objectYaw += dx * step;
+      view.objectPitch -= dy * step;
     } else {
       // Match the sensitivity in both directions and on different panel sizes.
       const step = (2 * Math.PI) / Math.max(560, $('model').clientHeight);
@@ -1098,7 +1187,7 @@
     group.hidden = p.slian !== 8;
     group.replaceChildren();
     if (group.hidden) return;
-    for (const part of ['底托', ['上盖', '外套', '书壳'][p.kitStyle]]) {
+    for (const part of ['底托', ['上盖', '外套', '书壳'][B.kitBase[p.kitStyle]]]) {
       const patch = art.patches[part],
         row = document.createElement('div'),
         pick = document.createElement('button');

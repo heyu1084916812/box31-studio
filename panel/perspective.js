@@ -5,11 +5,14 @@
     layout(location=0) in vec3 clipXYW;
     layout(location=1) in vec2 sheetMM;
     layout(location=2) in vec2 lighting;
+    layout(location=3) in vec2 reflected;
+    out vec2 env;
     out vec2 lightPair;
     out vec2 uv;
     void main() {
       gl_Position = vec4(clipXYW.xy, .1*(clipXYW.z-1.), clipXYW.z);
       uv = sheetMM;
+      env=reflected;
       lightPair = lighting;
     }`;
   const fragment = `#version 300 es
@@ -23,6 +26,9 @@
     uniform vec4 border, hole0, hole1;
     uniform vec3 faceTint, liner, rib;
     in vec2 lightPair;
+    in vec2 env;
+    uniform vec4 finish, windowBox;
+    uniform vec4 seals;
     uniform bool inside, marked, ghost;
     out vec4 result;
     bool excluded(vec4 r) {
@@ -46,7 +52,32 @@
       vec3 color = inside ? liner : faceTint * ink.rgb / ink.a;
       if (rib.z>0.) color *= 1. + rib.z * sin(dot(uv,rib.xy));
       color = mix(color, vec3(23.,26.,36.) / 255., dark);
-      color = mix(color, vec3(1.), shine);
+      bool film=excluded(windowBox) && ink.a<.94;
+      float q=env.x+.17*env.y;
+      float soft=exp(-38.*(q+.61)*(q+.61))*.72+exp(-170.*(q-.34)*(q-.34))*.87
+        +exp(-85.*(q+.16)*(q+.16))*.38;
+      float stripe=exp(-470.*(q+.56)*(q+.56))*.42;
+      if (film){
+        float glint=min(.92,(soft+stripe+.65*exp(-420.*(q+.33)*(q+.33)))*finish.w);
+        ink.a+=glint*(1.-ink.a);
+        color=mix(vec3(.58,.72,.81),vec3(1.),glint);
+      } else {
+        float grain=sin(dot(floor(uv*6.),vec2(24.129,81.71)))*sin(uv.y*18.+sin(uv.x*4.));
+        float textureScale=finish.z;
+        if(seals.x>0.){
+          vec2 dist=min(uv,sheet-uv);
+          if(dist.x<seals.x || dist.y<seals.x || abs(uv.x-seals.y)<seals.x ||
+             abs(sheet.x-uv.x-seals.y)<seals.x) textureScale+=.13;
+          if(seals.w>0.){
+            float dy=min(abs(dist.y-seals.z),abs(dist.y-seals.z-seals.w));
+            if(dy<2.) color*=1.+.24*cos(dy*4.)*(1.-dy*.5);
+          }
+        }
+        color*=1.+textureScale*grain;
+        color*=1.-finish.y*(.28+.15*sin(env.y*10.+q*3.));
+        shine=clamp(shine+finish.x*(soft+stripe),0.,.94);
+        color=mix(color,vec3(1.),shine);
+      }
       color = mix(color, vec3(.21,.16,.10), .22 * (1. - smoothstep(0., .8, min(edge.x,edge.y))));
       if (processID>0 && !inside) {
         vec3 mask = texture(plate,st).rgb;
@@ -87,10 +118,23 @@
     }
     return a;
   }
-  function gloss(m,f,frame,side) {
-    if (!f.solid) return B.sheen(m.stock,f,frame,side);
-    const d = f.n.reduce((s,v,i)=>s+v*(frame.cam[i]*.92-frame.right[i]*.39),0);
-    return .45*Math.pow(Math.abs(d),42);
+  function gloss(m, f, frame, side) {
+    if (!f.solid) return B.sheen(m.stock, f, frame, side);
+    const d = f.n.reduce((s, v, i) => s + v * (frame.cam[i] * 0.92 - frame.right[i] * 0.39), 0);
+    return 0.45 * Math.pow(Math.abs(d), 42);
+  }
+  function studio(m, frame) {
+    const { stock, p } = m;
+    const strength = stock.sheen * (stock.metal ? 1.53 : m.pouch ? 1.25 : 0.7);
+    const finish = [
+      strength * frame.intensity,
+      stock.metal ? Math.min(1, strength * 2) : 0,
+      stock.fiber,
+      frame.intensity * (p.windowFilm === 2 ? 0.55 : 0.96),
+    ];
+    const rect = m.windowCut && p.windowFilm ? B.bounds([m.windowCut]) : [-1, -1, -1, -1];
+    const seals = m.pouch ? [p.seal, p.bagW, p.zipY, p.zipper ? p.zipW : 0] : [0, 0, 0, 0];
+    return { finish, rect, seals };
   }
   function mesh(W, H, frame, sorted, mark, t, m) {
     const vertices = [],
@@ -98,8 +142,11 @@
     function append(f) {
       const side = frame.facing(f);
       if (Math.abs(side) < 0.0001) return;
-      const first = vertices.length / 7;
-      const light = face => [frame.shade(face,side),gloss(m,face,frame,side)];
+      const first = vertices.length / 9;
+      const light = (face) => [
+        frame.shade(face, side),
+        Math.min(0.95, gloss(m, face, frame, side) * frame.intensity),
+      ];
       const flat = !f.normals && light(f);
       // Invert the actual tangent basis, not a unit-vector approximation:
       // BSP intersections, caliper relief and flexible tabs share the same UVs.
@@ -109,7 +156,7 @@
         uv = dot(f.u, f.v),
         det = uu * vv - uv * uv;
       if (det < 1e-12) return;
-      for (const [j,p] of f.poly.entries()) {
+      for (const [j, p] of f.poly.entries()) {
         const [x, y, w] = frame.project(p),
           d = p.map((v, i) => v - f.o[i]);
         const du = dot(d, f.u),
@@ -120,7 +167,8 @@
           w,
           f.uv ? f.uv[j][0] : (du * vv - dv * uv) / det,
           f.uv ? f.uv[j][1] : (dv * uu - du * uv) / det,
-          ...(flat || light({n:f.normals[j]})),
+          ...(flat || light({ n: f.normals[j] })),
+          ...frame.reflection(p, f.normals?.[j] || f.n),
         );
       }
       calls.push({ f, first, side });
@@ -161,13 +209,20 @@
     const u = {};
     for (const name of [
       'art',
-      'overlay', 'plate', 'solid', 'processID', 'angle',
+      'overlay',
+      'plate',
+      'solid',
+      'processID',
+      'angle',
       'sheet',
       'inside',
       'marked',
       'ghost',
       'border',
       'faceTint',
+      'finish',
+      'windowBox',
+      'seals',
       'liner',
       'rib',
       'hole0',
@@ -181,7 +236,7 @@
     for (const unit of [0, 1, 2]) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-      gl.uniform1i([u.art,u.overlay,u.plate][unit], unit);
+      gl.uniform1i([u.art, u.overlay, u.plate][unit], unit);
       for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
         gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, unit ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
@@ -197,15 +252,17 @@
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 28, 12);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 28, 20);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 36, 12);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 36, 20);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 36, 28);
     let lastAtlas, lastMark, lastScale;
     function upload(unit, image) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       if (!unit) gl.generateMipmap(gl.TEXTURE_2D);
-      if(unit!==2) image.width = image.height = 1;
+      if (unit !== 2) image.width = image.height = 1;
     }
     function labels(m, mark, s) {
       if (!mark?.used || (lastMark === mark && s === lastScale)) return;
@@ -226,14 +283,18 @@
       if (sorted[0]?.uv) gl.enable(gl.DEPTH_TEST);
       else gl.disable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
-      gl.uniform1i(u.processID,m.effect?.kind || 0);
-      gl.uniform1f(u.angle,frame.cam[0]*5+frame.cam[1]*3);
+      gl.uniform1i(u.processID, m.effect?.kind || 0);
+      gl.uniform1f(u.angle, frame.cam[0] * 5 + frame.cam[1] * 3);
       if (atlas !== lastAtlas) {
         upload(0, B.previewCrop({ ...m, atlas }));
-        if (m.effect) upload(2,m.effect.plate);
+        if (m.effect) upload(2, m.effect.plate);
         lastAtlas = atlas;
       }
       labels(m, mark, frame.s);
+      const env = studio(m, frame);
+      gl.uniform4fv(u.finish, env.finish);
+      gl.uniform4fv(u.windowBox, env.rect);
+      gl.uniform4fv(u.seals, env.seals);
       gl.uniform2f(u.sheet, m.w, m.h);
       gl.uniform3fv(u.rib, B.surface(m.stock, frame));
       gl.uniform3fv(
@@ -245,16 +306,16 @@
         m.stock.back.map((n) => n / 255),
       );
       gl.uniform1i(u.marked, mark?.used ? 1 : 0);
-      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t,m);
+      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t, m);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STREAM_DRAW);
       gl.uniform1i(u.ghost, 0);
       calls.forEach(({ f, first, side }, i) => {
         if (i === n) {
           gl.disable(gl.DEPTH_TEST);
-          gl.uniform1i(u.ghost,1);
+          gl.uniform1i(u.ghost, 1);
         }
-        if (i>=n && f.solid) return;
-        gl.uniform3fv(u.solid,f.solid || [-1,0,0]);
+        if (i >= n && f.solid) return;
+        gl.uniform3fv(u.solid, f.solid || [-1, 0, 0]);
         gl.uniform1i(u.inside, side < 0 ? 1 : 0);
         rect(u.border, f.boundary || f.rect);
         rect(u.hole0, f.exclude?.[0]);
@@ -303,8 +364,8 @@
       } else buffer.data.fill(0);
       if (source !== atlas) {
         source = atlas;
-        const plate=m.effect?.plate;
-        mask=plate && plate.getContext('2d').getImageData(0,0,plate.width,plate.height).data;
+        const plate = m.effect?.plate;
+        mask = plate && plate.getContext('2d').getImageData(0, 0, plate.width, plate.height).data;
         ink = pixels(B.previewCrop({ ...m, atlas }));
       }
       if (mark?.used && (lastMark !== mark || scale !== frame.s)) {
@@ -312,10 +373,13 @@
         lastMark = mark;
         scale = frame.s;
       } else if (!mark?.used) label = lastMark = null;
-      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t,m),
+      const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t, m),
         out = buffer.data;
-      const zbuf=sorted[0]?.uv ? new Float32Array(width*height) : null;
-      const kind=m.effect?.kind, angle=frame.cam[0]*5+frame.cam[1]*3;
+      const zbuf = sorted[0]?.uv ? new Float32Array(width * height) : null;
+      const kind = m.effect?.kind,
+        angle = frame.cam[0] * 5 + frame.cam[1] * 3;
+      const { finish, rect: win, seals } = studio(m, frame);
+      const bell = (x) => Math.exp(-x * x);
       const [rx, ry, depth] = B.surface(m.stock, frame);
       const mix = (a, b, r) => a + (b - a) * r;
       const hit = (r, u, v) => r && u >= r[0] && v >= r[1] && u <= r[0] + r[2] && v <= r[1] + r[3];
@@ -324,14 +388,18 @@
           liner = m.stock.back;
         const ghost = index >= n;
         const pts = f.poly.map((_, j) => {
-          const i = (first + j) * 7,
+          const i = (first + j) * 9,
             inv = 1 / vertices[i + 2];
           return [
             ((1 + vertices[i] * inv) * width) / 2,
             ((1 - vertices[i + 1] * inv) * height) / 2,
             vertices[i + 3] * inv,
             vertices[i + 4] * inv,
-            inv,vertices[i+5]*inv,vertices[i+6]*inv,
+            inv,
+            vertices[i + 5] * inv,
+            vertices[i + 6] * inv,
+            vertices[i + 7] * inv,
+            vertices[i + 8] * inv,
           ];
         });
         const ys = pts.map((p) => p[1]),
@@ -343,7 +411,16 @@
               b = pts[(i + 1) % pts.length];
             if (a[1] > y + 0.5 === b[1] > y + 0.5) continue;
             const t = (y + 0.5 - a[1]) / (b[1] - a[1]);
-            const q = [mix(a[0], b[0], t), mix(a[2], b[2], t), mix(a[3], b[3], t), mix(a[4], b[4], t),mix(a[5],b[5],t),mix(a[6],b[6],t)];
+            const q = [
+              mix(a[0], b[0], t),
+              mix(a[2], b[2], t),
+              mix(a[3], b[3], t),
+              mix(a[4], b[4], t),
+              mix(a[5], b[5], t),
+              mix(a[6], b[6], t),
+              mix(a[7], b[7], t),
+              mix(a[8], b[8], t),
+            ];
             if (!l) l = q;
             else r = q;
           }
@@ -369,33 +446,77 @@
               d = (y * width + x) * 4;
             if (!ghost) {
               const i = (Math.floor(b * ink.height) * ink.width + Math.floor(a * ink.width)) * 4;
-              const alpha=f.solid?1:ink.data[i+3]/255;
-              if (alpha<.015) continue;
+              let alpha = f.solid ? 1 : ink.data[i + 3] / 255;
+              if (alpha < 0.015) continue;
               if (zbuf) {
-                if (zbuf[d/4] && zbuf[d/4]<w) continue;
-                zbuf[d/4]=w;
+                if (zbuf[d / 4] && zbuf[d / 4] < w) continue;
+                zbuf[d / 4] = w;
               }
-              const dark=mix(l[4],r[4],t)*w, shine=mix(l[5],r[5],t)*w;
-              const opacity=alpha+(1-alpha)*out[d+3]/255;
-              const coverage=mask && !f.solid && side>0 && mask[i]/255;
-              const light=coverage && .5+.5*Math.cos(u*.18+v*.09+angle);
+              const dark = mix(l[4], r[4], t) * w;
+              let shine = mix(l[5], r[5], t) * w;
+              const film = alpha < 0.94 && u >= win[0] && u <= win[2] && v >= win[1] && v <= win[3];
+              const ryEnv = mix(l[7], r[7], t) * w,
+                q = mix(l[6], r[6], t) * w + 0.17 * ryEnv;
+              let textureScale = finish[2],
+                factor = 1;
+              if (!f.solid) {
+                const soft =
+                  0.72 * bell(6.164 * (q + 0.61)) +
+                  0.87 * bell(13.038 * (q - 0.34)) +
+                  0.38 * bell(9.22 * (q + 0.16)) +
+                  0.42 * bell(21.68 * (q + 0.56));
+                if (film) {
+                  shine = Math.min(0.92, (soft + 0.65 * bell(20.49 * (q + 0.33))) * finish[3]);
+                  alpha += shine * (1 - alpha);
+                } else {
+                  shine = Math.min(0.94, shine + finish[0] * soft);
+                  if (seals[0]) {
+                    const x = Math.min(u, m.w - u),
+                      y = Math.min(v, m.h - v);
+                    if (Math.min(x, y, Math.abs(u - seals[1]), Math.abs(m.w - u - seals[1])) < seals[0])
+                      textureScale += 0.13;
+                    const dy = Math.min(Math.abs(y - seals[2]), Math.abs(y - seals[2] - seals[3]));
+                    if (seals[3] && dy < 2) factor *= 1 + 0.24 * Math.cos(dy * 4) * (1 - dy * 0.5);
+                  }
+                  if (textureScale)
+                    factor *=
+                      1 +
+                      textureScale *
+                        Math.sin(Math.floor(u * 6) * 24.129 + Math.floor(v * 6) * 81.71) *
+                        Math.sin(v * 18 + Math.sin(u * 4));
+                  if (finish[1]) factor *= 1 - finish[1] * (0.28 + 0.15 * Math.sin(ryEnv * 10 + q * 3));
+                }
+              }
+              const opacity = alpha + ((1 - alpha) * out[d + 3]) / 255;
+              const coverage = mask && !f.solid && side > 0 && mask[i] / 255;
+              const light = coverage && 0.5 + 0.5 * Math.cos(u * 0.18 + v * 0.09 + angle);
               const grain = depth ? 1 + depth * Math.sin(rx * u + ry * v) : 1;
               for (let channel = 0; channel < 3; channel++) {
                 const base = side < 0 ? liner[channel] : (ink.data[i + channel] * tint[channel]) / 255;
                 const shadow = channel === 0 ? 23 : channel === 1 ? 26 : 36;
-                let color=mix(f.solid?255*f.solid[channel]*(1-dark):mix(base*grain,shadow,dark),255,shine);
+                let color = mix(
+                  film
+                    ? [148, 184, 207][channel]
+                    : f.solid
+                      ? 255 * f.solid[channel] * (1 - dark)
+                      : mix(base * grain, shadow, dark) * factor,
+                  255,
+                  shine,
+                );
                 if (coverage) {
-                  const relief=(mask[i+2]-mask[i+1])*.55;
-                  let target=kind===2?mix([133,148,168][channel],255,light):
-                    mix([166,99,13][channel],[255,242,161][channel],light);
-                  if(kind===3 || kind===4) target=color*.91+(kind===3?-relief:relief);
-                  if(kind===5) target=mix(color*.88,255,.65*Math.pow(light,5));
-                  if(kind===6) target-=relief;
-                  color=mix(color,target,coverage);
+                  const relief = (mask[i + 2] - mask[i + 1]) * 0.55;
+                  let target =
+                    kind === 2
+                      ? mix([133, 148, 168][channel], 255, light)
+                      : mix([166, 99, 13][channel], [255, 242, 161][channel], light);
+                  if (kind === 3 || kind === 4) target = color * 0.91 + (kind === 3 ? -relief : relief);
+                  if (kind === 5) target = mix(color * 0.88, 255, 0.65 * Math.pow(light, 5));
+                  if (kind === 6) target -= relief;
+                  color = mix(color, target, coverage);
                 }
-                out[d+channel]=mix(out[d+channel],color,alpha/opacity);
+                out[d + channel] = mix(out[d + channel], color, alpha / opacity);
               }
-              out[d + 3] = 255*opacity;
+              out[d + 3] = 255 * opacity;
             }
             if (label && !f.solid) {
               const j =

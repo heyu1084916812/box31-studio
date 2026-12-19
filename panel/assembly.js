@@ -3,10 +3,11 @@
 (function (B) {
   'use strict';
   function assemblyNet(m) {
-    const { kitStyle: style, kitGauge: g, clearance, sheetGap, lidDrop, sleeveTab } = m.p;
+    const { kitStyle: variant, kitGauge: g, clearance, sheetGap, lidDrop, sleeveTab } = m.p;
+    const style = B.kitBase[variant];
     const [L, W, H] = m.dims,
       margin = g + clearance,
-      drop = lidDrop || H * 0.7;
+      drop = variant === 6 ? H / 2 : variant === 7 ? H : lidDrop || H * 0.7;
     const outerL = L + 2 * (margin + (style === 0 ? g : 0)),
       outerW = W + 2 * margin,
       outerH = H + 2 * margin;
@@ -18,7 +19,7 @@
         ? outerW + 2 * drop
         : style === 1
           ? 2 * (outerW + outerH) - g / 2 + sleeveTab
-          : 2 * outerW + outerH;
+          : 2 * outerW + outerH + (variant === 5 ? m.p.flapDrop : 0);
     const h = Math.max(firstH, secondH),
       w = firstW + sheetGap + secondW,
       cy = h / 2;
@@ -100,6 +101,7 @@
         [l, a],
         [r, a],
       ];
+      if (variant === 5) ys.push(b);
       if (style === 1) {
         const join = b - sleeveTab,
           bevel = Math.min(sleeveTab / 4, outerL / 6);
@@ -117,6 +119,29 @@
           'wrap',
         );
       path(outer, 'cut', border);
+      if (variant === 8) {
+        const y = (ys[2] + ys[3]) / 2,
+          rad = m.p.thumbRadius,
+          handle = rad * 0.55228474983;
+        // Two editable cubic quarters instead of a polygonal finger pull.
+        m.list[m.list.length - 1].ps.push(
+          [
+            [l, y + rad],
+            [l, y + rad],
+            [l + handle, y + rad],
+          ],
+          [
+            [l + rad, y],
+            [l + rad, y + handle],
+            [l + rad, y - handle],
+          ],
+          [
+            [l, y - rad],
+            [l + handle, y - rad],
+            [l, y - rad],
+          ],
+        );
+      }
       Object.assign(outer, { ys, l, r, a, b });
     }
     const { l, r, a, b } = sheets[0];
@@ -128,6 +153,10 @@
       ys: [a, b],
       center: [firstW / 2, cy, 0],
     });
+    if (variant === 3 || variant === 4) {
+      const { l, r, a, b, ys } = outer;
+      B.insertWindow(m, [l + 3, (ys ? ys[2] : a) + 3, r - 3, (ys ? ys[3] : b) - 3], m.p.kitWinW, m.p.kitWinH);
+    }
   }
   function assemblyPieces(m, t, { flat, hinge, put, ease, add, Q }) {
     const {
@@ -181,9 +210,17 @@
     const slide = style === 1 ? ease(t, 0.58, 1) : ease(t, 0.56, 0.74);
     let frame = shift(hinge(flat, 'v', mid, -Q * turn), moveX * slide, (cy + H / 2 + margin - mid) * turn);
     const names = style === 1 ? ['底板', '背板', '顶板', '前板', '粘口'] : ['底板', '书脊', '翻盖'];
+    if (m.p.kitStyle === 5) names.push('磁吸前襟');
     for (let i = 0; i < names.length; i++) {
       if (i) {
-        const fold = style === 1 ? ease(t, 0.2, 0.56) : i === 1 ? ease(t, 0.74, 0.87) : ease(t, 0.87, 1);
+        const fold =
+          style === 1
+            ? ease(t, 0.2, 0.56)
+            : i === 1
+              ? ease(t, 0.74, 0.87)
+              : i === 3
+                ? ease(t, 0.965, 1)
+                : ease(t, 0.87, names.length === 4 ? 0.965 : 1);
         frame = hinge(frame, 'v', ys[i], -Q * fold);
       }
       put(frame, l, ys[i], r, ys[i + 1], outer.name + names[i]);

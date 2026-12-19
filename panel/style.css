@@ -1396,3 +1396,22 @@ body.focus3d[data-mode='fold'] #full {
 #pickControls .row { margin-top: 10px; }
 #inkSample { width:14px; height:14px; border:1px solid #b1b9ca; border-radius:4px; }
 #plan.selecting { cursor:crosshair !important; }
+
+.studioLight { gap:10px; margin-top:14px; font-size:12px; color:var(--sub); }
+.studioLight input { flex:1; min-width:40px; width:60px; }
+.studioLight output { min-width:35px;text-align:right; }
+#model.rotating { cursor:move; }
+#orbitHint { margin-right:9px; }
+#fold .pane-head { flex-wrap:wrap; gap:4px; }
+#fold .pane-actions {gap:2px;}
+@media(max-width:420px) { #fold .pane-head h2 {display:none;} }
+
+#fold { container-type:inline-size; }
+#fold #objectMode { display:flex; align-items:center; gap:4px; width:auto; font-size:12px; white-space:nowrap; }
+@container (max-width: 490px) {
+  #objectMode span { display:none; }
+  #fold .pane-head { padding:0 9px; }
+}
+@container (max-width: 380px) {
+  #fold .pane-head h2 { display:none; }
+}

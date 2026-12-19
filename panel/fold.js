@@ -181,6 +181,18 @@
       put(flat, 0, 0, W, H, '正面');
       // Independent films turn about the gap midpoint, not a fictitious crease.
       // Keep the backing film just behind the front without altering either UV.
+      if (m.pouch.gusset) {
+        const g = m.pouch.gusset;
+        // Alternating mountain/valley folds, with caliper relief in the pleat.
+        const angle = (pi - gauge / g) * fold;
+        const first = hinge(flat, 'v', H, -angle);
+        const second = hinge(first, 'v', H + g, angle);
+        const rear = hinge(second, 'v', H + 2 * g, -(pi - gauge / H) * fold);
+        put(first, 0, H, W, H + g, '底折前片');
+        put(second, 0, H + g, W, H + 2 * g, '底折后片');
+        put(rear, 0, H + 2 * g, W, h, '背面');
+        return parts;
+      }
       const back = joined
         ? hinge(flat, 'v', H, -(pi - gauge / H) * fold)
         : hinge(flat, 'u', W + gap / 2, -pi * fold);
@@ -855,20 +867,38 @@
       { faces, points } = pose(m, t);
     const { yaw, pitch: el } = view,
       turn = ease(t, 0, 0.53);
-    const right = [Math.cos(yaw), 0, -Math.sin(yaw)],
+    const worldRight = [Math.cos(yaw), 0, -Math.sin(yaw)],
       normal = [Math.sin(yaw), 0, Math.cos(yaw)];
-    const down = blend(Y, normal, el),
-      cam = blend(normal, Y, -el);
+    const worldDown = blend(Y, normal, el),
+      worldCam = blend(normal, Y, -el);
+    // Express the world camera and lights in the object's local coordinates.
+    // The pivot is the final product centre, invariant for every fold pose.
+    const oy = view.objectYaw || 0,
+      ox = view.objectPitch || 0;
+    const local = ([x, y, z]) => {
+      const v = y * Math.cos(ox) + z * Math.sin(ox),
+        d = z * Math.cos(ox) - y * Math.sin(ox);
+      return [x * Math.cos(oy) - d * Math.sin(oy), v, x * Math.sin(oy) + d * Math.cos(oy)];
+    };
+    const right = local(worldRight),
+      down = local(worldDown),
+      cam = local(worldCam);
     const focal = Math.min(W, H) / (2 * Math.tan((35 * pi) / 360));
     const scale = (0.42 * Math.min(W, H)) / radius;
     const distance = Math.max(focal / scale, (view.wide ? 2.35 : 1.12) * reach);
     const s = (focal / distance) * zoom;
     const cx = W / 2 + (view.x || 0),
       cy = H / 2 + (view.y || 0);
+    // Truck the eye and the target together. Lens shifts used by fitFrame
+    // are separate, so a fitted shot remains exact for the full sweep.
+    const px = view.panX || 0,
+      py = view.panY || 0;
+    const displacement = local(view.position || [0, 0, 0]);
+    const eye = sub(add(add(mul(cam, distance), right, -px / s), down, -py / s), displacement);
     const project = (q) => {
-      const p = sub(q, center),
+      const p = add(sub(q, center), displacement),
         w = 1 - dot(p, cam) / distance;
-      return [dot(p, right) * s, dot(p, down) * s, w];
+      return [dot(p, right) * s + px * (1 - w), dot(p, down) * s + py * (1 - w), w];
     };
     const toScreen = (q) => {
       const [x, y, w] = project(q);
@@ -876,7 +906,20 @@
     };
     // For a perspective eye the sign depends on the plane's position as well
     // as its normal. The BSP walk and both sides of the paper use the same test.
-    const facing = (f) => dot(f.n, cam) - dot(f.n, sub(f.o, center)) / distance;
+    const facing = (f) => dot(f.n, sub(eye, sub(f.o, center))) / distance;
+    const lamp = ((view.lamp || 0) * pi) / 180;
+    const axis = local([Math.cos(lamp), 0.32, Math.sin(lamp)]),
+      up = local(Y);
+    const reflection = (p, n) => {
+      const offset = sub(p, center),
+        ray = sub(eye, offset);
+      const reflected = sub(mul(n, 2 * dot(n, ray)), ray);
+      const len = Math.hypot(...ray);
+      return [
+        dot(reflected, axis) / len + (0.26 * dot(offset, axis)) / radius,
+        dot(reflected, up) / len + (0.2 * dot(offset, up)) / radius,
+      ];
+    };
     const shade = (f, front) => {
       const sun = dot(f.n, add(add(mul(right, -0.56), down, -0.7), cam, 0.44)) * (front > 0 ? 1 : -1);
       return Math.min(0.35, Math.max(0.012, 0.165 - 0.19 * sun)) * (0.18 + 0.82 * turn);
@@ -887,7 +930,15 @@
       center,
       radius,
       turn,
+      intensity: view.intensity ?? 1,
       right,
+      worldRight,
+      worldDown,
+      worldCam,
+      reflection,
+      focal: focal * zoom,
+      px,
+      py,
       down,
       cam,
       s,
@@ -905,7 +956,7 @@
   function fitFrame(m, W, H, view, t) {
     const sweep = t === undefined,
       wide = sweep || !!view.wide,
-      v = { ...view, wide, x: 0, y: 0 };
+      v = { ...view, wide, x: 0, y: 0, panX:0, panY:0, position:[0,0,0] };
     let l = Infinity,
       r = -Infinity,
       top = Infinity,
@@ -921,12 +972,70 @@
       }
     }
     const z = 0.86 * Math.min(W / Math.max(0.01, r - l), H / Math.max(0.01, bottom - top));
-    return { wide, z, x: ((W - l - r) * z) / 2, y: ((H - top - bottom) * z) / 2 };
+    return { wide, z, panX:0,panY:0,position:[0,0,0],x: ((W - l - r) * z) / 2, y: ((H - top - bottom) * z) / 2 };
+  }
+  function floorGrid(c, m, W, H, f) {
+    const { worldCam: cam, worldDown: down, worldRight: right, distance, s, cx, cy, px, py, radius } = f;
+    const y = m.dims[2] / 2;
+    const spacing = Math.pow(2, Math.round(Math.log2(radius / 115))) * 20;
+    const fade = c.createLinearGradient(0, 0, 0, H);
+    fade.addColorStop(0, '#fafbfd');
+    fade.addColorStop(1, '#eef2f7');
+    c.fillStyle = fade;
+    c.fillRect(0, 0, W, H);
+    const horizon = cy - py + (f.focal * cam[1]) / (down[1] || 1e-7);
+    const plane = y - distance * cam[1] + (py / s) * down[1];
+    if (Math.abs(plane) < 0.001) return;
+    // Homogeneous clipping keeps lines finite even when the camera is level.
+    const span = spacing * 130;
+    const project = (x, z) => {
+      const w = 1 - dot([x, y, z], cam) / distance;
+      return [
+        (cx - px) * w + px + s * (x * right[0] + z * right[2]),
+        (cy - py) * w + py + s * dot([x, y, z], down),
+        w,
+      ];
+    };
+    const line = (a, b) => {
+      if (a[2] < 0.08 && b[2] < 0.08) return;
+      if (a[2] < 0.08) a = add(a, sub(b, a), (0.08 - a[2]) / (b[2] - a[2]));
+      if (b[2] < 0.08) b = add(b, sub(a, b), (0.08 - b[2]) / (a[2] - b[2]));
+      c.moveTo(a[0] / a[2], a[1] / a[2]);
+      c.lineTo(b[0] / b[2], b[1] / b[2]);
+    };
+    for (const major of [false, true]) {
+      c.beginPath();
+      for (let i = -130; i <= 130; i++) {
+        if ((i % 5 === 0) !== major) continue;
+        const d = i * spacing;
+        line(project(-span, d), project(span, d));
+        line(project(d, -span), project(d, span));
+      }
+      c.lineWidth = major ? 1 : 0.68;
+      c.strokeStyle = major ? '#b5c4d8' : '#d3dce9';
+      c.stroke();
+    }
+    if (Math.abs(horizon) < 4 * H) {
+      const side = Math.sign(plane);
+      const fog = c.createLinearGradient(0, horizon, 0, horizon + side * H * 0.82);
+      fog.addColorStop(0, '#fafbfd');
+      fog.addColorStop(0.24, '#fafbfd');
+      fog.addColorStop(1, 'rgba(250,251,253,0)');
+      c.fillStyle = fog;
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = '#dbe2ee';
+      c.fillRect(0, horizon, W, 1);
+    }
   }
   function folded(c, m, atlas, W, H, view, t, zoom = 1, mark = null) {
     const frame = camera(m, W, H, view, t, zoom);
     const { faces, points, turn, toScreen, facing } = frame;
-    const sorted = faces[0]?.uv ? faces : ordered(faces, facing);
+    if (view.grid && c.canvas.isConnected) floorGrid(c, m, W, H, frame);
+    const sorted = faces[0]?.uv
+      ? m.pouch && m.windowCut
+        ? [...faces.filter((f) => facing(f) < 0), ...faces.filter((f) => facing(f) >= 0)]
+        : faces
+      : ordered(faces, facing);
     if (t > 0.15) {
       // Projected bounds affect only the soft contact shadow, never the camera.
       let l = Infinity,
@@ -951,6 +1060,24 @@
       c.restore();
     }
     B.renderPerspective(c, m, atlas, W, H, frame, sorted, mark, t);
+    if (view.pivot && c.canvas.isConnected) {
+      const [x, y] = toScreen(frame.center);
+      c.save();
+      c.translate(x, y);
+      c.beginPath();
+      c.arc(0, 0, 7, 0, 2 * pi);
+      c.moveTo(-12, 0);
+      c.lineTo(12, 0);
+      c.moveTo(0, -12);
+      c.lineTo(0, 12);
+      c.strokeStyle = 'white';
+      c.lineWidth = 3.8;
+      c.stroke();
+      c.strokeStyle = '#2356e7';
+      c.lineWidth = 1.6;
+      c.stroke();
+      c.restore();
+    }
     if (mark?.pins.length) {
       for (const [x, y] of mark.pins) {
         const owner = faces.find(({ rect: [l, b, w, h] }) => x >= l && x <= l + w && y >= b && y <= b + h);

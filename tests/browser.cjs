@@ -181,8 +181,8 @@ const { pathToFileURL } = require('url');
           .evaluateAll((buttons) => buttons.map((b) => b.dataset.style))),
       );
     }
-    assert.equal(ids.length, 67);
-    assert.equal(new Set(ids).size, 67);
+    assert.equal(ids.length, 75);
+    assert.equal(new Set(ids).size, 75);
     await page.selectOption('#category', '6');
     assert.equal(await page.locator('#templates button').count(), 4);
     await snap('library');
@@ -270,7 +270,7 @@ const { pathToFileURL } = require('url');
           }
           if (alpha(75, 8) !== 0 || alpha(75, 40) !== 255) throw Error('pouch hole mask');
           if (m.pouch.joined) {
-            if (alpha(75, 392) !== 0) throw Error('back hole');
+            if (alpha(75, m.h-8) !== 0) throw Error('back hole');
           } else if (alpha(155, 100) !== 0 || alpha(235, 8) !== 0 || alpha(235, 40) !== 255)
             throw Error('pouch film mask');
         }
@@ -280,8 +280,8 @@ const { pathToFileURL } = require('url');
     await page.click('#extra summary');
     await page.click('#library');
     await page.fill('#query', '天地盖');
-    assert.equal(await page.locator('#templates button').count(), 1);
-    await page.click('#templates button');
+    assert.equal(await page.locator('#templates button').count(), 2);
+    await page.click('#templates button[data-style="8-0"]');
     await wait();
     assert.equal(await page.innerText('#styleName'), '天地盖');
     await page.selectOption('#stock', 'grey');
