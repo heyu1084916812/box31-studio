@@ -319,6 +319,7 @@
     windowX: 0,
     windowY: 0,
     windowFilm: 1,
+    customWindow: null,
     windowShape: 0,
     wrapWindow: 18,
     waveDepth: 9,
@@ -337,6 +338,7 @@
   // remains in sheet mm for the artwork, renderer and both vector exports.
   B.insertWindow = function (m, [l, t, r, b], width, height, corner = 0, mirror = false) {
     const { p } = m;
+    if (p.customWindow) return m;
     if (!(width > 0 && height > 0 && r > l && b > t)) throw Error('请检查开窗尺寸与可用区域。');
     const w = Math.min(r - l, width),
       h = Math.min(b - t, height);
@@ -468,11 +470,31 @@
         q[0] += shift[0];
         q[1] += shift[1];
       }
+    cut.tag = 'window';
     return Object.assign(m, { windowCut: cut, windowRange: range, shift });
   }
   const dimensionKeys = (t) =>
     t === 0 ? ['hzcd', 'hzkd', 'hzgd'] : t === 5 ? ['zxcd', 'zxkd', 'zxgd'] : ['hzcd2', 'hzkd2', 'hzgd2'];
+  B.windowPaths = (m) => m.windowCuts || (m.windowCut ? [m.windowCut] : []);
+  // Registration uses only fixed cut lines. Moving windows and clipped scores
+  // must never invalidate the original document's coordinate system.
+  B.registration = (m) => {
+    let h = 2166136261;
+    for (const it of m.list) if (it.type === 'cut' && it.tag !== 'window') {
+      const d = path(it);
+      for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 16777619);
+    }
+    return 'Box31-' + (h >>> 0).toString(16);
+  };
   function sketch(input = {}) {
+    const custom = input.customWindow;
+    if (!custom) return baseSketch(input);
+    const m = baseSketch({ ...input, hzkc: 0, hzkc2: 0, bagWindow: 0 });
+    if (custom.registration !== B.registration(m))
+      throw Error('刀模已变化。请恢复原参数，或移除自定义开窗后重新定位。');
+    return B.applyWindow(m, custom.paths);
+  }
+  function baseSketch(input) {
     const p = { ...B.defaults, ...input };
     if (B.syncStock) B.syncStock(p);
     if (p.slian >= 6) return B.catalogNet(p);

@@ -149,22 +149,26 @@
   B.referenceSheet = referenceSheet;
   function drawing(m, { dims = true, bleed = 0 } = {}) {
     const { list, labels } = dims ? dimensions(m, bleed) : { list: [], labels: [] };
-    for (const { type, ps, closed } of m.list) {
+    const windows = B.windowPaths(m);
+    for (const it of m.list) {
+      const { type, ps, closed } = it;
+      const opening = windows.includes(it);
       for (let i = 1; i < ps.length + Number(closed); i++) {
         const [a, , out] = ps[i - 1], [b, into] = ps[i % ps.length];
         if (length(sub(a, b)) + length(sub(a, out)) + length(sub(b, into)) < eps) continue;
-        list.push({ type, closed: false, ps: [[a, a, out], [b, into, b]] });
+        list.push({ type, opening, closed: false, ps: [[a, a, out], [b, into, b]] });
       }
     }
     list.push(...bleeds(m, bleed));
     const margin = 15 + bleed + (dims ? 30 * pt : pt);
-    return { w: m.w, h: m.h, margin, list, labels, pens };
+    return { w: m.w, h: m.h, margin, list, labels, pens, windows,
+      registration: m.product==='reference' ? null : B.registration(m) };
   }
   function drawingSVG(m, options) {
     const { w, h, margin, list, labels } = drawing(m, options);
     const fmt = B.fmt, width = fmt(w + 2 * margin), height = fmt(h + 2 * margin);
-    const groups = Object.entries(pens).map(([type, pen]) => {
-      const paths = list.filter((it) => it.type === type);
+    const groups = Object.entries({...pens,window:pens.cut}).map(([type, pen]) => {
+      const paths = list.filter((it) => (it.opening?'window':it.type) === type);
       if (!paths.length) return '';
       const dash = pen.dash.length ? ' stroke-dasharray="' + pen.dash.map((v) => v * pt).join(' ') + '"' : '';
       const lines = paths.map((it, i) => `<path id="${type}_${i+1}" d="${B.path(it)}"/>`);

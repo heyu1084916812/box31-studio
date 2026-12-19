@@ -51,7 +51,7 @@
       return { stroke, fill, used: true, xray: false, key, pins };
     }
     if (m.windowCut && ['bagWindow','windowShape','waveDepth','wrapWindow','kitWinW','kitWinH','bagWinW','bagWinH','hzkc', 'hzkc2', 'kccd4', 'kcgd4', 'kcbg4', 'windowX', 'windowY', 'windowFilm'].includes(key)) {
-      trace(m.windowCut, true);
+      for (const it of B.windowPaths(m)) trace(it, true);
       return { stroke, fill, used, xray: false, key, pins };
     }
     if (m.kit && !['scale', 'x', 'y'].includes(key)) {

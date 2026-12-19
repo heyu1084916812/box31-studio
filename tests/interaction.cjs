@@ -639,6 +639,10 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       window.__adobe_cep__ = {
         evalScript(src, cb) {
           window.calls.push(src);
+          if (src.includes('Box31Host.readWindows')) {
+            const loop=(x,y,r,b)=>[[x,y],[r,y],[r,b],[x,b]].map(p=>[p,p,p]);
+            return cb('OK:'+JSON.stringify([loop(100,110,165,190),loop(130,130,145,150)]));
+          }
           setTimeout(() => cb(src.includes('unlink') ? 'OK:' : 'OK:C:\\Temp\\box31_123_456.png'), 15);
         },
       };
@@ -706,7 +710,20 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.fill('#opt-hzcd2', '135');
     assert(!(await host.isChecked('#live')));
     assert(!errors.length, errors.join(','));
-    console.log('CEP UI: bind, refresh, preserve alignment, detach OK');
+    await host.click('#readOpening');
+    await host.waitForSelector('#clearOpening',{timeout:3000});
+    assert((await host.textContent('#openingStatus')).includes('2 条闭合轮廓'));
+    await host.selectOption('#opt-windowFilm','2');
+    await host.click('#create');
+    const output=await host.evaluate(()=>JSON.parse(window.calls.filter(s=>s.includes('Box31Host.create')).pop().slice('Box31Host.create('.length,-1)));
+    assert.equal(output.windows.length, 2);
+    assert(output.windows.every(it=>it.closed));
+    await host.click('#clearOpening');
+    assert(await host.isHidden('#clearOpening'));
+    await host.click('#undo');
+    assert(await host.isVisible('#clearOpening'));
+    assert(!errors.length, errors.join(','));
+    console.log('CEP UI: bind, refresh, preserve alignment, detach and compound opening OK');
   } finally {
     await browser.close();
   }

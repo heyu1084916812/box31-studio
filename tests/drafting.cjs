@@ -62,3 +62,24 @@ if (fs.existsSync('panel/refs.json')) {
   }
   console.log('Fixed-size references and layer exports:',sheets.length);
 }
+
+// The AI layer may return the inner loop before its enclosing Bézier path.
+const loop=(x,y,r,b)=>[[x,y],[r,y],[r,b],[x,b]].map(p=>[p,p,p]);
+const paths=[loop(125,130,145,150),loop(95,110,165,190)];
+paths[1][1][2]=[174,130];
+const base=B.sketch({slian:1}), registration=B.registration(base);
+const customWindow={registration,paths};
+const shape=B.sketch({slian:1,hzkc:1,windowShape:3,customWindow});
+assert.equal(B.registration(shape),registration);
+const win=B.drawing(shape);
+assert.deepEqual(win.windows.map(it=>it.ps), paths);
+assert.equal(win.list.filter(it=>it.opening).length,8);
+assert(B.drawingSVG(shape).includes('LAYER_WINDOW'));
+const spans=shape.list.filter(it=>it.type==='crease' && it.ps.every(([p])=>p[0]===135))
+  .map(it=>it.ps.map(([p])=>+p[1].toFixed(3)));
+assert.deepEqual(spans,[[76.5,110],[130,150],[190,235.5]]);
+assert.deepEqual(B.bleeds(shape,3),B.bleeds(base,3));
+assert.throws(()=>B.sketch({slian:1,hzcd2:170,customWindow}),/刀模已变化/);
+assert.throws(()=>B.sketch({slian:1,customWindow:{registration,paths:[loop(-2,100,30,180)]}}),/材料内/);
+assert.throws(()=>B.sketch({slian:1,customWindow:{registration,paths:[[[null]]]}}),/无效/);
+console.log('Cross-panel compound curves, clipped creases and registration OK');

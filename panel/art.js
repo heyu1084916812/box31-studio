@@ -258,11 +258,12 @@
     m.clip = new Path2D();
     m.ready = m.outline.ratio > 0.1;
     if (m.ready)
-      for (const ring of m.outline.rings) {
+      for (const ring of m.outline.paperRings || m.outline.rings) {
         m.clip.moveTo(...ring[0]);
         for (const q of ring.slice(1)) m.clip.lineTo(...q);
         m.clip.closePath();
       }
+    if (m.windowCuts) for (const cut of m.windowCuts) m.clip.addPath(new Path2D(B.path(cut)));
     m.lines = m.list.map((it) => ({ type: it.type, path: new Path2D(B.path(it)) }));
     const a = document.createElement('canvas'),
       max = art.quality || 3000,

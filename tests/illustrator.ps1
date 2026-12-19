@@ -9,5 +9,19 @@ $result=$ai.DoJavaScript("(function(){`n"+$src+"`nreturn "+$test.TrimStart([char
 if($result -match 'png=OK:([^;]+)'){
  $path=$Matches[1];if($path -match '\\box31_[0-9]+_[0-9]+\.png$' -and (Split-Path $path) -eq $env:TEMP){ Copy-Item -LiteralPath $path -Destination 'tests/results/illustrator.png';Remove-Item -LiteralPath $path }
 }
-$ai.DoJavaScript('"documents after test: " + app.documents.length;');[void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($ai)
+$after=$ai.DoJavaScript('String(app.documents.length);')
+"documents after test: $after"
+if ($result -match 'before=(\d+)' -and $after -ne $Matches[1]){throw 'Unexpected document count'}
+[void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($ai)
+if($result -match 'compound=([^;]+)'){
+ $json=$Matches[1]
+ if($Layout -eq 'lock'){
+  $json | node -e "for(const k of ['engine','paper','catalog','materials','contour','drafting'])require('./panel/'+k);const B=Box31,p={slian:1,schxin:2,hegk:5,csk:0},paths=JSON.parse(require('fs').readFileSync(0,'utf8'));const m=B.sketch({...p,customWindow:{registration:B.registration(B.sketch(p)),paths}});require('assert').deepStrictEqual(B.drawing(m).windows.map(it=>it.ps),paths);console.log('AI compound round-trip OK');"
+  if($LASTEXITCODE -ne 0){throw 'Compound round-trip failed'}
+ }
+ $paths=ConvertFrom-Json -InputObject $json
+ if($paths.Count -ne 2 -or $paths[0].Count -ne 4 -or $paths[1].Count -ne 4){throw 'Missing compound paths'}
+ $coords=foreach($ring in $paths){foreach($point in $ring){foreach($pair in $point){if([Math]::Abs($pair[0]-174) -lt .001 -and [Math]::Abs($pair[1]-130) -lt .001){1}}}}
+ if(!$coords){throw 'Missing curve handles'}
+}
 if($result -notmatch '^OK:.*png=OK:'){throw 'Illustrator drawing check failed'}

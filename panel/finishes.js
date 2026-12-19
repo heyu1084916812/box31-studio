@@ -1,8 +1,9 @@
 // A separate registration plate is shared by the workbench and both renderers.
-// R = coverage, G / B = neighbouring coverage for relief lighting.
+// R is printable coverage. G/B store the two signed slopes of the die edge.
 (function (B) {
   'use strict';
   B.finishPlate = (m, spec) => {
+    delete m.effect;
     if (!spec.kind || (spec.source === 'mask' && !spec.image)) return;
     const picking = spec.source === 'pick';
     if (picking && !spec.color) return;
@@ -38,7 +39,7 @@
     c.restore();
     const mask = c.getImageData(0, 0, width, height),
       data = mask.data;
-    const d = Math.max(1, Math.round(sx * 0.24)) * 4 * (width + 1);
+    const dx = Math.max(1,Math.round(sx*.35)), dy = Math.max(1,Math.round(sy*.35));
     for (let i = 0; i < data.length; i += 4) {
       if (picking) {
         const delta = Math.max(
@@ -60,10 +61,13 @@
       layer = ctx.createImageData(width, height);
     const k = spec.kind;
     for (let i = 0; i < data.length; i += 4) {
-      data[i + 1] = data[i - d] || 0;
-      data[i + 2] = data[i + d] || 0;
+      const x=(i>>2)%width, row=dy*width*4;
+      const gx=(x+dx<width ? data[i+dx*4] : 0)-(x>=dx ? data[i-dx*4] : 0);
+      const gy=(data[i+row]||0)-(data[i-row]||0);
+      data[i+1]=128+gx*.498;
+      data[i+2]=128+gy*.498;
       if (!data[i]) continue;
-      const edge = (data[i + 2] - data[i + 1]) * (k === 3 || k === 6 ? -1 : 1);
+      const edge = (gx+gy)*.65 * (k === 3 || k === 6 ? -1 : 1);
       const rgb =
         k === 2
           ? [200, 211, 226]
@@ -100,7 +104,7 @@
     // Constant transmission only. Reflections come from the 3D light field.
     c.save();
     c.fillStyle=m.p.windowFilm===2?'rgba(208,222,233,.58)':'rgba(170,207,224,.18)';
-    c.fill(new Path2D(B.path(m.windowCut)));
+    c.fill(new Path2D(B.windowPaths(m).map(B.path).join(' ')), 'evenodd');
     c.restore();
   };
   B.previewCrop = (m) => {

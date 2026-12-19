@@ -254,7 +254,38 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       await page.click('#closeBox');
       await page.selectOption('#angle', 'product');
     }
+    const foilCheck = async () => {
+      const result = await page.evaluate(() => {
+        const B=Box31;
+        const m=B.prepare(B.sketch({slian:1,zzhd2Stock:'cotton'}),{enabled:false,quality:1800});
+        const c=document.createElement('canvas');
+        c.width=480;c.height=260;
+        const ctx=c.getContext('2d');
+        const draw=(params={})=>{
+          ctx.clearRect(0,0,c.width,c.height);
+          B.folded(ctx,m,m.atlas,c.width,c.height,{...B.preset('product'),yaw:.42,pitch:.29,...params},1,5);
+          return ctx.getImageData(70,130,245,58).data;
+        };
+        const plate=kind=>B.finishPlate(m,{kind,text:'INSPIRE',x:0,y:0,size:20,font:'Arial',source:'text'});
+        const diff=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
+        plate(1);
+        const black=B.blackPlate(m), gold=draw();
+        const values=[diff(gold,draw({lamp:75})),diff(gold,draw({roughness:.9})),
+          diff(gold,draw({texture:0})),diff(gold,draw({relief:0}))];
+        plate(2);
+        values.push(diff(gold,draw()));
+        plate(3);
+        const pressed=draw();
+        plate(4);
+        values.push(diff(pressed,draw()));
+        return {values,same:B.blackPlate(m)===black};
+      });
+      assert(result.same,'Preview parameters must not alter black plate');
+      assert(result.values.every((v,i)=>v>[3,1,1,.15,4,.25][i]),JSON.stringify(result));
+      console.log('Light, roughness, grain, bevel, silver, emboss differences',result.values);
+    };
     const reflectionCheck = async () => {
+      await foilCheck();
       const result = await page.evaluate(() => {
         const m = Box31.prepare(Box31.sketch({ slian: 7, bagWindow: 1, windowShape: 2 }), {
           enabled: false,
@@ -287,6 +318,18 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     await page.selectOption('#angle', 'iso');
     await snap('puffed-software');
     await reflectionCheck();
+    const alpha=await page.evaluate(()=>{
+      const B=Box31,registration=B.registration(B.sketch({slian:1}));
+      const loop=(x,y,r,b)=>[[x,y],[r,y],[r,b],[x,b]].map(p=>[p,p,p]);
+      const paths=[loop(125,130,145,150),loop(95,110,165,190)];
+      const m=B.prepare(B.sketch({slian:1,customWindow:{paths,registration}}),{enabled:false,quality:1200});
+      return [B.cropped(m),B.previewCrop(m)].map(c=>{
+        const ctx=c.getContext('2d');
+        return [88,110,135,158].map(x=>ctx.getImageData(x*c.width/m.w,140*c.height/m.h,1,1).data[3]);
+      });
+    });
+    assert.deepEqual(alpha[0],[255,0,255,0]);
+    assert(alpha[1][1]>0 && alpha[1][1]<100 && alpha[1][1]===alpha[1][3] && alpha[1][2]===255);
     await choose(10);
     await snap('juice-software');
     assert.deepEqual(errors, []);

@@ -111,5 +111,102 @@
     const ratio = rings.length ? rings[0].area / (m.w * m.h) : 0;
     return { ratio, rings: rings.map((r) => r.ring) };
   }
-  B.outline = outline;
+  // The imported cubics stay untouched in the print and texture paths.
+  // Flatten only for containment, shadow silhouettes and score intersections.
+  function flattenWindow(ps) {
+    const out = [];
+    const mid = (a,b) => [(a[0]+b[0])/2,(a[1]+b[1])/2];
+    function visit(a,b,c,d,depth) {
+      const dx=d[0]-a[0], dy=d[1]-a[1], span=Math.hypot(dx,dy);
+      const deviation = p => Math.abs(dx*(p[1]-a[1])-dy*(p[0]-a[0]));
+      const extra = distance(a,b)+distance(b,c)+distance(c,d)-span;
+      if (depth>=13 || (extra<0.015 && Math.max(deviation(b),deviation(c))<=0.01*span)) {
+        if (!out.length || distance(out[out.length-1],a)>1e-6) out.push(a);
+        if (out.length>12000) throw Error('开窗过于复杂，请在 AI 中简化路径。');
+        return;
+      }
+      const ab=mid(a,b), bc=mid(b,c), cd=mid(c,d), l=mid(ab,bc), r=mid(bc,cd), q=mid(l,r);
+      visit(a,ab,l,q,depth+1);
+      visit(q,r,cd,d,depth+1);
+    }
+    for (let i=0;i<ps.length;i++) {
+      const [a,,b]=ps[i], [d,c]=ps[(i+1)%ps.length];
+      visit(a,b,c,d,0);
+    }
+    if (out.length>1 && distance(out[0],out[out.length-1])<1e-6) out.pop();
+    if (out.length<3) throw Error('开窗缺少有效面积。');
+    return out;
+  }
+  const edges = ring => ring.map((a,i)=>[a,ring[(i+1)%ring.length]]);
+  function inside([x,y],segments) {
+    let odd=false;
+    for (const [[a,b],[c,d]] of segments)
+      if ((b>y)!==(d>y) && x<a+(y-b)*(c-a)/(d-b)) odd=!odd;
+    return odd;
+  }
+  function intersection([x,y],[u,v],[a,b],[c,d]) {
+    const dx=u-x, dy=v-y, ex=c-a, ey=d-b, det=dx*ey-dy*ex;
+    if (Math.abs(det)<1e-10) return null;
+    const t=((a-x)*ey-(b-y)*ex)/det, s=((a-x)*dy-(b-y)*dx)/det;
+    return t>=-1e-8 && t<=1+1e-8 && s>=-1e-8 && s<=1+1e-8 ? Math.max(0,Math.min(1,t)) : null;
+  }
+  function scoreOutside(it,segments) {
+    if (it.type!=='crease') return [it];
+    const pieces=[];
+    let changed=false;
+    for (let i=1;i<it.ps.length;i++) {
+      const [a,,ctrl]=it.ps[i-1], [b,into]=it.ps[i];
+      const cuts=[0,1], at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+      for (const [c,d] of segments) {
+        const t=intersection(a,b,c,d);
+        if (t!==null) cuts.push(t);
+      }
+      cuts.sort((a,b)=>a-b);
+      const point=q=>[q,q,q];
+      const curved=distance(ctrl,a)+distance(into,b)>1e-6;
+      if (curved && (cuts.length>2 || inside(at(.5),segments)))
+        throw Error('当前开窗跨过弧形压痕，请调整轮廓。');
+      if (curved) {
+        pieces.push({...it,ps:[it.ps[i-1],it.ps[i]]});
+        continue;
+      }
+      for (let j=1;j<cuts.length;j++) {
+        const lo=cuts[j-1], hi=cuts[j];
+        if (hi-lo<1e-8) continue;
+        if (inside(at((lo+hi)/2),segments)) changed=true;
+        else pieces.push({...it,ps:[point(at(lo)),point(at(hi))]});
+      }
+    }
+    return changed ? pieces : [it];
+  }
+  B.applyWindow = (m, paths) => {
+    if (!Array.isArray(paths) || !paths.length || paths.length>128)
+      throw Error('请在开窗图层放入 1–128 条闭合轮廓。');
+    const paper=outline(m), boundary=paper.rings.flatMap(edges);
+    if (paper.ratio<=.1) throw Error('请先闭合刀模。');
+    let points=0;
+    const cuts=paths.map(ps=>{
+      if (!Array.isArray(ps) || ps.length<2 || (points+=ps.length)>4096 ||
+          !ps.every(q=>Array.isArray(q) && q.length===3 && q.every(v=>Array.isArray(v) &&
+            v.length===2 && v.every(n=>Number.isFinite(n) && Math.abs(n)<20000))))
+        throw Error('开窗路径无效或超过 4096 个锚点，请简化路径。');
+      return {type:'cut',closed:true,tag:'window',ps};
+    });
+    const rings=paths.map(flattenWindow), segments=rings.flatMap(edges);
+    if (segments.length>16000) throw Error('开窗轮廓过密，请简化路径。');
+    for (const ring of rings) {
+      if (!inside(ring[0],boundary)) throw Error('开窗需要完全位于刀模材料内。');
+      for (const [a,b] of edges(ring))
+        for (const [c,d] of boundary) if (intersection(a,b,c,d)!==null)
+          throw Error('开窗与外轮廓或原有孔位相交，请调整后重试。');
+    }
+    if (paper.rings.some(ring=>inside(ring[0],segments)))
+      throw Error('开窗覆盖了原有孔位或整张刀模。');
+    m.list=m.list.flatMap(it=>scoreOutside(it,segments)).concat(cuts);
+    m.windowCuts=cuts;
+    m.windowCut=cuts[0];
+    m.outline={...paper,paperRings:paper.rings,rings:paper.rings.concat(rings)};
+    return m;
+  };
+  B.outline = m => m.windowCuts ? m.outline : outline(m);
 })(globalThis.Box31);

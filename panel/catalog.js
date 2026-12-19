@@ -213,6 +213,7 @@
   B.selectStyle = (p, style, reset = false) => {
     const { t, j } = style;
     const next = { ...(reset ? B.defaults : p), slian: t, [B.styleKeys[t]]: j };
+    if (reset || B.currentStyle(p) !== style) next.customWindow = null;
     if (reset || j !== p[B.styleKeys[t]]) {
       if (t === 9) [next.cupTop, next.cupBase, next.cupHeight] = cups[j];
       if (t === 10) [next.jarD, next.jarH, next.labelH, next.fromBase] = jars[j];

@@ -1456,6 +1456,8 @@ aside .fields label { gap: 4px; }
 aside select, aside input[type=number], aside #words { border-color: #e0e5ed; background-color: #f8f9fc; }
 aside select:hover, aside input[type=number]:hover { border-color: #a6b5cf; }
 aside select:focus, aside input[type=number]:focus { background-color: #fff; border-color: var(--blue); }
+#customOpening { margin-top: 10px; }
+#readOpening { flex: 1; }
 #lighting { margin-top: 14px; padding-top: 11px; border-top: 1px solid #edf0f5; }
 #lighting .studioLight { margin-top: 5px; }
 .studioLight output { color: var(--ink); }

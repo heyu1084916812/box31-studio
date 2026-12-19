@@ -52,5 +52,10 @@
     const pack = fs.readFile(dir + '/refs.json', 'UTF8');
     return pack.err ? '' : pack.data;
   }
-  window.BoxHost = { referenceData, active: !!cep, capture, create, save, unlink: () => call('unlink') };
+  async function readWindows(m) {
+    const registration = Box31.registration(m);
+    const paths = JSON.parse(await call('readWindows', m.w, m.h, registration));
+    return { registration, paths };
+  }
+  window.BoxHost = { referenceData, readWindows, active: !!cep, capture, create, save, unlink: () => call('unlink') };
 })();

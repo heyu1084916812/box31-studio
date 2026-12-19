@@ -6,6 +6,9 @@
     layout(location=1) in vec2 sheetMM;
     layout(location=2) in vec2 lighting;
     layout(location=3) in vec2 reflected;
+    layout(location=4) in vec3 localLight;
+    layout(location=5) in vec3 localView;
+    out vec3 lampRay, viewRay;
     out vec2 env;
     out vec2 lightPair;
     out vec2 uv;
@@ -13,6 +16,8 @@
       gl_Position = vec4(clipXYW.xy, .1*(clipXYW.z-1.), clipXYW.z);
       uv = sheetMM;
       env=reflected;
+      lampRay=localLight;
+      viewRay=localView;
       lightPair = lighting;
     }`;
   const fragment = `#version 300 es
@@ -21,7 +26,9 @@
     uniform sampler2D art, overlay, plate;
     uniform vec3 solid;
     uniform int processID;
-    uniform float angle;
+    in vec3 lampRay, viewRay;
+    uniform sampler2D paper;
+    uniform vec4 surfaceParams;
     uniform vec2 sheet;
     uniform vec4 border, hole0, hole1;
     uniform vec3 faceTint, liner, rib;
@@ -57,12 +64,14 @@
       float soft=exp(-38.*(q+.61)*(q+.61))*.72+exp(-170.*(q-.34)*(q-.34))*.87
         +exp(-85.*(q+.16)*(q+.16))*.38;
       float stripe=exp(-470.*(q+.56)*(q+.56))*.42;
+      vec3 L=normalize(lampRay);
+      vec3 tooth=(texture(paper,uv*(12./256.)).rgb*255.-128.)/127.;
       if (film){
         float glint=min(.92,(soft+stripe+.65*exp(-420.*(q+.33)*(q+.33)))*finish.w);
         ink.a+=glint*(1.-ink.a);
         color=mix(vec3(.58,.72,.81),vec3(1.),glint);
       } else {
-        float grain=sin(dot(floor(uv*6.),vec2(24.129,81.71)))*sin(uv.y*18.+sin(uv.x*4.));
+        float grain=tooth.z*.38+dot(tooth.xy,L.xy)*.38;
         float textureScale=finish.z;
         if(seals.x>0.){
           vec2 dist=min(uv,sheet-uv);
@@ -73,22 +82,51 @@
             if(dy<2.) color*=1.+.24*cos(dy*4.)*(1.-dy*.5);
           }
         }
-        color*=1.+textureScale*grain;
+        color*=1.+textureScale*surfaceParams.x*grain;
         color*=1.-finish.y*(.28+.15*sin(env.y*10.+q*3.));
         shine=clamp(shine+finish.x*(soft+stripe),0.,.94);
         color=mix(color,vec3(1.),shine);
       }
       color = mix(color, vec3(.21,.16,.10), .22 * (1. - smoothstep(0., .8, min(edge.x,edge.y))));
-      if (processID>0 && !inside) {
+      if (processID>0 && !inside && !film) {
         vec3 mask = texture(plate,st).rgb;
-        float light = .5+.5*cos(uv.x*.18+uv.y*.09+angle);
-        float relief = (mask.b-mask.g)*.55;
-        vec3 metal = processID==2 ? vec3(.52,.58,.66) : vec3(.65,.39,.05);
-        vec3 target = mix(metal,processID==2?vec3(1.):vec3(1.,.95,.63),light);
-        if (processID==3 || processID==4) target = color*.91 + (processID==3 ? -relief : relief);
-        if (processID==5) target = mix(color*.88,vec3(1.),.65*pow(light,5.));
-        if (processID==6) target -= relief;
-        color = mix(color,target,mask.r);
+        if(mask.r>0.) {
+          vec3 V=normalize(viewRay);
+          vec2 slope=(mask.gb*255.-128.)/127.;
+          float imprint = processID==3 || processID==6 ? 1. : processID==4 ? -1. : .38;
+          float rough=surfaceParams.y;
+          vec2 microSlope=tooth.xy*surfaceParams.x*(.012+.07*rough+finish.z*.12);
+          vec3 N=normalize(vec3(microSlope+slope*(imprint*surfaceParams.z*.72),1.));
+          float nl=max(0.,dot(N,L));
+          vec3 H=normalize(L+V);
+          float nh=max(0.,dot(N,H));
+          float a2=pow(.16+.65*rough,2.);
+          float denom=1.+(a2-1.)*nh*nh;
+          float spec=a2*a2/(denom*denom);
+          float fresnel=pow(1.-max(0.,min(1.,dot(H,V))),5.);
+          // Wide studio softbox and a narrow reflected rim. The light moves
+          // in world space, the stamped edge and roughness move with the sheet.
+          float band=q+.40+.48*N.x+.24*N.y;
+          float box=exp(-band*band/(.012+rough*.24));
+          float strip=exp(-pow(abs(band-.17)/(.021+.094*rough),2.));
+          float bounce=exp(-pow(abs(band-1.)/(.15+.18*rough),2.));
+          float energy=surfaceParams.w*(.14+.86*nl)*(.92-.39*rough)*
+            (2.2*spec+box*.86+strip*.86+bounce*.81);
+          float bevel=clamp(1.+.72*(nl-max(0.,L.z))-.19*(1.-N.z),.32,1.55);
+          vec3 target;
+          if (processID==3 || processID==4) {
+            target=color*bevel + vec3(.31*(nl-max(0.,L.z))-.12*length(slope)*surfaceParams.z);
+          } else if (processID==5) {
+            target=mix(color*.95,vec3(1.),clamp(energy*.62+fresnel*.32,0.,.92))*bevel;
+          } else {
+            vec3 metal=processID==2 ? vec3(.87,.9,.96) : vec3(1.,.77,.36);
+            vec3 F=mix(metal,vec3(1.),fresnel);
+            float grain=1.+tooth.z*surfaceParams.x*(.04+.17*rough);
+            float reflected=(.34+.32*nl+energy)*grain;
+            target=F*reflected*bevel+vec3(.46*max(0.,energy-.4));
+          }
+          color=mix(color,clamp(target,0.,1.),mask.r);
+        }
       }
       if (marked) {
         vec4 label = texture(overlay, vec2(st.x, st.y * .5));
@@ -129,12 +167,49 @@
     const finish = [
       strength * frame.intensity,
       stock.metal ? Math.min(1, strength * 2) : 0,
-      stock.fiber,
+      stock.fiber * (stock.finish==='gloss' ? .58 : 1),
       frame.intensity * (p.windowFilm === 2 ? 0.55 : 0.96),
     ];
-    const rect = m.windowCut && p.windowFilm ? B.bounds([m.windowCut]) : [-1, -1, -1, -1];
+    const rect = m.windowCut && p.windowFilm ? B.bounds(B.windowPaths(m)) : [-1, -1, -1, -1];
     const seals = m.pouch ? [p.seal, m.pouch.fin ? -m.pouch.fin : m.pouch.side ? 0 : p.bagW, p.zipY, p.zipper ? p.zipW : 0] : [0, 0, 0, 0];
     return { finish, rect, seals };
+  }
+  // Seamless paper height field in physical sheet coordinates. Encode its
+  // slopes and fibre density once. Both rasterizers sample the same tile.
+  const micro = (() => {
+    let seed = 19547;
+    const size=256, pixels=new Uint8Array(size*size*4);
+    const at=(x,y)=>(x&255)+((y&255)<<8);
+    const noise=Float32Array.from({length:size*size},()=>{
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/2147483648-1;
+    });
+    const heights=new Float32Array(noise.length);
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+      let sum=0;
+      for(let k=-4;k<=4;k++) sum+=noise[at(x+k,y)]*(5-Math.abs(k));
+      heights[at(x,y)]=.44*noise[at(x,y)]+.094*sum+.22*noise[at(x>>2,y>>2)];
+    }
+    const enc=v=>Math.max(0,Math.min(255,Math.round(128+110*v)));
+    for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
+      const i=at(x,y)*4;
+      pixels[i]=enc(heights[at(x-1,y)]-heights[at(x+1,y)]);
+      pixels[i+1]=enc(heights[at(x,y-1)]-heights[at(x,y+1)]);
+      pixels[i+2]=enc(heights[at(x,y)]);
+      pixels[i+3]=255;
+    }
+    return pixels;
+  })();
+  // Tangent-space incident and viewing rays. Curved pouch and vessel tiles
+  // have explicit UVs that can reverse direction across a seam.
+  function materialBasis(f) {
+    if (!f.uv || f.solid) return [f.u,f.v];
+    const delta = (a,b)=>a.map((v,i)=>v-b[i]);
+    const du=delta(f.uv[1],f.uv[0]), dv=delta(f.uv[3],f.uv[0]);
+    const det=du[0]*dv[1]-du[1]*dv[0];
+    if (Math.abs(det)<1e-10) return [f.u,f.v];
+    const a=delta(f.poly[1],f.poly[0]), b=delta(f.poly[3],f.poly[0]);
+    return [a.map((v,i)=>(v*dv[1]-b[i]*du[1])/det), b.map((v,i)=>(v*du[0]-a[i]*dv[0])/det)];
   }
   function mesh(W, H, frame, sorted, mark, t, m) {
     const vertices = [],
@@ -142,7 +217,7 @@
     function append(f) {
       const side = frame.facing(f);
       if (Math.abs(side) < 0.0001) return;
-      const first = vertices.length / 9;
+      const first = vertices.length / 15;
       const light = (face) => [
         frame.shade(face, side),
         Math.min(0.95, gloss(m, face, frame, side) * frame.intensity),
@@ -156,11 +231,20 @@
         uv = dot(f.u, f.v),
         det = uu * vv - uv * uv;
       if (det < 1e-12) return;
+      const [tu,tv]=materialBasis(f);
       for (const [j, p] of f.poly.entries()) {
         const [x, y, w] = frame.project(p),
           d = p.map((v, i) => v - f.o[i]);
         const du = dot(d, f.u),
           dv = dot(d, f.v);
+        const normal=f.normals?.[j] || f.n;
+        const tangent=(axis)=>{
+          const t=dot(axis,normal);
+          const v=axis.map((a,i)=>a-t*normal[i]), len=Math.hypot(...v)||1;
+          return v.map(a=>a/len);
+        };
+        const U=tangent(tu), V=tangent(tv), sight=frame.eye.map((x,i)=>x+frame.center[i]-p[i]);
+        const local=v=>[dot(U,v),dot(V,v),dot(normal,v)];
         vertices.push(
           ((2 * frame.cx) / W - 1) * w + (2 * x) / W,
           (1 - (2 * frame.cy) / H) * w - (2 * y) / H,
@@ -168,7 +252,8 @@
           f.uv ? f.uv[j][0] : (du * vv - dv * uv) / det,
           f.uv ? f.uv[j][1] : (dv * uu - du * uv) / det,
           ...(flat || light({ n: f.normals[j] })),
-          ...frame.reflection(p, f.normals?.[j] || f.n),
+          ...frame.reflection(p, normal),
+          ...local(frame.light), ...local(sight),
         );
       }
       calls.push({ f, first, side });
@@ -213,7 +298,8 @@
       'plate',
       'solid',
       'processID',
-      'angle',
+      'paper',
+      'surfaceParams',
       'sheet',
       'inside',
       'marked',
@@ -248,16 +334,26 @@
         );
       if (unit) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.uniform1i(u.paper,3);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,micro);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 36, 12);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 36, 20);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 60, 0);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 60, 12);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 60, 20);
     gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 36, 28);
-    let lastAtlas, lastMark, lastScale;
+    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 60, 28);
+    gl.enableVertexAttribArray(4);
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(4,3,gl.FLOAT,false,60,36);
+    gl.vertexAttribPointer(5,3,gl.FLOAT,false,60,48);
+    let lastAtlas, lastMark, lastScale, lastPlate;
     function upload(unit, image) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
@@ -284,10 +380,13 @@
       else gl.disable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.uniform1i(u.processID, m.effect?.kind || 0);
-      gl.uniform1f(u.angle, frame.half[0] * 5 + frame.half[1] * 3);
+      gl.uniform4f(u.surfaceParams,frame.texture,frame.roughness,frame.relief,frame.intensity);
+      if (m.effect && lastPlate!==m.effect.plate) {
+        upload(2,m.effect.plate);
+        lastPlate=m.effect.plate;
+      }
       if (atlas !== lastAtlas) {
         upload(0, B.previewCrop({ ...m, atlas }));
-        if (m.effect) upload(2, m.effect.plate);
         lastAtlas = atlas;
       }
       labels(m, mark, frame.s);
@@ -350,7 +449,7 @@
   function software() {
     const canvas = document.createElement('canvas'),
       ctx = canvas.getContext('2d');
-    let buffer, source, ink, mask, label, lastMark, scale;
+    let buffer, source, ink, mask, label, lastMark, scale, lastPlate;
     return (c, m, atlas, W, H, frame, sorted, mark, t) => {
       const tr = c.getTransform(),
         preview = c.canvas.isConnected;
@@ -362,10 +461,13 @@
         canvas.height = height;
         buffer = ctx.createImageData(width, height);
       } else buffer.data.fill(0);
+      const plate=m.effect?.plate;
+      if (lastPlate!==plate) {
+        mask = plate && plate.getContext('2d').getImageData(0, 0, plate.width, plate.height).data;
+        lastPlate=plate;
+      }
       if (source !== atlas) {
         source = atlas;
-        const plate = m.effect?.plate;
-        mask = plate && plate.getContext('2d').getImageData(0, 0, plate.width, plate.height).data;
         ink = pixels(B.previewCrop({ ...m, atlas }));
       }
       if (mark?.used && (lastMark !== mark || scale !== frame.s)) {
@@ -376,19 +478,23 @@
       const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t, m),
         out = buffer.data;
       const zbuf = sorted[0]?.uv ? new Float32Array(width * height) : null;
-      const kind = m.effect?.kind,
-        angle = frame.half[0] * 5 + frame.half[1] * 3;
+      const kind = m.effect?.kind, rough=frame.roughness;
+      const imprint = kind===3 || kind===6 ? 1 : kind===4 ? -1 : .38;
+      const metal=kind===2 ? [.87,.9,.96] : [1,.77,.36];
       const { finish, rect: win, seals } = studio(m, frame);
       const bell = (x) => Math.exp(-x * x);
       const [rx, ry, depth] = B.surface(m.stock, frame);
       const mix = (a, b, r) => a + (b - a) * r;
+      function sample(a,b,c,d,fx,fy) {
+        return (mix(mix(micro[a],micro[b],fx),mix(micro[c],micro[d],fx),fy)-128)/127;
+      }
       const hit = (r, u, v) => r && u >= r[0] && v >= r[1] && u <= r[0] + r[2] && v <= r[1] + r[3];
       calls.forEach(({ f, first, side }, index) => {
         const tint = m.stock.face,
           liner = m.stock.back;
         const ghost = index >= n;
         const pts = f.poly.map((_, j) => {
-          const i = (first + j) * 9,
+          const i = (first + j) * 15,
             inv = 1 / vertices[i + 2];
           return [
             ((1 + vertices[i] * inv) * width) / 2,
@@ -400,6 +506,8 @@
             vertices[i + 6] * inv,
             vertices[i + 7] * inv,
             vertices[i + 8] * inv,
+            vertices[i+9]*inv, vertices[i+10]*inv, vertices[i+11]*inv,
+            vertices[i+12]*inv, vertices[i+13]*inv, vertices[i+14]*inv,
           ];
         });
         const ys = pts.map((p) => p[1]),
@@ -420,6 +528,8 @@
               mix(a[6], b[6], t),
               mix(a[7], b[7], t),
               mix(a[8], b[8], t),
+              mix(a[9], b[9], t),mix(a[10], b[10], t),mix(a[11], b[11], t),
+              mix(a[12], b[12], t),mix(a[13], b[13], t),mix(a[14], b[14], t),
             ];
             if (!l) l = q;
             else r = q;
@@ -457,6 +567,16 @@
               const film = alpha < 0.94 && u >= win[0] && u <= win[2] && v >= win[1] && v <= win[3];
               const ryEnv = mix(l[7], r[7], t) * w,
                 q = mix(l[6], r[6], t) * w + 0.17 * ryEnv;
+              // Match the repeating LINEAR sampler, including texel centres.
+              const px=u*12-.5, py=v*12-.5, x0=Math.floor(px), y0=Math.floor(py);
+              const fx=px-x0, fy=py-y0;
+              const a0=(x0&255)*4, a1=((x0+1)&255)*4, b0=(y0&255)*1024, b1=((y0+1)&255)*1024;
+              const tx=sample(a0+b0,a1+b0,a0+b1,a1+b1,fx,fy);
+              const ty=sample(a0+b0+1,a1+b0+1,a0+b1+1,a1+b1+1,fx,fy);
+              const tz=sample(a0+b0+2,a1+b0+2,a0+b1+2,a1+b1+2,fx,fy);
+              let lx=mix(l[8],r[8],t),ly=mix(l[9],r[9],t),lz=mix(l[10],r[10],t);
+              const linv=1/Math.sqrt(lx*lx+ly*ly+lz*lz);
+              lx*=linv; ly*=linv; lz*=linv;
               let textureScale = finish[2],
                 factor = 1;
               if (!f.solid) {
@@ -479,18 +599,37 @@
                     const dy = Math.min(Math.abs(y - seals[2]), Math.abs(y - seals[2] - seals[3]));
                     if (seals[3] && dy < 2) factor *= 1 + 0.24 * Math.cos(dy * 4) * (1 - dy * 0.5);
                   }
-                  if (textureScale)
-                    factor *=
-                      1 +
-                      textureScale *
-                        Math.sin(Math.floor(u * 6) * 24.129 + Math.floor(v * 6) * 81.71) *
-                        Math.sin(v * 18 + Math.sin(u * 4));
+                  factor*=1+textureScale*frame.texture*(tz*.38+(tx*lx+ty*ly)*.38);
                   if (finish[1]) factor *= 1 - finish[1] * (0.28 + 0.15 * Math.sin(ryEnv * 10 + q * 3));
                 }
               }
               const opacity = alpha + ((1 - alpha) * out[d + 3]) / 255;
-              const coverage = mask && !f.solid && side > 0 && mask[i] / 255;
-              const light = coverage && 0.5 + 0.5 * Math.cos(u * 0.18 + v * 0.09 + angle);
+              const coverage = mask && !film && !f.solid && side>0 && mask[i]/255;
+              let bevel,energy,reflected,fresnel,lightDelta;
+              if (coverage) {
+                let vx=mix(l[11],r[11],t),vy=mix(l[12],r[12],t),vz=mix(l[13],r[13],t);
+                const eyeLen=Math.hypot(vx,vy,vz)||1;
+                vx/=eyeLen;vy/=eyeLen;vz/=eyeLen;
+                const microSlope=frame.texture*(.012+.07*rough+finish[2]*.12);
+                const press=imprint*frame.relief*.72/127;
+                const x=tx*microSlope+(mask[i+1]-128)*press;
+                const y=ty*microSlope+(mask[i+2]-128)*press;
+                const nz=1/Math.sqrt(x*x+y*y+1), nx=x*nz, ny=y*nz;
+                const nl=Math.max(0,nx*lx+ny*ly+nz*lz);
+                const hx=lx+vx,hy=ly+vy,hz=lz+vz, len=Math.hypot(hx,hy,hz)||1;
+                const nh=Math.max(0,(nx*hx+ny*hy+nz*hz)/len);
+                const a2=(.16+.65*rough)**2, spec=(a2/(1+(a2-1)*nh*nh))**2;
+                fresnel=(1-Math.max(0,Math.min(1,(hx*vx+hy*vy+hz*vz)/len)))**5;
+                const band=q+.40+.48*nx+.24*ny;
+                const box=Math.exp(-band*band/(.012+rough*.24));
+                const strip=bell((band-.17)/(.021+.094*rough));
+                const bounce=bell((band-1)/(.15+.18*rough));
+                energy=frame.intensity*(.14+.86*nl)*(.92-.39*rough)*
+                  (2.2*spec+box*.86+strip*.86+bounce*.81);
+                lightDelta=nl-Math.max(0,lz);
+                bevel=Math.max(.32,Math.min(1.55,1+.72*lightDelta-.19*(1-nz)));
+                reflected=(.34+.32*nl+energy)*(1+tz*frame.texture*(.04+.17*rough));
+              }
               const grain = depth ? 1 + depth * Math.sin(rx * u + ry * v) : 1;
               for (let channel = 0; channel < 3; channel++) {
                 const base = side < 0 ? liner[channel] : (ink.data[i + channel] * tint[channel]) / 255;
@@ -505,15 +644,11 @@
                   shine,
                 );
                 if (coverage) {
-                  const relief = (mask[i + 2] - mask[i + 1]) * 0.55;
-                  let target =
-                    kind === 2
-                      ? mix([133, 148, 168][channel], 255, light)
-                      : mix([166, 99, 13][channel], [255, 242, 161][channel], light);
-                  if (kind === 3 || kind === 4) target = color * 0.91 + (kind === 3 ? -relief : relief);
-                  if (kind === 5) target = mix(color * 0.88, 255, 0.65 * Math.pow(light, 5));
-                  if (kind === 6) target -= relief;
-                  color = mix(color, target, coverage);
+                  let target;
+                  if (kind===3 || kind===4) target=color*bevel+255*(.31*lightDelta-.12*Math.hypot(mask[i+1]-128,mask[i+2]-128)*frame.relief/127);
+                  else if (kind===5) target=mix(color*.95,255,Math.min(.92,energy*.62+fresnel*.32))*bevel;
+                  else target=255*(mix(metal[channel],1,fresnel)*reflected*bevel+.46*Math.max(0,energy-.4));
+                  color=mix(color,Math.max(0,Math.min(255,target)),coverage);
                 }
                 out[d + channel] = mix(out[d + channel], color, alpha / opacity);
               }

@@ -150,7 +150,7 @@
   $('redo').onclick = () => travel(future, history);
   $('reset').onclick = () => {
     // Reset the editable structure, not a different stock/dimension group or the artwork.
-    const next = { ...p },
+    const next = { ...p, customWindow:null },
       stock = B.stockOf(p);
     for (const input of document.querySelectorAll('aside [id^="opt-"]')) {
       const key = input.id.slice(4);
@@ -391,8 +391,16 @@
     const fixed = t === 8 && [3, 4, 16].includes(j);
     const cross = (t === 1 || t === 2) && p.windowShape === 3;
     $('moveHint').hidden = !fixed && (!open || !p[open]);
-    if (open) field('opening', open, null, true);
-    if (fixed || (open && p[open])) {
+    $('customOpening').hidden = !host.active;
+    $('clearOpening').hidden = !p.customWindow;
+    $('openingStatus').textContent = p.customWindow
+      ? '已导入 '+p.customWindow.paths.length+' 条闭合轮廓。再次读取可更新。'
+      : '在 AI 的「开窗」层绘制闭合路径，支持复合路径和跨面开窗。';
+    if (p.customWindow) {
+      $('moveHint').hidden = true;
+      field('opening','windowFilm',null,true);
+    } else if (open) field('opening', open, null, true);
+    if (!p.customWindow && (fixed || (open && p[open]))) {
       field('opening', 'windowShape', null, true);
       if (t !== 1 && t !== 2) {
         $('opt-windowShape').options[3].remove();
@@ -920,6 +928,11 @@
     $('grid').setAttribute('aria-pressed', (view.grid = !view.grid));
     schedule();
   };
+  for (const id of ['texture','roughness','relief']) $(id).oninput = () => {
+    view[id]=Number($(id).value)/100;
+    $(id+'Value').textContent=$(id).value+'%';
+    schedule();
+  };
   $('intensity').oninput = () => {
     view.intensity = Number($('intensity').value) / 100;
     $('intensityValue').textContent = $('intensity').value + '%';
@@ -1045,7 +1058,7 @@
           return;
         }
         marquee=[x,y,0,0];
-      } else if (id==='plan' && !problem && m?.windowCut && !e.button && !e.shiftKey) {
+      } else if (id==='plan' && !problem && m?.shift && !e.button && !e.shiftKey) {
         const ctx=el.getContext('2d');
         ctx.save();
         ctx.resetTransform();
@@ -1341,6 +1354,7 @@
   for(const id of ['method','region','words','typeface','emSize','letterX','letterY']) {
     $(id).oninput=()=>{
       $('process').hidden=!$('method').selectedIndex;
+      $('roughRow').hidden=[3,4].includes($('method').selectedIndex);
       $('lettering').hidden=$('region').value!=='text';
       $('maskControls').hidden=$('region').value!=='mask';
       $('pickControls').hidden=$('region').value!=='pick';
@@ -1779,6 +1793,24 @@
     $('create').hidden = $('ai-tools').hidden = false;
     $('export').classList.remove('primary');
     $('hostStatus').textContent = 'Illustrator';
+    $('clearOpening').onclick = () => applyParameters({...p,customWindow:null});
+    $('readOpening').onclick = async () => {
+      if (dirty) paint();
+      if (problem || !m) return notice(problem || '请先检查刀模。');
+      const source=m;
+      $('readOpening').disabled=true;
+      try {
+        const customWindow=await host.readWindows(source);
+        if (source!==m || dirty) throw Error('参数已改变，请重新读取。');
+        const next={...p,customWindow};
+        B.sketch(next); // Validate the entire compound before touching the current sheet.
+        applyParameters(next);
+        notice('已按刀线位置导入 '+customWindow.paths.length+' 条开窗轮廓。');
+      } catch (e) {
+        $('openingStatus').textContent=e.message;
+        notice(e.message);
+      } finally { $('readOpening').disabled=false; }
+    };
     $('create').onclick = async () => {
       if (dirty) paint();
       if (problem) return;

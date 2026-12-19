@@ -98,12 +98,11 @@
       key,
       fiber:
         stock.id === 'cotton'
-          ? 0.128
+          ? 0.195
           : stock.id === 'bagKraft' || stock.id === 'kraft'
-            ? 0.082
-            : flute
-              ? 0.042
-              : 0,
+            ? 0.15
+            : flute ? 0.09 : key === 'filmGauge' ? 0.02
+            : ['silver','champagne','coated','pearl'].includes(stock.id) ? 0.04 : 0.078,
       metal: ['al', 'heavy', 'mirror', 'silver', 'champagne'].includes(stock.id),
       selected,
       finish,
@@ -150,7 +149,7 @@
   function surface(stock, frame) {
     const { grain, pitch } = stock;
     const k = pitch ? (2 * Math.PI) / pitch : 0;
-    const strength = k ? 0.043 * Math.min(1, Math.max(0, (frame.s * pitch - 1.8) / 2)) : 0;
+    const strength = k ? 0.043 * (frame.texture ?? 1) * Math.min(1, Math.max(0, (frame.s * pitch - 1.8) / 2)) : 0;
     return [grain === 'vertical' ? k : 0, grain === 'horizontal' ? k : 0, strength];
   }
   function sheen(stock, f, frame, side) {
