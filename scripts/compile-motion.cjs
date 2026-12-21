@@ -32,6 +32,115 @@ function arc(poly,p,offset) {
     poly.push([(x+u)/2+c*X-s*Y,(y+v)/2+s*X+c*Y]);
   }
 }
+// Retain each score and its UV, but let independently cut parts form in
+// free space before assembly. All distances here use the original sheet mm.
+function scheduleFold(panel,begin,end,radians=panel[3].at(-1)[1]) {
+  panel[3]=[[begin,0],[end,radians]];
+}
+function sequenceGiftBox(id,layers,steps,groups,panels,sheet) {
+  const faces=layers.flatMap(l=>l.faces);
+  const byName=new Map(faces.map((f,i)=>[f.name,panels[i]]));
+  const face=name=>faces.find(f=>f.name===name);
+  function sequence(begin,end,stages){
+    const dt=(end-begin)/stages.length/steps;
+    stages.forEach((names,j)=>{
+      for(const name of names.split(' '))
+        scheduleFold(byName.get(name),begin/steps+j*dt,begin/steps+(j+1)*dt);
+    });
+  }
+  const doors=/^36208(0|1|001)$/.test(id);
+  if(doors||/^366012(04|05)?$/.test(id)){
+    // Close the ears before raising the end walls. Fold the narrow turn-ins
+    // over the rims only once both pairs of walls are upright.
+    sequence(0,2,['BHL BHR BFL BFR','BH BF','BR BL','BHLB BHRB BFLB1 BFRB1',
+      'BHLT BHRT BFLB BFRB','BH2 BF2','BH1 BF1','BL2 BR2','BL1 BR1']);
+    if(doors){
+      const bottom=byName.get('B'),lift=face('BH').h*1.7;
+      groups[bottom[0]][2]+=lift;
+      bottom[5].push([.51,.69,lift,0,0,-1,0]);
+      if(id==='362081'){
+        // Carry the separate bottom liner over the rim before seating it.
+        byName.get('BB')[5].push([.15,.24,1.5*lift,0,0,-1,0],[.51,.65,1.5*lift,0,0,1,0]);
+      }
+    }
+  }
+  if(/^362011(03|04)?$/.test(id)){
+    // Establish the sleeve before turning the tray's inside flaps. Keep the
+    // fourth stage free for insertion along the original slide direction.
+    sequence(0,1,['B1 H T F','HL FL BR TR','HR FR BL TL','HR1 FR1','BR1 TR1']);
+    sequence(.85,2.85,['IHL IHR IFL IFR','IH IF','IL IR',
+      'IH3 IF3 IL3 IR3 IHL1 IHR1 IFL1 IFR1','IH2 IF2','IH1 IF1','IL2 IR2','IL1 IR1']);
+  }
+  if(id==='36021001'){
+    sequence(1,2,['F3T2L F3T3L F3BL F1T2R F1T3R F1BR','F3T2R2 F3R2 F1T2L2 F1L2',
+      'F3T2R1 F3R1 F1T2L1 F1L1','F3T3R2 F3BR2 F1T3L2 F1BL2','F3T3R1 F3BR1 F1T3L1 F1BL1']);
+  }
+  if (/^360010(02|03)?$/.test(id)) {
+    const lid=byName.get('T1'),base=groups[lid[0]];
+    if (lid[5][0][6]) {
+      // A half turn about world Z belongs in the blank orientation. Spinning
+      // an already stacked lid sweeps its corners through the tray.
+      base[1]*=-1;
+      base[4]*=-1;
+      base[6]=Math.PI;
+      lid[5].shift();
+    }
+    const clearance=face('T1L2').w*3;
+    lid[5][0][2]+=clearance;
+    lid[5][1][2]-=clearance;
+    const order=[['H','F'],['R','L'],['R1','R2','L1','L2']];
+    for (const prefix of ['B1','T1']) order.forEach((suffixes,j)=>{
+      for (const suffix of suffixes)
+        scheduleFold(byName.get(prefix+suffix),.625+.075*j,.70+.075*j);
+    });
+  }
+  if (/^360180(0[3-6])?$/.test(id)) {
+    // Form the collar clear of the bottom wings. Raise the bottom onto it
+    // during the pause before the lid descends.
+    const collar=byName.get('N3'),bottom=byName.get('B');
+    const lift=face('N3').h*1.2;
+    groups[collar[0]][1]+=.12;
+    groups[bottom[0]][2]-=lift;
+    bottom[5].push([.51,.75,lift,0,0,1,0]);
+    return .56;
+  }
+  if (/^361011(02|05)?$/.test(id)) {
+    const liner=byName.get('X'),tray=byName.get('F1');
+    const origin=groups[liner[0]],base=groups[tray[0]];
+    const [begin,end,travel]=liner[5][2];
+    const clear=sheet.h*.8,depth=base[3]+(face('F1').y+face('F1').h/2)*(base[6]?1:-1);
+    // Register the liner above the tray, parallel to its floor. Keep it
+    // centred irrespective of which way the print was laid out on the sheet.
+    groups[liner[0]]=[origin[0],liner[5][0][2],clear,depth-face('X').h/2,Math.PI/2,0,0];
+    liner[5]=[[begin,end,clear+origin[3]+travel,0,0,1,0]];
+    const lift=face('F1T3').h*.9;
+    base[2]+=lift;
+    tray[5].push([end*.72,end,lift,0,0,-1,0]);
+    // Fold the ears first. The small compensating turn brings the inner
+    // walls upright after the two preceding bends of 89.8 degrees.
+    const order=['T3L T3R B3L B3R','T3 B3','L3 R3','T0 L0 R0 B0 T2L T2R B2L B2R',
+      'T1 B1','T2 B2','L1 R1','L2 R2'];
+    const times=[0,.3,.65,1,1.23,1.41,1.6,1.8,2];
+    order.forEach((names,j)=>{
+      for(const name of names.split(' ')){
+        const panel=byName.get('F1'+name), angle=panel[3].at(-1)[1];
+        scheduleFold(panel,times[j]/steps,times[j+1]/steps,
+          name.endsWith('1') ? Math.sign(angle)*90.4*rad : angle);
+      }
+    });
+    const corner=1.6/steps;
+    for(const panel of panels){
+      if(panel[0]!==byName.get('F3')[0]) continue;
+      const keys=panel[3];
+      if(keys.length<3||keys[1][0]>1/steps+.001)continue;
+      const spine=['HB','HT','H'].some(name=>panel===byName.get(name));
+      keys[spine?1:2][0]=corner;
+    }
+    byName.get('F4')[5][1][0]=corner;
+    return .50;
+  }
+  return .28;
+}
 function pac(id,sheet) {
   // The upper and lower leaves require coupled flexing that is absent
   // from the available rigid tracks. Keep this layout editable in 2D.
@@ -122,7 +231,8 @@ function pac(id,sheet) {
     if ([sheet.w,sheet.h].some((d,i)=>Math.abs(Math.max(...uv.map(p=>p[i]))-d)>.01))
       throw Error('Sheet registration mismatch');
   }
-  return [steps,groups,panels];
+  const spacing=sequenceGiftBox(id,layers,steps,groups,panels,sheet);
+  return [steps,groups,panels,spacing];
 }
 function hey(id,sheet) {
   const {fold,bounds:b}=read('analysis/motion/'+id+'.json');
@@ -170,6 +280,19 @@ function hey(id,sheet) {
       f.rotAxis[0],-f.rotAxis[1],-f.rotAxis[2],f.rotAngle,f.translate[0]*sx,-f.translate[1]*sy,-f.translate[2]]);
     return [0,parent,axis,angles,p.polygon.map(xy),[],track];
   });
+  if(id==='card-drawer-box'){
+    // Withdraw along the open end before crossing the sleeve's side wall.
+    const tray=parts.findIndex(p=>p.id==='tray'),path=panels[tray][6];
+    const clear=path[1].slice();
+    clear[0]=.755;
+    clear[8]=0;
+    path.splice(1,0,clear);
+    const order=[[25,26,27,28,15,16],[13,14],[10,12],[7,8],[5],[2],[6],[4]];
+    order.forEach((ids,j)=>{
+      for(const i of ids)
+        scheduleFold(panels[parts.findIndex(p=>p.id==='tray#'+i)],(2+j*3/8)/n,(2+(j+1)*3/8)/n);
+    });
+  }
   return [n,[],panels];
 }
 const pack={},jobs={};

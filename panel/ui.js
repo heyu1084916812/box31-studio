@@ -714,7 +714,7 @@
               m.pouch.side ? '沿侧边对折，上下及另一侧热封。' : m.pouch.gusset?'底部沿三道折线折成 W 形，背膜图稿需倒置。':m.pouch.joined
               ? '沿底部压痕对折，背膜图稿需倒置。'
               : `前后膜间距 ${B.fmt(m.pouch.gap)} mm，易撕口填 0 可关闭。`;
-          $('precision').textContent = m.rig?'按折轴预演 · 生产前请打样':m.flatPlate&&m.plate.rig?'等比缩放可折叠':m.flatPlate ? '展开材质 · 未配置折叠' : m.kit
+          $('precision').textContent = m.rig?'分步预演 · 复杂折片可能干涉，请打样':m.flatPlate&&m.plate.rig?'等比缩放可折叠':m.flatPlate ? '展开材质 · 未配置折叠' : m.kit
             ? ['','单片托盘','双片装配','三片装配'][m.kit.sheets.length] + ' · 结构示意'
             : m.pouch
               ? '充盈度仅影响成型预览'

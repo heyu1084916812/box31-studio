@@ -1,4 +1,4 @@
-# 盒型工作台 1.13.0
+# 盒型工作台 1.13.1
 
 Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和折叠预览。操作、旧刀模兼容与打样注意事项见 [使用说明](使用说明.md)。项目不包含客户图稿、原始 JSX、完整逆向分析、运行工具或打包产物。
 
@@ -19,7 +19,7 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 
 插锁扣入孔后回弹至 90°。`locking.cjs` 检查原折线两侧的连接、成盒夹角和回弹过程，`contact.cjs` 检查纸片与真实孔位的相交情况。
 
-在项目根目录执行。前八条只需要 Node.js；浏览器测试还需 Chrome、npm 与全局 `@playwright/cli`（测试从其依赖加载 Playwright）。
+在项目根目录执行。前九条只需要 Node.js；浏览器测试还需 Chrome、npm 与全局 `@playwright/cli`（测试从其依赖加载 Playwright）。
 
 ```powershell
 node tests/verify.cjs
@@ -30,6 +30,7 @@ node tests/catalog.cjs
 node tests/materials.cjs
 node tests/drafting.cjs
 node tests/rigs.cjs
+node tests/rig-contact.cjs
 python scripts/package.py
 node tests/browser.cjs 盒型工作台.html
 node tests/products.cjs 盒型工作台.html
@@ -62,3 +63,9 @@ node tests/interaction.cjs 盒型工作台.html
 - 仅重建本机动作包时，需已有本地参考线段和对应的公开预览数据。运行 `node scripts/compile-motion.cjs`，其中 `scripts/partition-motion.py` 依赖 Python 和 Shapely 2.1 以上版本。按原图外轮廓及孔位划分折面并检查面积。数值包与分析文件均不入 Git。正常打包和运行不需要 Shapely。
 - `tests/rigs.cjs` 验证折面面积、原始 UV、逐帧刚性、多视角投影和部分多片盒的闭合范围。该检查不保证所有装配路径无干涉。240110 的弹性舌片单独检查入孔、折根连接和 90° 回弹。原有插扣、扣底的接触验算继续由 `locking.cjs` 与 `contact.cjs` 覆盖。
 - 工艺层各自保留文字、蒙版、取色、排除矩形与材质参数。预览合成上层可见材质，导出时独立重绘所选黑版。`tests/products.cjs` 检查重排、隐藏、框选取消、恢复、逐层导出和删除。
+
+## 1.13.1 复杂折片接触复查
+
+- 更新本机动作包后运行 `node tests/rig-contact.cjs`。按原始尺寸逐款取样，计算两折片平面的交线，再分别检查交线两侧有没有纸料。保留孔洞和凹形轮廓。以 0.5 mm 和 3 mm 两个探测间距筛查，数值不代表穿透深度。
+- 报告写入 `tests/results/折叠交叉复查.md`，按需要优先复查的进度区间排序。带参数运行时只统计指定的旧动作包，便于与当前版本比较。
+- 回归断言覆盖已调整的 22 款的大范围交叉，以及特定底盒、套筒、内衬和盖片之间的接触。报告还列出断言范围外的风险。有限采样无法排除帧间接触、共面重叠和纸厚干涉，单独的插舌检查见 `tests/rigs.cjs`。

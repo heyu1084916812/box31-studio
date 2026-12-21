@@ -1,0 +1,139 @@
+const assert=require('node:assert/strict');
+for(const k of ['engine','paper','catalog','materials','assembly','surfaces','contour','drafting','plates','rigs','fold'])require('../panel/'+k);
+const fs=require('node:fs'),path=require('node:path');
+const pack=process.argv[2]||path.join(__dirname,'../panel/rigs.json');
+if(!fs.existsSync(path.join(__dirname,'../panel/refs.json')) || !fs.existsSync(pack)){
+  console.log('No local motion pack, skipping the rigid panel sweep.');
+  process.exit(0);
+}
+const B=Box31,R=require('../panel/refs.json').map(B.referenceSheet);
+const styles=B.installPlates(R,JSON.parse(fs.readFileSync(pack,'utf8'))).flatMap(f=>f.styles).filter(s=>s.spec.rig);
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+// Test the actual folded material polygons rather than overlapping UV boxes.
+// The one flexible tab is checked against its slit separately in rigs.cjs.
+function group(m,t){
+ const bins=[];
+ for(const f of B.rigPieces(m,t)){
+  const i=f.rigFace;
+  if(m.rig.panels[i].slot)continue;
+  if(!bins[i])bins[i]={i,n:f.n,o:f.poly[0],polys:[],lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity]};
+  const b=bins[i];b.polys.push(f.poly);
+  for(const v of f.poly)for(let k=0;k<3;k++){b.lo[k]=Math.min(b.lo[k],v[k]);b.hi[k]=Math.max(b.hi[k],v[k]);}
+ }
+ return bins.filter(Boolean);
+}
+// A panel can be concave or have holes. Merge only touching convex fragments
+// along the line of intersection. A gap must remain a gap in this test.
+function section(a,b,ray,delta=0){
+ let lo=Infinity,hi=-Infinity;const ranges=[];
+ for(const poly of a.polys){
+  let p=poly.at(-1),d=dot(sub(p,b.o),b.n)-delta,l=Infinity,h=-Infinity;
+  for(const q of poly){
+   const z=dot(sub(q,b.o),b.n)-delta;
+   lo=Math.min(lo,z);hi=Math.max(hi,z);
+   if(d*z<=0&&d!==z){
+    const w=dot(p,ray)+dot(sub(q,p),ray)*d/(d-z);
+    l=Math.min(l,w);h=Math.max(h,w);
+   }
+   d=z;p=q;
+  }
+  if(h-l>1e-6)ranges.push([l,h]);
+ }
+ if(lo>=-1e-6||hi<=1e-6||!ranges.length)return;
+ const spans=[];
+ for(const [l,h] of ranges.sort((u,v)=>u[0]-v[0])){
+  const last=spans.at(-1);
+  if(last&&l<=last[1]+1e-5)last[1]=Math.max(last[1],h);
+  else spans.push([l,h]);
+ }
+ return spans;
+}
+function scan(m,t,e){
+ const panels=group(m,t),result=[];
+ for(let i=0;i<panels.length;i++)for(let j=0;j<i;j++){
+  const a=panels[j],b=panels[i];
+  if(a.lo.some((v,k)=>v>b.hi[k]||a.hi[k]<b.lo[k]))continue;
+  const axis=cross(a.n,b.n),len=Math.hypot(...axis); if(len<1e-6)continue;
+  const ray=axis.map(x=>x/len),p=section(a,b,ray); if(!p)continue;
+  const q=section(b,a,ray);if(!q)continue;
+  // Require material on both sides of each plane at the same projected
+  // location. This rejects grazing contact, seams and isolated corner slivers.
+  const bands=[q,...[-e,e].flatMap(offset=>[section(a,b,ray,offset),section(b,a,ray,offset)])];
+  if(bands.some(s=>!s))continue;
+  let spans=p;
+  for(const other of bands){
+   const keep=[];
+   for(const [x,y] of spans)for(const [u,v] of other){
+    if(Math.min(y,v)-Math.max(x,u)>e)keep.push([Math.max(x,u),Math.min(y,v)]);
+   }
+   spans=keep;
+  }
+  if(spans.length)result.push([a.i,b.i]);
+ }
+ return result;
+}
+// 0.5 mm probes find localized edge conflicts. A second 3 mm probe
+// distinguishes broad crossings for triage. Neither is a penetration depth.
+const fmt=x=>+(100*x).toFixed(2)+'%';
+const rows=[],problems=[];
+let count=0;
+for(const style of styles){
+  const m=B.sketch(B.selectStyle(B.defaults,style));
+  const lid=/ 360010(02|03)?$/.test(m.title);
+  const collar=/ 360180(0[3-6])?$/.test(m.title);
+  const magnetic=/ 361011(02|05)?$/.test(m.title);
+  const drawer=m.title==='卡纸抽屉盒';
+  const wrapped=/ (362080|362081|36208001|366012(04|05)?|362011(03|04)?|36021001)$/.test(m.title);
+  const n=lid||collar||magnetic||drawer||wrapped?500:200;
+  const hits=[],wide=[];
+  for(let j=1;j<=n;j++){
+    count++;
+    const t=j/n,small=scan(m,t,.5);
+    if(!small.length)continue;
+    const large=scan(m,t,3);
+    hits.push([t,small]);
+    if(large.length)wide.push([t,large]);
+    if(process.argv[2])continue; // Optional historical pack for comparison only.
+    const groups=m.rig.panels.map(p=>p.g);
+    const bad=small.find(([a,b])=>lid ||
+      (drawer && a<29 && b>=29) ||
+      (collar && groups[a]<2 && groups[b]>=2) ||
+      (magnetic && (groups[a]===2 || groups[b]===2 || groups[a]===3 && groups[b]===3)));
+    if (bad || ((drawer||collar||magnetic||wrapped) && large.length))
+      problems.push([m.title,fmt(t),bad||large[0]]);
+  }
+  const sample=wide[0]||hits[0];
+  const pair=sample?.[1][0].map(i=>i+1).join(' / ');
+  // Adjacent sampled frames only. Never imply a continuous failure between
+  // two isolated events.
+  function ranges(samples){
+    const spans=[];
+    for (const [t] of samples){
+      const last=spans.at(-1);
+      if(last&&t-last[1]<1.01/n)last[1]=t;
+      else spans.push([t,t]);
+    }
+    return spans.map(([a,b])=>a===b?fmt(a):fmt(a)+'–'+fmt(b)).join('、')||'—';
+  }
+  rows.push({name:m.title,n,hits:hits.length,wide:wide.length,
+    text:'| '+[m.title,n,ranges(wide),ranges(hits),pair||'—'].join(' | ')+' |'});
+}
+const small=rows.filter(r=>r.hits).length,large=rows.filter(r=>r.wide).length;
+console.log(rows.length,'rigs,',count,'poses,',large,'flagged at 3 mm,',small,'at 0.5 mm including wide cases');
+assert(rows.length>0);
+if(!process.argv[2]){
+  const dir=path.join(__dirname,'results');
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'折叠交叉复查.md'),[
+    '# 扩展刀模折叠交叉复查','',
+    '共检查 '+rows.length+' 款原尺寸刀模、'+count+' 个姿态。优先检查 3 mm 列有进度的 '+large+' 款。0.5 mm 列共有 '+small+' 款，包含前一列命中的款式。','',
+    '在工作台搜索名称或编号，拖至对应进度附近，从侧面和底面复核。折片号为程序内部编号，从 1 开始。表中列出首次较大范围交叉的一对折片，未触发时列出首次小范围交叉。','',
+    '检查折面相交线和两侧的材料，探测间距用于筛查，不代表穿透深度。进度区间只合并相邻采样点。破折号表示本轮未检出。未评估共面叠层、纸厚、采样点之间的运动以及自定义开窗。240110 弹性插舌另做入孔测试。','',
+    '| 刀模 | 采样数 | 3 mm 筛查 | 0.5 mm 筛查 | 折片号示例 |',
+    '| --- | ---: | --- | --- | --- |',
+    ...rows.sort((a,b)=>b.wide/b.n-a.wide/a.n||b.hits/b.n-a.hits/a.n).map(r=>r.text),''
+  ].join('\n'));
+}
+assert.equal(problems.length,0,JSON.stringify(problems.slice(0,6)));

@@ -34,7 +34,8 @@
   // the pose recursion and a missing parent could strand an entire flap.
   B.validRig=rig=>{
     if (!Array.isArray(rig)) return false;
-    const [steps,groups,panels]=rig;
+    const [steps,groups,panels,spacing=.28]=rig;
+    if (!Number.isFinite(spacing)||spacing<=0||spacing>1) return false;
     const row=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
     const rows=(a,n)=>Array.isArray(a)&&a.every(q=>row(q,n));
     if (!Number.isInteger(steps)||steps<1||!Array.isArray(groups)||
@@ -57,7 +58,7 @@
     return panels.some(p=>p[4].length) && groups.every((_,i)=>panels.some(p=>p[0]===i&&p[4].length));
   };
   B.bindRig=(m,sheet)=>{
-    const [steps,groups,panels]=m.plate.rig;
+    const [steps,groups,panels,spacing=.28]=m.plate.rig;
     const sx=m.w/sheet.w,sy=m.h/sheet.h,s=Math.min(sx,sy);
     const xy=([x,y])=>[x*sx,y*sy];
     m.rig={steps,groups,s,sx,sy,panels:panels.map(([g,parent,hinge,track,uv,moves,rigid,slot])=>{
@@ -73,7 +74,7 @@
     m.rig.starts=groups.map((g,i)=>{
       const rects=m.rig.panels.filter(p=>p.g===i&&p.fragments.length).map(p=>p.rect);
       const mid=[0,1].map(j=>(Math.min(...rects.map(r=>r[j]))+Math.max(...rects.map(r=>r[j]+r[j+2])))/2);
-      return {mid,lift:(rank.indexOf(i)-(groups.length-1)/2)*m.h*.28};
+      return {mid,lift:(rank.indexOf(i)-(groups.length-1)/2)*m.h*spacing};
     });
     m.rig.setup=groups.length ? Math.min(.25,1/(steps+1)) : 0;
     m.flatPlate=false;
