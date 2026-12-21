@@ -1,4 +1,4 @@
-# 盒型工作台 1.12.0
+# 盒型工作台 1.13.0
 
 Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和折叠预览。操作、旧刀模兼容与打样注意事项见 [使用说明](使用说明.md)。项目不包含客户图稿、原始 JSX、完整逆向分析、运行工具或打包产物。
 
@@ -19,7 +19,7 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 
 插锁扣入孔后回弹至 90°。`locking.cjs` 检查原折线两侧的连接、成盒夹角和回弹过程，`contact.cjs` 检查纸片与真实孔位的相交情况。
 
-在项目根目录执行。前七条只需要 Node.js；浏览器测试还需 Chrome、npm 与全局 `@playwright/cli`（测试从其依赖加载 Playwright）。
+在项目根目录执行。前八条只需要 Node.js；浏览器测试还需 Chrome、npm 与全局 `@playwright/cli`（测试从其依赖加载 Playwright）。
 
 ```powershell
 node tests/verify.cjs
@@ -29,6 +29,7 @@ node tests/contact.cjs
 node tests/catalog.cjs
 node tests/materials.cjs
 node tests/drafting.cjs
+node tests/rigs.cjs
 python scripts/package.py
 node tests/browser.cjs 盒型工作台.html
 node tests/products.cjs 盒型工作台.html
@@ -54,3 +55,10 @@ node tests/interaction.cjs 盒型工作台.html
 `plates.js` 把本机线段按分类注册为独立款式，每次从原坐标重新计算刀线、控制点和毫米尺寸。已核对压痕的双插盒使用实际折轴，三款软袋使用原膜片排布，其余款式支持整版缩放和展开材质预览。多片图按外轮廓计算出血。来源和适用范围见使用说明。
 
 `motion.cjs` 验证相机环绕不改变主光和投影落点，并覆盖光源转向与仰角。`browser.cjs` 验证滚动位置、刀模检索、载入、尺寸联动和导出。`drafting.cjs` 在存在本地参考库时一并检查所有款式的原始线段、缩放、投影、出血、标注和 SVG。`contact.cjs` 检查带折叠动作的扩展刀模。Illustrator 实机测试可运行 `tests/illustrator.ps1 -Layout plate`。
+
+## 1.13 分步折叠和局部工艺层
+
+- `panel/rigs.js` 按原刀线的套准标识读取本机可选的 `panel/rigs.json`，校验父子关系和数值，再按纸片定位、铰链角度、平移、翻转轨迹计算每一帧。原图毫米坐标直接作为 UV。缺少数据时仍可使用展开图、双插与袋身成型。非等比拉伸停用分步折叠。
+- 仅重建本机动作包时，需已有本地参考线段和对应的公开预览数据。运行 `node scripts/compile-motion.cjs`，其中 `scripts/partition-motion.py` 依赖 Python 和 Shapely 2.1 以上版本。按原图外轮廓及孔位划分折面并检查面积。数值包与分析文件均不入 Git。正常打包和运行不需要 Shapely。
+- `tests/rigs.cjs` 验证折面面积、原始 UV、逐帧刚性、多视角投影和部分多片盒的闭合范围。该检查不保证所有装配路径无干涉。240110 的弹性舌片单独检查入孔、折根连接和 90° 回弹。原有插扣、扣底的接触验算继续由 `locking.cjs` 与 `contact.cjs` 覆盖。
+- 工艺层各自保留文字、蒙版、取色、排除矩形与材质参数。预览合成上层可见材质，导出时独立重绘所选黑版。`tests/products.cjs` 检查重排、隐藏、框选取消、恢复、逐层导出和删除。

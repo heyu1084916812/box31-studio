@@ -233,7 +233,55 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       }),
       [255, 0],
     );
-    await page.selectOption('#method', { index: 0 });
+    // The second mask overlaps the first. Removing a region must reveal the
+    // first finish and leave white on the independently exported second plate.
+    await page.click('#addFinish');
+    await page.selectOption('#method',{index:2});
+    await page.selectOption('#region','mask');
+    await page.setInputFiles('#mask',{name:'silver.svg',mimeType:'image/svg+xml',
+      buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200"/></svg>')});
+    await page.waitForFunction(()=>document.querySelector('#loadMask').textContent==='silver.svg');
+    const materials=async expected=>{
+      await wait();
+      assert.deepEqual(await page.evaluate(()=>{
+        const map=sheet.effect.fields,ctx=map.getContext('2d');
+        return [.2,.8].map(x=>ctx.getImageData(map.width*x,map.height*.5,1,1).data[0]);
+      }),expected);
+    };
+    await materials([2,2]);
+    await page.click('#lowerFinish');
+    await materials([6,2]);
+    await page.click('#raiseFinish');
+    await materials([2,2]);
+    await page.click('.finishLayer.current .text');
+    await materials([6,0]);
+    await page.click('.finishLayer.current .text');
+    await page.click('#eraseFinish');
+    const rect=await page.locator('#plan').boundingBox();
+    await page.mouse.move(rect.x+rect.width*.48,rect.y+rect.height*.65);
+    await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.03,rect.y+rect.height*.35,{steps:4});
+    await page.mouse.up();
+    await materials([6,2]);
+    await snap('finish-layers');
+    const [plate]=await Promise.all([page.waitForEvent('download'),page.click('#plateSave')]);
+    assert.match(plate.suggestedFilename(),/烫银_层2/);
+    const url='data:image/png;base64,'+require('fs').readFileSync(await plate.path()).toString('base64');
+    assert.deepEqual(await page.evaluate(async url=>{
+      const img=new Image();img.src=url;await img.decode();
+      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+      return [.2,.8].map(x=>ctx.getImageData(c.width*x,c.height/2,1,1).data[0]);
+    },url),[255,0]);
+    await page.click('#undoErase');
+    await materials([2,2]);
+    await page.click('#deleteFinish');
+    await materials([6,0]);
+    assert.equal(await page.innerText('#loadMask'),'plate.svg');
+    await page.click('#deleteFinish');
+    await wait();
+    assert.equal(await page.locator('.finishLayer').count(),0);
+    assert(await page.evaluate(()=>!sheet.effect));
     for (const [t, j, name] of [
       [9, 1, 'cup'],
       [10, 0, 'juice'],

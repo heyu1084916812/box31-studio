@@ -80,6 +80,9 @@ const { pathToFileURL } = require('url');
       const svg=fs.readFileSync(await (await download).path(),'utf8');
       for (const layer of ['CUT','CREASE','HALFCUT','DIMENSION']) assert(svg.includes('LAYER_'+layer));
       await page.click('#backRef');
+      await page.fill('#query','分步折叠');
+      const numRigs=await page.evaluate(()=>Object.keys(JSON.parse(document.getElementById('rigData').textContent||'{}')).length);
+      assert.equal(await page.locator('#templates button').count(),numRigs);
       await page.fill('#query','362080');
       assert.equal(await page.locator('#templates button').count(),1);
       await page.click('#templates button');
@@ -89,7 +92,23 @@ const { pathToFileURL } = require('url');
       await wait();
       assert.match(await page.innerText('#styleName'),/362080/);
       assert.equal(await page.inputValue('#opt-sheetWidth'),'787.8');
-      assert(await page.isHidden('#playbar'));
+      const animated=await page.evaluate(()=>!!Box31.families.flatMap(f=>f.styles)
+        .find(s=>s.sheet?.title.endsWith(' 362080'))?.spec.rig);
+      assert.equal(await page.isVisible('#playbar'),animated);
+      if (animated) {
+        await page.click('#unfold');
+        await page.locator('#progress').evaluate(e=>{e.value=82;e.dispatchEvent(new Event('input'));});
+        await snap('double-doors-82');
+        assert.match(await page.innerText('#foldPhase'),/阶段/);
+        await page.click('#closeBox');
+        await snap('double-doors-closed');
+        await page.selectOption('#opt-keepRatio','0');
+        await wait();
+        assert(await page.isHidden('#playbar'));
+        await page.selectOption('#opt-keepRatio','1');
+        await wait();
+        assert(await page.isVisible('#playbar'));
+      }
       await page.fill('#opt-sheetWidth','393.9');
       await wait();
       assert.equal(await page.inputValue('#opt-sheetHeight'),'115.3');

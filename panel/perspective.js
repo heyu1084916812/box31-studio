@@ -25,7 +25,8 @@
     in vec2 uv;
     uniform sampler2D art, overlay, plate;
     uniform vec3 solid;
-    uniform int processID;
+    uniform int baseProcess;
+    uniform sampler2D processMap;
     in vec3 lampRay, viewRay;
     uniform sampler2D paper;
     uniform vec4 surfaceParams;
@@ -88,15 +89,18 @@
         color=mix(color,vec3(1.),shine);
       }
       color = mix(color, vec3(.21,.16,.10), .22 * (1. - smoothstep(0., .8, min(edge.x,edge.y))));
-      if (processID>0 && !inside && !film) {
+      if (baseProcess!=0 && !inside && !film) {
+        vec3 params=texture(processMap,st).rgb;
+        int processID=baseProcess<0?int(params.r*255.+.5):baseProcess;
+        float relief=baseProcess<0?params.b*(255./127.):surfaceParams.z;
         vec3 mask = texture(plate,st).rgb;
-        if(mask.r>0.) {
+        if(mask.r>0. && processID>0) {
           vec3 V=normalize(viewRay);
           vec2 slope=(mask.gb*255.-128.)/127.;
           float imprint = processID==3 || processID==6 ? 1. : processID==4 ? -1. : .38;
-          float rough=surfaceParams.y;
+          float rough=baseProcess<0?params.g:surfaceParams.y;
           vec2 microSlope=tooth.xy*surfaceParams.x*(.012+.07*rough+finish.z*.12);
-          vec3 N=normalize(vec3(microSlope+slope*(imprint*surfaceParams.z*.72),1.));
+          vec3 N=normalize(vec3(microSlope+slope*(imprint*relief*.72),1.));
           float nl=max(0.,dot(N,L));
           vec3 H=normalize(L+V);
           float nh=max(0.,dot(N,H));
@@ -115,7 +119,7 @@
           float bevel=clamp(1.+.72*(nl-max(0.,L.z))-.19*(1.-N.z),.32,1.55);
           vec3 target;
           if (processID==3 || processID==4) {
-            target=color*bevel + vec3(.31*(nl-max(0.,L.z))-.12*length(slope)*surfaceParams.z);
+            target=color*bevel + vec3(.31*(nl-max(0.,L.z))-.12*length(slope)*relief);
           } else if (processID==5) {
             target=mix(color*.95,vec3(1.),clamp(energy*.62+fresnel*.32,0.,.92))*bevel;
           } else {
@@ -203,7 +207,7 @@
   // Tangent-space incident and viewing rays. Curved pouch and vessel tiles
   // have explicit UVs that can reverse direction across a seam.
   function materialBasis(f) {
-    if (!f.uv || f.solid) return [f.u,f.v];
+    if (!f.uv || f.solid || f.rigFace!==undefined) return [f.u,f.v];
     const delta = (a,b)=>a.map((v,i)=>v-b[i]);
     const du=delta(f.uv[1],f.uv[0]), dv=delta(f.uv[3],f.uv[0]);
     const det=du[0]*dv[1]-du[1]*dv[0];
@@ -297,7 +301,7 @@
       'overlay',
       'plate',
       'solid',
-      'processID',
+      'baseProcess','processMap',
       'paper',
       'surfaceParams',
       'sheet',
@@ -334,6 +338,11 @@
         );
       if (unit) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.uniform1i(u.processMap,4);
+    for (const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.uniform1i(u.paper,3);
@@ -358,7 +367,7 @@
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       if (!unit) gl.generateMipmap(gl.TEXTURE_2D);
-      if (unit !== 2) image.width = image.height = 1;
+      if (unit === 0 || unit === 1) image.width = image.height = 1;
     }
     function labels(m, mark, s) {
       if (!mark?.used || (lastMark === mark && s === lastScale)) return;
@@ -379,10 +388,11 @@
       if (sorted[0]?.uv) gl.enable(gl.DEPTH_TEST);
       else gl.disable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
-      gl.uniform1i(u.processID, m.effect?.kind || 0);
+      gl.uniform1i(u.baseProcess, m.effect?.fields ? -1 : m.effect?.kind || 0);
       gl.uniform4f(u.surfaceParams,frame.texture,frame.roughness,frame.relief,frame.intensity);
       if (m.effect && lastPlate!==m.effect.plate) {
         upload(2,m.effect.plate);
+        if (m.effect.fields) upload(4,m.effect.fields);
         lastPlate=m.effect.plate;
       }
       if (atlas !== lastAtlas) {
@@ -449,7 +459,7 @@
   function software() {
     const canvas = document.createElement('canvas'),
       ctx = canvas.getContext('2d');
-    let buffer, source, ink, mask, label, lastMark, scale, lastPlate;
+    let buffer, source, ink, mask, fields, label, lastMark, scale, lastPlate;
     return (c, m, atlas, W, H, frame, sorted, mark, t) => {
       const tr = c.getTransform(),
         preview = c.canvas.isConnected;
@@ -464,6 +474,8 @@
       const plate=m.effect?.plate;
       if (lastPlate!==plate) {
         mask = plate && plate.getContext('2d').getImageData(0, 0, plate.width, plate.height).data;
+        const map=m.effect?.fields;
+        fields=map && map.getContext('2d').getImageData(0,0,map.width,map.height).data;
         lastPlate=plate;
       }
       if (source !== atlas) {
@@ -478,9 +490,7 @@
       const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t, m),
         out = buffer.data;
       const zbuf = sorted[0]?.uv ? new Float32Array(width * height) : null;
-      const kind = m.effect?.kind, rough=frame.roughness;
-      const imprint = kind===3 || kind===6 ? 1 : kind===4 ? -1 : .38;
-      const metal=kind===2 ? [.87,.9,.96] : [1,.77,.36];
+      const gold=[1,.77,.36], silver=[.87,.9,.96];
       const { finish, rect: win, seals } = studio(m, frame);
       const bell = (x) => Math.exp(-x * x);
       const [rx, ry, depth] = B.surface(m.stock, frame);
@@ -605,13 +615,18 @@
               }
               const opacity = alpha + ((1 - alpha) * out[d + 3]) / 255;
               const coverage = mask && !film && !f.solid && side>0 && mask[i]/255;
+              const kind=fields?fields[i]:m.effect?.kind;
+              const relief=fields?fields[i+2]/127:frame.relief;
+              const metal=kind===2?silver:gold;
               let bevel,energy,reflected,fresnel,lightDelta;
               if (coverage) {
+                const rough=fields?fields[i+1]/255:frame.roughness;
+                const imprint=kind===3 || kind===6 ? 1 : kind===4 ? -1 : .38;
                 let vx=mix(l[11],r[11],t),vy=mix(l[12],r[12],t),vz=mix(l[13],r[13],t);
                 const eyeLen=Math.hypot(vx,vy,vz)||1;
                 vx/=eyeLen;vy/=eyeLen;vz/=eyeLen;
                 const microSlope=frame.texture*(.012+.07*rough+finish[2]*.12);
-                const press=imprint*frame.relief*.72/127;
+                const press=imprint*relief*.72/127;
                 const x=tx*microSlope+(mask[i+1]-128)*press;
                 const y=ty*microSlope+(mask[i+2]-128)*press;
                 const nz=1/Math.sqrt(x*x+y*y+1), nx=x*nz, ny=y*nz;
@@ -645,7 +660,7 @@
                 );
                 if (coverage) {
                   let target;
-                  if (kind===3 || kind===4) target=color*bevel+255*(.31*lightDelta-.12*Math.hypot(mask[i+1]-128,mask[i+2]-128)*frame.relief/127);
+                  if (kind===3 || kind===4) target=color*bevel+255*(.31*lightDelta-.12*Math.hypot(mask[i+1]-128,mask[i+2]-128)*relief/127);
                   else if (kind===5) target=mix(color*.95,255,Math.min(.92,energy*.62+fresnel*.32))*bevel;
                   else target=255*(mix(metal[channel],1,fresnel)*reflected*bevel+.46*Math.max(0,energy-.4));
                   color=mix(color,Math.max(0,Math.min(255,target)),coverage);

@@ -30,3 +30,4 @@ node_modules/
 __pycache__/
 # Optional local vector reference pack
 /panel/refs.json
+/panel/rigs.json

@@ -44,12 +44,12 @@
     link.remove();
     if (!png) setTimeout(() => URL.revokeObjectURL(link.href), 3000);
   }
-  function referenceData() {
-    const embedded = document.getElementById('referenceData')?.textContent;
+  function referenceData(rig=false) {
+    const embedded = document.getElementById(rig?'rigData':'referenceData')?.textContent;
     if (embedded) return embedded;
     if (!fs || !cep?.getSystemPath) return '';
     const dir = decodeURI(cep.getSystemPath('extension')).replace(/^file:\/\/\/?/i, '');
-    const pack = fs.readFile(dir + '/refs.json', 'UTF8');
+    const pack = fs.readFile(dir + (rig?'/rigs.json':'/refs.json'), 'UTF8');
     return pack.err ? '' : pack.data;
   }
   async function readWindows(m) {

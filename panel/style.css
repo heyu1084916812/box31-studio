@@ -1482,3 +1482,17 @@ aside .support { margin-top: auto; }
   #catalogTitle, #refTitle { font-size:14px; }
   #toggleRefs { font-size:11px; margin-right:0; }
 }
+
+#finishLayers {display:grid;gap:4px;margin:8px 0}
+#finishLayers:empty {display:none}
+.finishLayer {display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;padding:0 7px}
+.finishLayer.current {background:#f1f5ff;border-color:#829ff1}
+.finishLayer button {font-size:12px;padding:8px 0}
+.finishLayer button:first-child {display:flex;align-items:center;gap:7px;overflow:hidden;flex:1;min-width:0}
+.finishLayer button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.finishLayer i {display:inline-block;flex:none;width:10px;height:10px;border-radius:50%;background:var(--finish);border:1px solid #0001}
+.finishLayer.muted button:first-child {opacity:.55}
+.finishActions,.knockouts {margin:9px 0 12px;gap:4px;flex-wrap:wrap}
+.finishActions button {font-size:12px}
+#deleteFinish {color:#b84236}
+#eraseFinish[aria-pressed=true] {background:var(--blue);color:white}

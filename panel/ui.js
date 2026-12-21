@@ -130,6 +130,7 @@
       resetPlan();
     }
     rebuildSidebar(switched || reset);
+    if (switched) pick('');
     if (switched && B.currentStyle(p).sheet) scrub(1);
     if (old.kdhxin !== p.kdhxin && p.slian === 2 && p.zzhd2 >= 0.8 && [3, 4].includes(p.hegk3))
       notice('厚板吊孔已改用可闭合的右盖方向。');
@@ -671,8 +672,8 @@
           m = B.prepare(B.sketch(p), art);
           $('metrics').textContent = `展开尺寸  ${B.fmt(m.w)} × ${B.fmt(m.h)} mm`;
           $('dieIcon').innerHTML = thumbnail(m);
-          B.finishPlate(m, processSpec());
-          $('plateSave').hidden=!m.effect;
+          B.finishLayers(m,finishSpecs());
+          $('plateSave').hidden=!B.printable(processSpec());
           $('quality').title='贴图清晰度 · '+m.atlas.width+' × '+m.atlas.height+' px';
           if (m.shift) {
             const [l,t,r,b]=B.bounds([m.windowCut]);
@@ -686,7 +687,9 @@
           }
           if (m.plate) {
             const source=m.plate.base.map(B.fmt).join(' × ');
-            $('netHint').textContent=m.flatPlate
+            $('netHint').textContent=m.flatPlate && m.plate.rig
+              ? '非等比拉伸时仅预览展开图。选「保持原图比例」恢复分步折叠。'
+              : m.flatPlate
               ? '原展开 '+source+' mm。按整版缩放，含孔位和粘口。未配置装配顺序，可旋转查看展开材质。'
               : '原尺寸 '+source+' mm · '+m.plate.mode+'。按原刀线联动，生产前请打样。';
           } else if (m.product) {
@@ -711,7 +714,7 @@
               m.pouch.side ? '沿侧边对折，上下及另一侧热封。' : m.pouch.gusset?'底部沿三道折线折成 W 形，背膜图稿需倒置。':m.pouch.joined
               ? '沿底部压痕对折，背膜图稿需倒置。'
               : `前后膜间距 ${B.fmt(m.pouch.gap)} mm，易撕口填 0 可关闭。`;
-          $('precision').textContent = m.flatPlate ? '展开材质 · 未配置折叠' : m.kit
+          $('precision').textContent = m.rig?'按折轴预演 · 生产前请打样':m.flatPlate&&m.plate.rig?'等比缩放可折叠':m.flatPlate ? '展开材质 · 未配置折叠' : m.kit
             ? ['','单片托盘','双片装配','三片装配'][m.kit.sheets.length] + ' · 结构示意'
             : m.pouch
               ? '充盈度仅影响成型预览'
@@ -954,6 +957,7 @@
   };
   for (const id of ['texture','roughness','relief']) $(id).oninput = () => {
     view[id]=Number($(id).value)/100;
+    if (id!=='texture') updateFinish();
     $(id+'Value').textContent=$(id).value+'%';
     schedule();
   };
@@ -1078,7 +1082,7 @@
           inkColor=m.atlas.getContext('2d').getImageData(x*m.atlas.width/m.w,y*m.atlas.height/m.h,1,1).data;
           $('inkSample').style.backgroundColor='rgb('+Array.from(inkColor.slice(0,3)).join(',')+')';
           pick('');
-          refresh();
+          updateFinish();
           return;
         }
         marquee=[x,y,0,0];
@@ -1125,9 +1129,15 @@
         (e) => {
           if (drag?.pointer !== e.pointerId) return;
           if(id==='plan' && marquee) {
-            if(e.type==='pointerup' && Math.min(Math.abs(marquee[2]),Math.abs(marquee[3]))>.2) inkArea=marquee;
-            pick(inkColor?'':'color');
-            refresh();
+            const valid=e.type==='pointerup' && Math.min(Math.abs(marquee[2]),Math.abs(marquee[3]))>.2;
+            if (picking==='erase') {
+              if (valid) currentFinish().skip.push(marquee.slice());
+              pick('');
+            } else {
+              if (valid) inkArea=marquee;
+              pick(inkColor?'':'color');
+            }
+            updateFinish();
           }
           drag = null;
           el.style.cursor = '';
@@ -1216,7 +1226,7 @@
       last = now;
       if (playing) {
         const detailed =
-          !!m.kit || m.catchSide !== undefined || m.p.slian === 0 || m.lids.some((q) => q.lock);
+          !!m.rig || !!m.kit || m.catchSide !== undefined || m.p.slian === 0 || m.lids.some((q) => q.lock);
         scrub(progress + dt / (detailed ? 7400 : 4800));
         if (progress >= 1) pause();
       }
@@ -1358,16 +1368,123 @@
     marquee=null;
     if (action && mode==='fold') setMode(innerWidth<=980?'flat':'both');
     $('plan').classList.toggle('selecting',!!action);
+    $('eraseFinish').setAttribute('aria-pressed',action==='erase');
+    $('undoErase').disabled=!currentFinish().skip.length;
+    $('finishTip').textContent=action==='erase'?'在展开图上拖出矩形，取消本层范围内的工艺。Esc 退出。':
+      currentFinish().skip.length?'本层已排除 '+currentFinish().skip.length+' 处，导出的黑版同步留空。':
+      '预览以最上方可见工艺为准。黑版逐层导出，原图稿保持不变。';
     $('pickHint').textContent=action==='color'?'点击展开图内的文字或图案取色。':
       action==='box'?'在展开图拖出矩形，限定同色区域。':
       inkArea?'仅在框选范围内应用工艺，点「整张」清除范围。':'已选整张图的相近颜色，可框选范围。';
   }
+  const finishFields=['method','region','words','typeface','emSize','letterX','letterY','roughness','relief'];
+  const initial=Object.fromEntries(finishFields.map(k=>[k,$(k).value]));
+  let serial=0;
+  const makeLayer=()=>({id:++serial,values:{...initial},skip:[],hidden:false});
+  const layers=[makeLayer()];
+  let active=0, finishFrame=0;
+  const currentFinish=()=>layers[active];
+  function storeFinish() {
+    const s=currentFinish();
+    for(const k of finishFields) s.values[k]=$(k).value;
+    s.spec=processSpec();
+  }
+  function finishSpecs() {
+    storeFinish();
+    return layers.map(s=>({...s.spec,hidden:s.hidden,skip:s.skip}));
+  }
+  function layerList() {
+    const list=$('finishLayers');
+    list.replaceChildren();
+    const used=layers.length>1 || !!$('method').selectedIndex;
+    $('finishActions').hidden=!used;
+    $('raiseFinish').disabled=active===layers.length-1;
+    $('lowerFinish').disabled=active===0;
+    if (!used) return;
+    for (let i=layers.length-1;i>=0;i--) {
+      const s=layers[i], name=s.values.method;
+      const row=document.createElement('div');
+      row.className='finishLayer'+(active===i?' current':'')+(s.hidden?' muted':'');
+      const sel=document.createElement('button'), dot=document.createElement('i'), label=document.createElement('span');
+      sel.setAttribute('aria-pressed',active===i);
+      const src=s.values.region==='text'?s.values.words:s.values.region==='pick'?'取色':s.file||'蒙版';
+      label.textContent=s.id+' · '+name+'　'+src;
+      dot.style.setProperty('--finish',['#d2d8df','#cf9731','#abc0d1','#656c83','#aca3bb','#60abbe','#aa782c'][s.spec.kind]);
+      sel.append(dot,label);
+      sel.onclick=()=>{storeFinish();selectFinish(i);};
+      const mute=document.createElement('button');
+      mute.className='text';
+      mute.textContent=s.hidden?'显示':'隐藏';
+      mute.setAttribute('aria-label',mute.textContent+'第 '+s.id+' 层');
+      mute.onclick=()=>{s.hidden=!s.hidden;pick('');updateFinish();};
+      row.append(sel,mute);
+      list.append(row);
+    }
+  }
+  function updateFinish() {
+    storeFinish();
+    layerList();
+    $('plateSave').hidden=!B.printable(currentFinish().spec);
+    if (!finishFrame) finishFrame=requestAnimationFrame(()=>{
+      finishFrame=0;
+      if (m && !dirty && !problem) B.finishLayers(m,finishSpecs());
+      schedule();
+    });
+  }
+  function controls() {
+    $('process').hidden=!$('method').selectedIndex;
+    $('roughRow').hidden=[3,4].includes($('method').selectedIndex);
+    $('lettering').hidden=$('region').value!=='text';
+    $('maskControls').hidden=$('region').value!=='mask';
+    $('pickControls').hidden=$('region').value!=='pick';
+    pick(!$('process').hidden && !$('pickControls').hidden && !inkColor?'color':'');
+    updateFinish();
+  }
+  function selectFinish(i) {
+    active=i;
+    const s=currentFinish();
+    for(const k of finishFields) $(k).value=s.values[k];
+    for(const k of ['roughness','relief']) {
+      $(k+'Value').textContent=s.values[k]+'%';
+      view[k]=Number(s.values[k])/100;
+    }
+    inkColor=s.spec?.color||null; inkArea=s.spec?.area||null; maskImage=s.spec?.image||null;
+    $('inkSample').style.backgroundColor=inkColor?'rgb('+Array.from(inkColor.slice(0,3)).join(',')+')':'';
+    $('loadMask').textContent=s.file||'选择蒙版文件';
+    controls();
+  }
+  $('addFinish').onclick=()=>{
+    storeFinish();
+    if (layers.length===1 && !currentFinish().spec.kind) {
+      currentFinish().hidden=false;
+      $('method').selectedIndex=1;controls();return;
+    }
+    const s=makeLayer();
+    s.values.method=$('method').options[1].value;
+    layers.push(s);
+    selectFinish(layers.length-1);
+  };
+  $('deleteFinish').onclick=()=>{
+    layers.splice(active,1);
+    if(!layers.length) layers.push(makeLayer());
+    selectFinish(Math.min(active,layers.length-1));
+  };
+  for (const [id,d] of [['raiseFinish',1],['lowerFinish',-1]]) $(id).onclick=()=>{
+    storeFinish();
+    const dest=active+d;
+    if (!layers[dest]) return;
+    [layers[dest],layers[active]]=[layers[active],layers[dest]];
+    selectFinish(dest);
+  };
+  $('eraseFinish').onclick=()=>pick(picking==='erase'?'':'erase');
+  $('undoErase').onclick=()=>{currentFinish().skip.pop();pick('');updateFinish();};
   $('pickBox').onclick=()=>pick('box');
   $('pickInk').onclick=()=>pick('color');
-  $('allInk').onclick=()=>{inkArea=null;pick(inkColor?'':'color');refresh();};
+  $('allInk').onclick=()=>{inkArea=null;pick(inkColor?'':'color');updateFinish();};
   function processSpec() {
     return {kind:$('method').selectedIndex, source:$('region').value,
-      color:inkColor,area:inkArea,image:maskImage, text:$('words').value, font:$('typeface').value,
+      color:inkColor,area:inkArea,image:maskImage,skip:currentFinish().skip,
+      roughness:Number($('roughness').value)/100,relief:Number($('relief').value)/100, text:$('words').value, font:$('typeface').value,
       size:Math.max(.5,Math.min(300,Number($('emSize').value))), x:Number($('letterX').value),
       y:Number($('letterY').value)};
   }
@@ -1375,19 +1492,10 @@
     art.quality=Number($('quality').value);
     refresh();
   };
-  for(const id of ['method','region','words','typeface','emSize','letterX','letterY']) {
-    $(id).oninput=()=>{
-      $('process').hidden=!$('method').selectedIndex;
-      $('roughRow').hidden=[3,4].includes($('method').selectedIndex);
-      $('lettering').hidden=$('region').value!=='text';
-      $('maskControls').hidden=$('region').value!=='mask';
-      $('pickControls').hidden=$('region').value!=='pick';
-      pick(!$('process').hidden && !$('pickControls').hidden && !inkColor?'color':'');
-      refresh();
-    };
-  }
+  for (const id of finishFields.slice(0,7)) $(id).oninput=controls;
   $('loadMask').onclick=()=>$('mask').click();
   $('mask').onchange=async e=>{
+    const layer=currentFinish();
     const file=e.target.files[0];
     if(!file) return;
     e.target.value='';
@@ -1397,23 +1505,26 @@
       im.src=url;
       await im.decode();
       if(!im.naturalWidth || im.naturalWidth*im.naturalHeight>8e7) throw Error();
-      maskImage=im;
-      $('loadMask').textContent=file.name;
-      refresh();
+      if (!layers.includes(layer)) return;
+      layer.file=file.name;
+      if (layer!==currentFinish()) layer.spec.image=im;
+      else {maskImage=im;$('loadMask').textContent=file.name;}
+      updateFinish();
     } catch { notice('请使用有效的黑白蒙版，像素总数不超过 8000 万。'); }
     finally { URL.revokeObjectURL(url); }
   };
   function exportSheet() {
     if (!art.quality || art.quality===3000) return m;
     const sheet=B.prepare(B.sketch(p),{...art,quality:3000});
-    B.finishPlate(sheet,processSpec());
     return sheet;
   }
   $('plateSave').onclick=async ()=>{
     if(dirty) paint();
-    if(!m?.effect || problem) return;
+    if(!m || !B.printable(processSpec()) || problem) return;
     try {
-      await host.save(B.blackPlate(exportSheet()),$('method').value+'_'+B.fmt(m.w)+'x'+B.fmt(m.h)+'mm.png');
+      const sheet={...exportSheet()};
+      B.finishPlate(sheet,processSpec());
+      await host.save(B.blackPlate(sheet),$('method').value+'_层'+currentFinish().id+'_'+B.fmt(m.w)+'x'+B.fmt(m.h)+'mm.png');
     } catch(e) { notice(e.message); }
   };
   let loadingID = 0;
@@ -1490,6 +1601,7 @@
   window.onkeydown = (e) => {
     if ($('catalog').open || $('reference').open || $('guide').open) return;
     if (e.key === 'Escape') {
+      if (picking) {pick('');schedule();}
       menu(false);
       document.body.classList.remove('focus3d');
     }
@@ -1568,7 +1680,9 @@
     const raw = host.referenceData?.();
     if (raw) references = JSON.parse(raw).map(B.referenceSheet);
   } catch (_) { notice('本地参考刀线无法读取，参数化结构可正常使用。'); }
-  const plateFamilies=B.installPlates(references);
+  let rigs={};
+  try { rigs=JSON.parse(host.referenceData?.(true)||'{}'); } catch { notice('折叠数据不可用，仅加载展开刀模。'); }
+  const plateFamilies=B.installPlates(references,rigs);
   const plateStyles=new Map();
   if (plateFamilies.length) {
     const section=document.createElement('optgroup');
@@ -1613,6 +1727,7 @@
     } catch (e) { $('refInfo').textContent = e.message; }
     finally { button.disabled = false; }
   };
+  const plateTerms=sheet=>(sheet.group+sheet.title+plateStyles.get(sheet).spec.mode).toLowerCase();
   function showReferences(query) {
     let group='', count=0;
     const container = $('templates');
@@ -1624,7 +1739,7 @@
     for (const sheet of references) {
       if (exact && !sheet.title.endsWith(' '+query)) continue;
       if (!query && sheet.group!==refCategories.value) continue;
-      if (!query.split(/\s+/).every(q=>(sheet.group + sheet.title).toLowerCase().includes(q))) continue;
+      if (!query.split(/\s+/).every(q=>plateTerms(sheet).includes(q))) continue;
       if (group!==sheet.group) {
         const title = document.createElement('h3');
         title.textContent=group=sheet.group;
@@ -1633,7 +1748,7 @@
       const button = document.createElement('button');
       button.innerHTML=thumbnail(sheet)+'<span><strong></strong><small></small></span>';
       button.querySelector('strong').textContent=sheet.title;
-      button.querySelector('small').textContent=sheet.dims.join(' × ')+' mm';
+      button.querySelector('small').textContent=plateStyles.get(sheet).spec.mode+' · '+sheet.dims.join(' × ')+' mm';
       button.onclick=()=>{
         reference=sheet;
         $('refTitle').textContent=sheet.title;
@@ -1658,12 +1773,12 @@
     refCategories.hidden=!refs;
     $('toggleRefs').textContent=refs?'全部刀模':'扩展刀模 · '+references.length;
     $('catalogTitle').textContent=refs?'扩展刀模 · 大图选模':'选择包装结构';
-    $('query').placeholder=refs?'搜索名称或编号，如 微坑、风琴、362080':'搜索名称、结构缩写或样机编号';
+    $('query').placeholder=refs?'搜索名称、编号或“分步折叠”':'搜索结构、编号或“分步折叠”';
   }
   $('toggleRefs').onclick=()=>{
     setLibraryMode(!browsingRefs);
     const words=$('query').value.trim().toLowerCase().split(/\s+/);
-    if (!browsingRefs || !references.some(s=>words.every(q=>(s.group+s.title).toLowerCase().includes(q))))
+    if (!browsingRefs || !references.some(s=>words.every(q=>plateTerms(s).includes(q))))
       $('query').value='';
     showTemplates();
   };
@@ -1680,7 +1795,7 @@
       for (const style of styles) {
         if (style.sheet) {
           if (exact && !style.label.endsWith(' '+query)) continue;
-          if (query && !query.split(/\s+/).every(word=>(name+style.label).toLowerCase().includes(word))) continue;
+          if (query && !query.split(/\s+/).every(word=>plateTerms(style.sheet).includes(word))) continue;
           if (lastHeading!==name) {
             const title=document.createElement('h3');
             title.textContent='扩展刀模 · '+name;
@@ -1738,7 +1853,7 @@
       }
     if (query) $('category').selectedIndex = -1;
     const matches=references.filter(s=>query && (/^\d+$/.test(query) ?
-      s.title.endsWith(' '+query) : query.split(/\s+/).every(word=>s.title.includes(word))));
+      s.title.endsWith(' '+query) : query.split(/\s+/).every(word=>plateTerms(s).includes(word))));
     $('toggleRefs').textContent='扩展刀模 · '+(matches.length || references.length);
     $('catalogHint').textContent = n
       ? `${query ? '全部分类' : groups[0].name} · ${n} 款　选择后保留图稿`

@@ -52,7 +52,7 @@
     }
     return {base:sheet.dims,mode:'展开材质'};
   }
-  B.installPlates = sheets => {
+  B.installPlates = (sheets,rigs={}) => {
     if (B.families.some(f=>f.plates)) throw Error('刀模已加载');
     Object.assign(B.defaults,{sheetWidth:0,sheetHeight:0,plateL:0,plateW:0,plateH:0,keepRatio:1});
     Object.assign(B.labels,{sheetWidth:'展开宽',sheetHeight:'展开高',plateL:'前面宽',plateW:'侧面宽',plateH:'盒身高',keepRatio:'尺寸联动'});
@@ -73,6 +73,11 @@
         groups.set(name,family);
       }
       const {key,t,styles}=groups.get(name), j=styles.length, spec=profile(sheet);
+      const rig=rigs?.[B.registration(sheet)];
+      if (rig && B.validRig(rig) && !spec.xs && spec.bag===undefined) {
+        spec.rig=rig;
+        spec.mode='分步折叠';
+      }
       const fields=spec.xs?['plateL','plateW','plateH']:spec.bag!==undefined?['plateL','plateH']:['sheetWidth','sheetHeight'];
       const style={id:t+'-'+j,t,j,label:sheet.title,sheet,spec,fields};
       styles.push(style);
@@ -158,6 +163,7 @@
         m.windowCut={type:'cut',tag:'window',closed:true,ps};
       }
     }
+    if (spec.rig && p.keepRatio) B.bindRig(m,sheet);
     return m;
   };
 })(globalThis.Box31);

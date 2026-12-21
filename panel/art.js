@@ -171,6 +171,31 @@
       }
       return;
     }
+    if (m.rig) {
+      // Only lay out the sample on the sheet. User artwork always uses the
+      // original full-sheet mapping, even when it spans separate panels.
+      rect(0,0,m.w,m.h,leaf);
+      const seen=new Set();
+      const limit=Math.max(...m.rig.panels.map(({rect:[,,w,h]})=>w*h))*.2;
+      for (const f of B.rigPieces(m,1)) {
+        const [x,y,w,h]=f.rect;
+        if (w*h<limit || seen.has(f.rigFace)) continue;
+        seen.add(f.rigFace);
+        const vertical=Math.abs(f.n[1])<.7;
+        const flip=vertical?f.v[1]<0:f.v[2]<0;
+        c.save();
+        c.beginPath();
+        for(const uv of m.rig.panels[f.rigFace].fragments) {
+          c.moveTo(...uv[0]);
+          for(let i=1;i<uv.length;i++) c.lineTo(...uv[i]);
+          c.closePath();
+        }
+        c.clip();
+        unit(x,y,w,h,w>h*1.8?lid:w<h*.57?side:front,flip?Math.PI:0);
+        c.restore();
+      }
+      return;
+    }
     if (m.product && !m.pouch) {
       if (m.product === 'band') {
         for (const [i, paint] of [front, side, back, side].entries())

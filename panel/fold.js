@@ -84,6 +84,7 @@
       parts.push(piece);
       return piece;
     }
+    if (m.rig) return B.rigPieces(m,t);
     if (m.flatPlate) {
       put(flat,0,0,w,h,'展开刀模');
       return parts;
@@ -732,6 +733,10 @@
   }
   // The clickable bottom indicator has a separate camera action. These labels are passive.
   function foldPhase(m, t) {
+    if (m.rig) {
+      const {steps,setup}=m.rig;
+      return !t?'展开':t===1?'折叠示意':t<=setup?'纸片定位':'阶段 '+Math.ceil((t-setup)/(1-setup)*steps)+' / '+steps;
+    }
     if (m.flatPlate) return '原刀线 · 展开状态';
     if (m.tube) return t===0?'展开':t<.5?'围合盒身':t<.665?'收侧翼':t<1?'插入盖舌':'双插成型';
     if (m.product && !m.pouch) return t===0 ? '展开' : t===1 ? '成型完成' :
@@ -916,6 +921,17 @@
       mailer = m.p.slian === 0;
     const x = (m.xs[0] + m.xs[1]) / 2,
       y = mailer ? m.ys[2] : (m.ys[0] + m.ys[1]) / 2;
+    if (m.rig) {
+      const points=pose(m,1).points;
+      const mid=[0,1,2].map(j=>{
+        const a=points.map(pt=>pt[j]);
+        return (Math.min(...a)+Math.max(...a))/2;
+      });
+      const radius=points.reduce((r,q)=>Math.max(r,Math.hypot(...sub(q,mid))),1);
+      const result={center:mid,radius,reach:Math.hypot(m.w,m.h)+Math.hypot(mid[0]-m.w/2,mid[1]-m.h/2,mid[2])};
+      bodies.set(m,result);
+      return result;
+    }
     const center = m.center || [x, mailer ? y - height / 2 : y, -depth / 2];
     let radius = Math.max(0.01, Math.hypot(...m.dims) / 2);
     for (const p of pose(m, 1).points) radius = Math.max(radius, Math.hypot(...sub(p, center)));
@@ -968,9 +984,12 @@
     const right = local(worldRight),
       down = local(worldDown),
       cam = local(worldCam);
-    const focal = Math.min(W, H) / (2 * Math.tan((35 * pi) / 360));
+    const gate = Math.min(W, H) / (2 * Math.tan((35 * pi) / 360));
     const scale = (0.42 * Math.min(W, H)) / radius;
-    const distance = Math.max(focal / scale, (view.wide ? 2.35 : 1.12) * reach);
+    const distance = Math.max(gate / scale, (view.wide ? 2.35 : 1.12) * reach);
+    // A multi-blank layout may span ten times the assembled box. Use a
+    // longer lens for the product shot, keeping the same camera throughout.
+    const focal = m.rig && !view.wide ? scale * distance : gate;
     const s = (focal / distance) * zoom;
     const cx = W / 2 + (view.x || 0),
       cy = H / 2 + (view.y || 0);

@@ -61,7 +61,9 @@ if (fs.existsSync('panel/refs.json')) {
       assert(svg.includes('LAYER_'+type.toUpperCase()),m.title);
   }
   require('../panel/plates');
-  const styles=B.installPlates(sheets).flatMap(f=>f.styles);
+  require('../panel/rigs');
+  const rigs=fs.existsSync('panel/rigs.json')?require('../panel/rigs.json'):{};
+  const styles=B.installPlates(sheets,rigs).flatMap(f=>f.styles);
   assert.equal(styles.length,sheets.length);
   assert.equal(new Set(styles.map(s=>s.id)).size,styles.length);
   let folded=0;
