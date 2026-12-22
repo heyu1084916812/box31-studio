@@ -12,9 +12,9 @@
       });
     });
   }
-  async function capture(mode, m, action = '', token = '') {
+  async function capture(mode, m, action = '', token = '', box) {
     if (!fs) throw Error('当前环境不支持读取 AI 截图。');
-    const path = await call('capture', mode, m.w, m.h, action, token);
+    const path = await call('capture', mode, m.w, m.h, action, token,...(box?[box,Box31.registration(m)]:[]));
     if (!/(?:^|[\\/])box31_\d+_\d+\.png$/i.test(path)) throw Error('截取文件名无效。');
     try {
       const f = fs.readFile(path, 'Base64');
@@ -24,8 +24,8 @@
       fs.deleteFile(path);
     }
   }
-  function create(m, options) {
-    return call('create', window.Box31.drawing(m, options));
+  function create(m, options, id='') {
+    return call('create', window.Box31.drawing(m, options),...(id?[id]:[]));
   }
   async function save(data, name) {
     const png = name.endsWith('.png');
@@ -57,5 +57,6 @@
     const paths = JSON.parse(await call('readWindows', m.w, m.h, registration));
     return { registration, paths };
   }
-  window.BoxHost = { referenceData, readWindows, active: !!cep, capture, create, save, unlink: () => call('unlink') };
+  window.BoxHost = { referenceData, readWindows, active: !!cep, capture, create, save,
+    update: (data,id)=>call('update',data,id), release:id=>call('release',id), unlink: () => call('unlink') };
 })();

@@ -235,6 +235,7 @@
   function groups(p) {
     if (B.families[p.slian].plates) {
       const {spec}=B.currentStyle(p);
+      if(spec.flex)return [p.keepRatio?['fillLevel']:[],['keepRatio']];
       return [spec.xs?[]:[spec.bag!==undefined?'fillLevel':'keepRatio'],[]];
     }
     if (p.slian === 9) return [['lap'], []];

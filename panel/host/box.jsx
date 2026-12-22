@@ -5,18 +5,53 @@ var Box31Host = (function () {
     var dimName='盒型工作台 · 尺寸标注', bleedName='盒型工作台 · 出血线';
     function fail(e){return 'ERROR:'+(e.message||e);}
     function color(r,g,b){var rgb=new RGBColor();rgb.red=r;rgb.green=g;rgb.blue=b;return rgb;}
-    function create(data){
-        var doc=null;
+    // A live session owns only the locked guide layers in its new document.
+    var session=null;
+    function release(id){
+        if(session&&session.id===id){
+            for(var i=0;i<session.items.length;i++)try{session.items[i].layer.locked=false;}catch(ignore){}
+            session=null;
+        }
+        return 'OK:';
+    }
+    function update(data,id){
+        if(!session||session.id!==id||!app.documents.length||session.doc!==app.activeDocument)
+            return 'ERROR:文档已切换或关闭，已停止同步。';
+        return create(data,id,session);
+    }
+    function create(data,id,previous){
+        var doc=null,layers={},oldRect=null,committed=false;
+        function removeLayer(ly){ly.locked=false;ly.remove();}
         try{
             var margin=data.margin||15,w=data.w+2*margin,h=data.h+2*margin;
             if(!(w>0 && h>0 && w<5500 && h<5500))throw Error('展开尺寸超出可用范围。');
-            var preset = new DocumentPreset();preset.units=RulerUnits.Millimeters;preset.width=w*mm;preset.height=h*mm;preset.colorMode=DocumentColorSpace.RGB;
-            doc=app.documents.addDocument('',preset,false);
-            var rect=doc.artboards[0].artboardRect;
+            var art,rect,entry,idx;
+            if(previous){
+                doc=previous.doc;
+                if(doc.artboards.length!==1)throw Error('画板数量已改变，请结束同步。');
+                var board=doc.artboards[0],bounds=board.artboardRect;
+                for(idx=0;idx<4;idx++)if(Math.abs(bounds[idx]-previous.rect[idx])>.01)
+                    throw Error('画板已手动调整。');
+                art=doc.activeLayer;
+                for(idx=0;idx<previous.items.length;idx++){
+                    entry=previous.items[idx];
+                    if(!entry.layer.locked||entry.layer.name!==entry.name||entry.layer.layers.length||
+                       entry.layer.pageItems.length!==entry.count)throw Error('专用图层已更改，保留当前内容。');
+                    if(art===entry.layer)art=previous.art;
+                }
+                // Anchor the cut, including when changing bleed or dimensions.
+                var offset=(previous.margin-margin)*mm;
+                rect=[bounds[0]+offset,bounds[1]-offset,bounds[0]+offset+w*mm,bounds[1]-offset-h*mm];
+                oldRect=bounds;
+            }else{
+                var preset = new DocumentPreset();preset.units=RulerUnits.Millimeters;preset.width=w*mm;preset.height=h*mm;preset.colorMode=DocumentColorSpace.RGB;
+                doc=app.documents.addDocument('',preset,false);
+                rect=doc.artboards[0].artboardRect;
+                art=doc.layers[0];art.name='图稿';
+            }
             function xy(q){return [rect[0]+(margin+q[0])*mm,rect[1]-(margin+q[1])*mm];}
-            var art=doc.layers[0];art.name='图稿';
             var fold=doc.layers.add(),cut=doc.layers.add();cut.name=cutName;fold.name=creaseName;
-            var layers={cut:cut,crease:fold}, names={halfcut:'盒型工作台 · 半穿',perf:'盒型工作台 · 齿刀',seal:sealName,dimension:dimName,bleed:bleedName};
+            layers.cut=cut;layers.crease=fold;var names={halfcut:'盒型工作台 · 半穿',perf:'盒型工作台 · 齿刀',seal:sealName,dimension:dimName,bleed:bleedName};
             if(data.registration){
                 layers.window=doc.layers.add();
                 layers.window.name=windowName;
@@ -39,7 +74,11 @@ var Box31Host = (function () {
                 if(type==='cut'&&data.registration&&!registered){path.note=data.registration;registered=true;}
                 path.setEntirePath(points);path.closed=item.closed;path.filled=false;path.stroked=true;
                 path.strokeWidth=pen.width;path.strokeColor=inks[item.type];path.strokeDashes=pen.dash;
-                for(var k=0;k<ps.length;k++){var p=path.pathPoints[k];p.leftDirection=xy(ps[k][1]);p.rightDirection=xy(ps[k][2]);}
+                for(var k=0;k<ps.length;k++){
+                    var pt=ps[k],p;
+                    if(pt[0][0]===pt[1][0]&&pt[0][1]===pt[1][1]&&pt[0][0]===pt[2][0]&&pt[0][1]===pt[2][1])continue;
+                    p=path.pathPoints[k];p.leftDirection=xy(pt[1]);p.rightDirection=xy(pt[2]);
+                }
             }
             for(var n=0;data.labels&&n<data.labels.length;n++){
                 var label=data.labels[n],text=layers.dimension.textFrames.add(),at=xy(label.at);
@@ -50,21 +89,91 @@ var Box31Host = (function () {
                 var b=text.geometricBounds;
                 text.translate(at[0]-(b[0]+b[2])/2,at[1]-(b[1]+b[3])/2);
             }
-            for(var kind in layers){layers[kind].printable=false;layers[kind].locked=!data.pens;}
-            doc.activeLayer=art;doc.selection=null;app.redraw();
-            return 'OK:已新建刀模文档，请在「图稿」层设计。';
-        }catch(e){if(doc)try{doc.close(SaveOptions.DONOTSAVECHANGES);}catch(ignore){}return fail(e);}
+            var items=[];
+            for(var kind in layers){
+                var layer=layers[kind];
+                layer.printable=false;layer.locked=!!id||!data.pens;
+                if(id)items.push({layer:layer,name:layer.name,count:layer.pageItems.length});
+            }
+            if(previous){
+                board.artboardRect=rect;
+                doc.activeLayer=art;
+                committed=true;
+                for(idx=0;idx<previous.items.length;idx++)removeLayer(previous.items[idx].layer);
+            }else{
+                doc.activeLayer=art;doc.selection=null;
+                if(session)release(session.id);
+            }
+            if(id)session={id:id,doc:doc,items:items,margin:margin,rect:rect,art:art};
+            app.redraw();
+            return previous?'OK:已同步':'OK:已新建刀模文档，请在「图稿」层设计。';
+        }catch(e){
+            if(previous){
+                if(!committed){
+                    for(var key in layers)try{removeLayer(layers[key]);}catch(ignore){}
+                    if(oldRect)try{doc.artboards[0].artboardRect=oldRect;doc.activeLayer=art;}catch(ignore){}
+                }
+            }else if(doc)try{doc.close(SaveOptions.DONOTSAVECHANGES);}catch(ignore){}
+            return fail(e);
+        }
     }
     // Only keep references after the user explicitly enables linked capture. Never follow a document switch.
     var link=null;
     function unlink(){link=null;return 'OK:';}
-    function capture(mode,w,h,action,token){
+    // Read fully enclosed Illustrator objects as alpha, independent of their
+    // colour. Keep groups and text frames atomic. Never hide/edit source art.
+    function objectPlate(doc,bounds,layers,box,file,opt,registration,cut){
+        if(!cut)throw Error('请打开工作台生成的刀模文档。');
+        var valid=false,i,j;
+        for(i=0;i<cut.pathItems.length;i++){
+            var path=cut.pathItems[i];
+            if(path.note===registration){valid=true;break;}
+        }
+        if(!valid)throw Error('刀模与当前工作台不匹配。');
+        var l=bounds[0]+Math.min(box[0],box[0]+box[2])*mm;
+        var t=bounds[1]-Math.min(box[1],box[1]+box[3])*mm;
+        var r=l+Math.abs(box[2])*mm,b=t-Math.abs(box[3])*mm;
+        var picked=[],scratch=null;
+        function visit(layer){
+            if(!layer.visible)return;
+            var j;
+            for(j=0;j<layers.length;j++)if(layers[j]===layer)return;
+            for(j=0;j<layer.pageItems.length;j++){
+                var item=layer.pageItems[j];
+                if(item.hidden||item.guides||item.opacity<=0)continue;
+                var rect=item.visibleBounds;
+                if(rect[0]>=l-.001&&rect[1]<=t+.001&&rect[2]<=r+.001&&rect[3]>=b-.001)
+                    picked.push([item,rect[0],rect[1]]);
+            }
+            for(j=0;j<layer.layers.length;j++)visit(layer.layers[j]);
+        }
+        for(i=0;i<doc.layers.length;i++)visit(doc.layers[i]);
+        if(!picked.length)throw Error('框内没有完整对象。请框住整个文字、路径或编组。');
+        try{
+            var width=bounds[2]-bounds[0],height=bounds[1]-bounds[3];
+            scratch=app.documents.add(DocumentColorSpace.RGB,width,height);
+            var board=scratch.artboards[0].artboardRect;
+            for(i=0;i<picked.length;i++){
+                var row=picked[i],copy=row[0].duplicate(scratch.layers[0],ElementPlacement.PLACEATEND);
+                copy.locked=false;
+                var bb=copy.visibleBounds;
+                copy.translate(board[0]+row[1]-bounds[0]-bb[0],board[1]+row[2]-bounds[1]-bb[1]);
+            }
+            app.redraw();scratch.imageCapture(file,board,opt);
+        }finally{
+            if(scratch&&scratch!==doc)scratch.close(SaveOptions.DONOTSAVECHANGES);
+            doc.activate();
+        }
+    }
+    function capture(mode,w,h,action,token,box,registration){
         var hidden=[],saved=[],file=null,doc=null,sel=null,active=null,bounds=null,lines=[],layers=[],cuts=[],touched=false;
         function include(b){if(!bounds){bounds=[b[0],b[1],b[2],b[3]];return;}bounds=[Math.min(bounds[0],b[0]),Math.max(bounds[1],b[1]),Math.max(bounds[2],b[2]),Math.min(bounds[3],b[3])];}
         function hideLayer(ly){if(ly.visible){saved.push([ly,ly.locked]);if(ly.locked)ly.locked=false;ly.visible=false;}}
         try{
             if(!app.documents.length)throw Error('请先打开包含展开图稿的 AI 文档。');
             doc=app.activeDocument;
+            var objects=mode==='objects';
+            if(objects)mode='auto';
             var i,j,ly,live=action==='refresh',start=action==='bind';
             if(live&&(!link||link.token!==token||link.doc!==doc))throw Error('已切换文档，请在目标文档重新开启自动取图。');
             if((live||start)&&mode!=='auto')throw Error('自动取图仅支持刀模范围。');
@@ -94,12 +203,16 @@ var Box31Host = (function () {
             var width=bounds[2]-bounds[0],height=bounds[1]-bounds[3];
             if(!(width>1&&height>1))throw Error('截取范围过小，请选中完整线稿。');
             if(mode==='auto'&&(Math.abs(width/mm-w)>Math.max(1,w*.01)||Math.abs(height/mm-h)>Math.max(1,h*.01)))throw Error('线稿为 '+(width/mm).toFixed(1)+' × '+(height/mm).toFixed(1)+' mm，请先匹配面板参数，或改用画板并手动对齐。');
-            touched=true;
-            for(i=0;i<layers.length;i++)hideLayer(layers[i]);
-            for(i=0;i<lines.length;i++)if(!lines[i].hidden){hidden.push(lines[i]);lines[i].hidden=true;}
             file=new File(Folder.temp.fsName+'/box31_'+new Date().getTime()+'_'+Math.floor(Math.random()*1000000)+'.png');
             var opt=new ImageCaptureOptions();opt.antiAliasing=true;opt.transparency=true;opt.resolution=Math.max(72,Math.min(350,3600*72/Math.max(width,height)));
-            app.redraw();doc.imageCapture(file,bounds,opt);
+            if(objects){
+                objectPlate(doc,bounds,layers,box,file,opt,registration,cuts[0]);
+            }else{
+                touched=true;
+                for(i=0;i<layers.length;i++)hideLayer(layers[i]);
+                for(i=0;i<lines.length;i++)if(!lines[i].hidden){hidden.push(lines[i]);lines[i].hidden=true;}
+                app.redraw();doc.imageCapture(file,bounds,opt);
+            }
             if(!file.exists||file.length<30)throw Error('AI 没有输出图稿，请检查图层可见性。');
             if(start)link={doc:doc,layer:cuts[0]||null,lines:lines,token:token};
             return 'OK:'+file.fsName;
@@ -171,5 +284,5 @@ var Box31Host = (function () {
         }catch(e){return fail(e);}
     }
     function destination(name){try{var f=new File(Folder.desktop.fsName+'/'+name).saveDlg('导出文件','*.'+name.split('.').pop());return 'OK:'+(f?f.fsName:'');}catch(e){return fail(e);}}
-    return {create:create,readWindows:readWindows,capture:capture,unlink:unlink,destination:destination};
+    return {create:create,update:update,release:release,readWindows:readWindows,capture:capture,unlink:unlink,destination:destination};
 })();

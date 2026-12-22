@@ -30,6 +30,7 @@
     in vec3 lampRay, viewRay;
     uniform sampler2D paper;
     uniform vec4 surfaceParams;
+    uniform float spread;
     uniform vec2 sheet;
     uniform vec4 border, hole0, hole1;
     uniform vec3 faceTint, liner, rib;
@@ -62,13 +63,13 @@
       color = mix(color, vec3(23.,26.,36.) / 255., dark);
       bool film=excluded(windowBox) && ink.a<.94;
       float q=env.x+.17*env.y;
-      float soft=exp(-38.*(q+.61)*(q+.61))*.72+exp(-170.*(q-.34)*(q-.34))*.87
-        +exp(-85.*(q+.16)*(q+.16))*.38;
-      float stripe=exp(-470.*(q+.56)*(q+.56))*.42;
+      float soft=exp(-38./(spread*spread)*(q+.61)*(q+.61))*.72+exp(-170./(spread*spread)*(q-.34)*(q-.34))*.87
+        +exp(-85./(spread*spread)*(q+.16)*(q+.16))*.38;
+      float stripe=exp(-470./(spread*spread)*(q+.56)*(q+.56))*.42;
       vec3 L=normalize(lampRay);
       vec3 tooth=(texture(paper,uv*(12./256.)).rgb*255.-128.)/127.;
       if (film){
-        float glint=min(.92,(soft+stripe+.65*exp(-420.*(q+.33)*(q+.33)))*finish.w);
+        float glint=min(.92,(soft+stripe+.65*exp(-420./(spread*spread)*(q+.33)*(q+.33)))*finish.w);
         ink.a+=glint*(1.-ink.a);
         color=mix(vec3(.58,.72,.81),vec3(1.),glint);
       } else {
@@ -111,8 +112,8 @@
           // Wide studio softbox and a narrow reflected rim. The light moves
           // in world space, the stamped edge and roughness move with the sheet.
           float band=q+.40+.48*N.x+.24*N.y;
-          float box=exp(-band*band/(.012+rough*.24));
-          float strip=exp(-pow(abs(band-.17)/(.021+.094*rough),2.));
+          float box=exp(-band*band/(spread*(.012+rough*.24)));
+          float strip=exp(-pow(abs(band-.17)/(spread*(.021+.094*rough)),2.));
           float bounce=exp(-pow(abs(band-1.)/(.15+.18*rough),2.));
           float energy=surfaceParams.w*(.14+.86*nl)*(.92-.39*rough)*
             (2.2*spec+box*.86+strip*.86+bounce*.81);
@@ -167,7 +168,7 @@
   }
   function studio(m, frame) {
     const { stock, p } = m;
-    const strength = stock.sheen * (stock.metal ? 1.53 : m.pouch ? 1.25 : 0.7);
+    const strength = stock.sheen * (stock.metal ? 1.53 : m.pouch || m.flex ? 1.25 : 0.7);
     const finish = [
       strength * frame.intensity,
       stock.metal ? Math.min(1, strength * 2) : 0,
@@ -207,7 +208,7 @@
   // Tangent-space incident and viewing rays. Curved pouch and vessel tiles
   // have explicit UVs that can reverse direction across a seam.
   function materialBasis(f) {
-    if (!f.uv || f.solid || f.rigFace!==undefined) return [f.u,f.v];
+    if (!f.uv || f.uv.length<4 || f.solid || f.rigFace!==undefined) return [f.u,f.v];
     const delta = (a,b)=>a.map((v,i)=>v-b[i]);
     const du=delta(f.uv[1],f.uv[0]), dv=delta(f.uv[3],f.uv[0]);
     const det=du[0]*dv[1]-du[1]*dv[0];
@@ -303,7 +304,7 @@
       'solid',
       'baseProcess','processMap',
       'paper',
-      'surfaceParams',
+      'surfaceParams','spread',
       'sheet',
       'inside',
       'marked',
@@ -389,6 +390,7 @@
       else gl.disable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.uniform1i(u.baseProcess, m.effect?.fields ? -1 : m.effect?.kind || 0);
+      gl.uniform1f(u.spread,frame.spread);
       gl.uniform4f(u.surfaceParams,frame.texture,frame.roughness,frame.relief,frame.intensity);
       if (m.effect && lastPlate!==m.effect.plate) {
         upload(2,m.effect.plate);
@@ -591,12 +593,12 @@
                 factor = 1;
               if (!f.solid) {
                 const soft =
-                  0.72 * bell(6.164 * (q + 0.61)) +
-                  0.87 * bell(13.038 * (q - 0.34)) +
-                  0.38 * bell(9.22 * (q + 0.16)) +
-                  0.42 * bell(21.68 * (q + 0.56));
+                  0.72 * bell(6.164 / frame.spread * (q + 0.61)) +
+                  0.87 * bell(13.038 / frame.spread * (q - 0.34)) +
+                  0.38 * bell(9.22 / frame.spread * (q + 0.16)) +
+                  0.42 * bell(21.68 / frame.spread * (q + 0.56));
                 if (film) {
-                  shine = Math.min(0.92, (soft + 0.65 * bell(20.49 * (q + 0.33))) * finish[3]);
+                  shine = Math.min(0.92, (soft + 0.65 * bell(20.49 / frame.spread * (q + 0.33))) * finish[3]);
                   alpha += shine * (1 - alpha);
                 } else {
                   shine = Math.min(0.94, shine + finish[0] * soft);
@@ -636,8 +638,8 @@
                 const a2=(.16+.65*rough)**2, spec=(a2/(1+(a2-1)*nh*nh))**2;
                 fresnel=(1-Math.max(0,Math.min(1,(hx*vx+hy*vy+hz*vz)/len)))**5;
                 const band=q+.40+.48*nx+.24*ny;
-                const box=Math.exp(-band*band/(.012+rough*.24));
-                const strip=bell((band-.17)/(.021+.094*rough));
+                const box=Math.exp(-band*band/(frame.spread*(.012+rough*.24)));
+                const strip=bell((band-.17)/(frame.spread*(.021+.094*rough)));
                 const bounce=bell((band-1)/(.15+.18*rough));
                 energy=frame.intensity*(.14+.86*nl)*(.92-.39*rough)*
                   (2.2*spec+box*.86+strip*.86+bounce*.81);

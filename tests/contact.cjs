@@ -91,7 +91,9 @@ if (require('node:fs').existsSync(require('node:path').join(__dirname,'../panel/
   require('../panel/plates');
   for (const family of B.installPlates(require('../panel/refs.json').map(B.referenceSheet)))
     for (const style of family.styles) {
-      if (style.spec.mode==='展开材质') continue;
+      // This plane test assumes affine sheet coordinates. Explicit UV
+      // meshes are checked independently in formed.cjs.
+      if (style.spec.mode==='展开材质'||style.spec.flex||style.spec.bandForm||style.spec.pillow) continue;
       const p=B.selectStyle(B.defaults,style);
       plates.push(p,{...p,plateL:150,plateW:76,plateH:180});
       if (style.spec.xs) plates.push({...p,plateL:60,plateW:40,plateH:80},{...p,plateL:160,plateW:130,plateH:100});

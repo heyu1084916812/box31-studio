@@ -2,9 +2,48 @@
 // R is printable coverage. G/B store the two signed slopes of the die edge.
 (function (B) {
   'use strict';
+  // Find 8-connected ink on the complete sheet BEFORE applying any marquee.
+  // G is scratch space until normals are computed. No recursion on large fills.
+  function selectInk(data,w,h,sx,sy,spec) {
+    const box=([x,y,a,b])=>[Math.floor(Math.min(x,x+a)*sx),Math.floor(Math.min(y,y+b)*sy),
+      Math.ceil(Math.max(x,x+a)*sx),Math.ceil(Math.max(y,y+b)*sy)];
+    const bounds=spec.area && box(spec.area);
+    const skips=(spec.skip||[]).map(box);
+    const seed=spec.point && Math.floor(spec.point[1]*sy)*w+Math.floor(spec.point[0]*sx);
+    const single=spec.single && spec.point;
+    const queue=new Int32Array(w*h);
+    let count=0,partial=0;
+    for(let first=0;first<w*h;first++){
+      if(!data[first*4] || data[first*4+1]) continue;
+      let n=1,l=w,t=h,r=0,b=0,hit=false;
+      data[first*4+1]=1;
+      queue[0]=first;
+      for(let j=0;j<n;j++){
+        const i=queue[j],x=i%w,y=(i-x)/w;
+        if(i===seed) hit=true;
+        l=Math.min(x,l);r=Math.max(x+1,r);t=Math.min(t,y);b=Math.max(b,y+1);
+        for(let v=Math.max(0,y-1);v<=Math.min(h-1,y+1);v++){
+          const end=v*w+Math.min(w-1,x+1);
+          for(let k=v*w+Math.max(0,x-1);k<=end;k++){
+            if(!data[k*4] || data[k*4+1]) continue;
+            data[k*4+1]=1;
+            queue[n++]=k;
+          }
+        }
+      }
+      const contains=a=>a[0]<=l && a[1]<=t && a[2]>=r && a[3]>=b;
+      const outside=bounds && !contains(bounds);
+      if(outside && r>bounds[0] && l<bounds[2] && b>bounds[1] && t<bounds[3])partial++;
+      if(outside || (single&&!hit) || skips.some(contains)){
+        for(let j=0;j<n;j++)data[queue[j]*4]=0;
+      }else count++;
+    }
+    return {count,partial};
+  }
   B.finishPlate = (m, spec) => {
     delete m.effect;
-    if (!spec.kind || (spec.source === 'mask' && !spec.image)) return;
+    const objects=spec.source==='objects';
+    if (!spec.kind || ((spec.source === 'mask'||objects) && !spec.image)) return;
     const picking = spec.source === 'pick';
     if (picking && !spec.color) return;
     const plate = document.createElement('canvas');
@@ -15,18 +54,14 @@
     const sx = width / m.w,
       sy = height / m.h;
     c.fillStyle = 'white';
-    if (!picking) c.fillRect(0, 0, width, height);
+    if (!picking&&!objects) c.fillRect(0, 0, width, height);
     c.save();
     c.scale(sx, sy);
     c.clip(m.clip, 'evenodd');
     if (picking) {
-      if (spec.area) {
-        c.beginPath();
-        c.rect(...spec.area);
-        c.clip();
-      }
       c.drawImage(m.atlas, 0, 0, m.w, m.h);
-    } else if (spec.source === 'mask') c.drawImage(spec.image, 0, 0, m.w, m.h);
+    } else if (objects) c.drawImage(spec.image,0,0,m.w,m.h);
+    else if (spec.source === 'mask') c.drawImage(spec.image, 0, 0, m.w, m.h);
     else {
       const x = (m.xs[0] + m.xs[1]) / 2,
         y = (m.ys[0] + m.ys[1]) / 2;
@@ -38,12 +73,13 @@
     }
     // Knockouts are saved in sheet millimetres, separate from the original art.
     for (const box of spec.skip || []) {
-      if (picking) c.clearRect(...box);
-      else { c.fillStyle='white'; c.fillRect(...box); }
+      if (objects) c.clearRect(...box);
+      else if (!picking) { c.fillStyle='white'; c.fillRect(...box); }
     }
     c.restore();
     const mask = c.getImageData(0, 0, width, height),
       data = mask.data;
+    const tolerance=spec.tolerance??24;
     const dx = Math.max(1,Math.round(sx*.35)), dy = Math.max(1,Math.round(sy*.35));
     for (let i = 0; i < data.length; i += 4) {
       if (picking) {
@@ -52,13 +88,16 @@
           Math.abs(data[i + 1] - spec.color[1]),
           Math.abs(data[i + 2] - spec.color[2]),
         );
-        data[i] = data[i + 3] * Math.min(1, Math.max(0, (42 - delta) / 24));
+        data[i] = delta<=tolerance ? data[i+3] : 0;
+        data[i+1]=0;
         data[i + 3] = 255;
         continue;
       }
+      if (objects) {data[i]=data[i+3];data[i+3]=255;continue;}
       const a = 255 - Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
       data[i] = a;
     }
+    const selection=picking ? selectInk(data,width,height,sx,sy,spec) : null;
     const preview = document.createElement('canvas');
     preview.width = width;
     preview.height = height;
@@ -90,10 +129,10 @@
     ctx.putImageData(layer, 0, 0);
     c.putImageData(mask, 0, 0);
     m.effect = { plate, preview, kind: k };
-    return {mask,layer};
+    return {mask,layer,selection};
   };
   B.printable = spec => !!spec.kind && (spec.source==='pick' ? !!spec.color :
-    spec.source==='mask' ? !!spec.image : !!spec.text.trim());
+    spec.source==='mask'||spec.source==='objects' ? !!spec.image : !!spec.text.trim());
   // Composite uppermost visible material at each point. Source plates remain
   // independent so removing a foil reveals the finish beneath it.
   B.finishLayers=(m,specs)=>{
@@ -106,8 +145,10 @@
     const ctx=fields.getContext('2d');
     const params=ctx.createImageData(fields.width,fields.height);
     let result,base;
+    const selections=new Map();
     for (const spec of active) {
       const pixels=B.finishPlate(m,spec);
+      if(pixels.selection) selections.set(spec.id,pixels.selection);
       if (!base) {base=pixels;result=m.effect;}
       const source=pixels.mask.data, dst=base.mask.data, overlay=base.layer.data;
       const rough=255*spec.roughness, relief=127*spec.relief;
@@ -129,7 +170,7 @@
       result.plate.getContext('2d').putImageData(base.mask,0,0);
       result.preview.getContext('2d').putImageData(base.layer,0,0);
     }
-    m.effect={...result,fields};
+    m.effect={...result,fields,selections};
   };
   B.blackPlate = (m) => {
     const { plate } = m.effect;

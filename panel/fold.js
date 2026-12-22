@@ -84,6 +84,9 @@
       parts.push(piece);
       return piece;
     }
+    if (m.flex) return B.formFilm(m,t,ease);
+    if (m.bandForm) return B.rollBands(m,t,ease);
+    if (m.pillow) return B.formPillow(m,t,ease);
     if (m.rig) return B.rigPieces(m,t);
     if (m.flatPlate) {
       put(flat,0,0,w,h,'展开刀模');
@@ -735,8 +738,11 @@
   function foldPhase(m, t) {
     if (m.rig) {
       const {steps,setup}=m.rig;
-      return !t?'展开':t===1?'折叠示意':t<=setup?'纸片定位':'阶段 '+Math.ceil((t-setup)/(1-setup)*steps)+' / '+steps;
+      return !t?'展开':t===1?(m.plate.rig[4]===2?'预折 · 尚未装配':'折叠示意'):t<=setup?'纸片定位':'阶段 '+Math.ceil((t-setup)/(1-setup)*steps)+' / '+steps;
     }
+    if(m.flex)return !t?'展开':t<.54?'折合膜片':t<.72?'收拢封边':'充盈成型';
+    if(m.bandForm)return !t?'展开':t<.68?'卷合围条':m.bandForm==='loose'?'分件示意':'盖面就位';
+    if(m.pillow)return !t?'展开':t<.5?'压弯弧边':'弧形预折';
     if (m.flatPlate) return '原刀线 · 展开状态';
     if (m.tube) return t===0?'展开':t<.5?'围合盒身':t<.665?'收侧翼':t<1?'插入盖舌':'双插成型';
     if (m.product && !m.pouch) return t===0 ? '展开' : t===1 ? '成型完成' :
@@ -921,7 +927,7 @@
       mailer = m.p.slian === 0;
     const x = (m.xs[0] + m.xs[1]) / 2,
       y = mailer ? m.ys[2] : (m.ys[0] + m.ys[1]) / 2;
-    if (m.rig) {
+    if (m.rig||m.flex||m.pillow||m.bandForm) {
       const points=pose(m,1).points;
       const mid=[0,1,2].map(j=>{
         const a=points.map(pt=>pt[j]);
@@ -989,7 +995,7 @@
     const distance = Math.max(gate / scale, (view.wide ? 2.35 : 1.12) * reach);
     // A multi-blank layout may span ten times the assembled box. Use a
     // longer lens for the product shot, keeping the same camera throughout.
-    const focal = m.rig && !view.wide ? scale * distance : gate;
+    const focal = (m.rig||m.flex||m.pillow||m.bandForm) && !view.wide ? scale * distance : gate;
     const s = (focal / distance) * zoom;
     const cx = W / 2 + (view.x || 0),
       cy = H / 2 + (view.y || 0);
@@ -1019,6 +1025,11 @@
     const az = lamp - pi / 4, altitude = (view.elevation ?? 52) * pi / 180;
     const worldLight = [Math.sin(az)*Math.cos(altitude), -Math.sin(altitude), Math.cos(az)*Math.cos(altitude)];
     const light = local(worldLight);
+    const power=view.keyPower??1, softness=view.softness??.4;
+    const ambient=view.ambient??.7, fill=view.fillLight??.25, rim=view.rimLight??.15;
+    const second=(a,h)=>local([Math.sin(a)*Math.cos(h),-Math.sin(h),Math.cos(a)*Math.cos(h)]);
+    const bounce=second(az+pi*.53,.42), kicker=second(az+pi*.93,.31);
+    const spread=.48+1.3*softness;
     const bisector = add(light, mul(eye, 1 / Math.hypot(...eye)));
     const half = mul(bisector, 1 / Math.max(1e-8, Math.hypot(...bisector)));
     const originY = dot(sub(center, displacement), up);
@@ -1036,8 +1047,16 @@
       ];
     };
     const shade = (f, front) => {
-      const sun = dot(f.n, light) * (front > 0 ? 1 : -1);
-      return Math.min(0.35, Math.max(0.012, 0.165 - 0.19 * sun)) * (0.18 + 0.82 * turn);
+      const side=front>0?1:-1;
+      const sun=dot(f.n,light)*side;
+      const edge=1-Math.min(1,Math.abs(sun));
+      const secondary=fill*Math.max(0,dot(f.n,bounce)*side)*.235+
+        rim*Math.max(0,dot(f.n,kicker)*side)*(.14+.44*edge*edge);
+      // Widen the terminator with the angular size of the key. The other
+      // lights stay fixed in world space when only the camera orbits.
+      const direct=power*(.18+.19*sun*(1.2-.5*softness));
+      const dark=.715-.45*ambient-direct-secondary;
+      return Math.min(.85,Math.max(-.14,dark))*(.18+.82*turn);
     };
     return {
       faces,
@@ -1045,7 +1064,8 @@
       center,
       radius,
       turn,
-      intensity: view.intensity ?? 1,
+      power, softness, spread,
+      intensity: (view.intensity ?? 1)*(.78*power+.22*ambient/.7),
       right,
       worldRight,
       worldDown,
@@ -1178,10 +1198,30 @@
     }
     c.save();
     const size = Math.max(1, s * frame.radius * c.getTransform().a);
-    for (const [spread, alpha] of [[0.024,0.13], [0.004,0.115]]) {
-      c.filter = 'blur(' + Math.max(0.65, spread * size) + 'px)';
-      c.globalAlpha = alpha * frame.turn;
+    for (const [spread, alpha] of [[.001+.058*frame.softness,.13],[.0006+.009*frame.softness,.115]]) {
+      c.filter = 'blur(' + Math.min(100,Math.max(.25, spread * size)) + 'px)';
+      c.globalAlpha = alpha * frame.turn * frame.power;
       c.drawImage(shadowMask, 0, 0, W, H);
+    }
+    c.restore();
+  }
+  function compass(c,W,H,f) {
+    if(W<160||H<135)return;
+    c.save();
+    c.translate(W-48,49);
+    c.fillStyle='rgba(255,255,255,.84)';
+    c.beginPath();c.arc(0,0,40,0,2*pi);c.fill();
+    const axes=[[1,0,0],[0,-1,0],[0,0,1]].map((v,i)=>({
+      x:dot(v,f.worldRight)*28,y:dot(v,f.worldDown)*28,z:dot(v,f.worldCam),
+      name:'XYZ'[i],color:['#d44547','#188457','#2860db'][i]
+    })).sort((a,b)=>a.z-b.z);
+    c.lineCap='round';c.textAlign='center';c.textBaseline='middle';c.font='bold 10px Arial';
+    for(const {x,y,color,z,name} of axes){
+      c.globalAlpha=z<-.2?.62:1;
+      c.strokeStyle=c.fillStyle=color;
+      c.lineWidth=2;c.beginPath();c.moveTo(0,0);c.lineTo(x,y);c.stroke();
+      c.beginPath();c.arc(x,y,8,0,2*pi);c.fill();
+      c.fillStyle='white';c.fillText(name,x,y+.5);
     }
     c.restore();
   }
@@ -1194,8 +1234,9 @@
         ? [...faces.filter((f) => facing(f) < 0), ...faces.filter((f) => facing(f) >= 0)]
         : faces
       : ordered(faces, facing);
-    if (turn > 0) castShadow(c, W, H, frame);
+    if (turn > 0 && frame.power) castShadow(c, W, H, frame);
     B.renderPerspective(c, m, atlas, W, H, frame, sorted, mark, t);
+    if(view.axes && c.canvas.isConnected) compass(c,W,H,frame);
     if (view.pivot && c.canvas.isConnected) {
       const [x, y] = toScreen(frame.center);
       c.save();

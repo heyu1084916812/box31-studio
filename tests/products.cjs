@@ -211,8 +211,40 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
           (x) => ctx.getImageData((plate.width * x) / sheet.w, plate.height / 2, 1, 1).data[0],
         );
       }),
-      [255, 0],
+      // The sampled background continues outside the box. No clipped patch.
+      [0, 0],
     );
+    assert.match(await page.innerText('#inkResult'),/跨框忽略/);
+    assert.match(await page.inputValue('#inkHex'),/^#[0-9A-F]{6}$/);
+    await page.selectOption('#inkScope','one');
+    await page.click('#allInk');
+    await wait();
+    assert.match(await page.innerText('#inkResult'),/已选 1 个色块/);
+    await page.fill('#inkHex','#245fff');
+    await page.press('#inkHex','Tab');
+    assert.equal(await page.innerText('#inkRGB'),'RGB 36 95 255');
+    assert.deepEqual(await page.evaluate(()=>{
+      const atlas=document.createElement('canvas');
+      atlas.width=120;atlas.height=40;
+      const c=atlas.getContext('2d'),clip=new Path2D();
+      clip.rect(0,0,120,40);
+      c.fillStyle='white';c.fillRect(0,0,120,40);
+      c.fillStyle='#245fff';
+      for(const x of [10,40,70])c.fillRect(x,10,18,20);
+      c.fillStyle='#255fff';c.fillRect(98,10,18,20);
+      const m={atlas,clip,w:120,h:40};
+      const sample=opts=>{
+        const {mask}=Box31.finishPlate(m,{kind:1,source:'pick',color:[36,95,255],tolerance:0,...opts});
+        return [12,42,72,102].map(x=>mask.data[(120*15+x)*4]);
+      };
+      const alpha=document.createElement('canvas');
+      alpha.width=120;alpha.height=40;
+      const a=alpha.getContext('2d');
+      a.fillStyle='white';a.fillRect(40,10,18,20);
+      a.fillStyle='black';a.fillRect(70,10,18,20);
+      return [sample({source:'objects',image:alpha}),sample({area:[5,0,73,40]}),sample({area:[78,40,-73,-40]}),
+        sample({point:[45,15],single:true}),sample({tolerance:1}),sample({skip:[[5,0,73,40]]})];
+    }),[[0,255,255,0],[255,255,0,0],[255,255,0,0],[0,255,0,0],[255,255,255,255],[0,0,255,0]]);
     await snap('picked');
     await page.selectOption('#region', 'mask');
     await page.setInputFiles('#mask', {
@@ -302,6 +334,19 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       await page.click('#closeBox');
       await page.selectOption('#angle', 'product');
     }
+    const pixels=()=>page.locator('#model').evaluate(c=>c.toDataURL());
+    const studio=await pixels();
+    await page.click('#axes');await wait();
+    assert.notEqual(studio,await pixels());
+    await page.click('#axes');
+    for(const look of ['soft','sun','rim']){
+      await page.selectOption('#lightPreset',look);await wait();
+      assert.notEqual(studio,await pixels(),look);
+      await snap('lights-'+look);
+    }
+    await page.click('#resetLight');await wait();
+    assert.equal(await page.inputValue('#lightPreset'),'studio');
+    assert.equal(await page.inputValue('#softness'),'40');
     const foilCheck = async () => {
       const result = await page.evaluate(() => {
         const B=Box31;
@@ -326,8 +371,12 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
         const pressed=draw();
         plate(4);
         values.push(diff(pressed,draw()));
-        return {values,same:B.blackPlate(m)===black};
+        plate(1);
+        const changes=[{softness:0},{fillLight:1.5},{rimLight:1.5},{keyPower:0},{ambient:0}].map(v=>
+          v.rimLight ? diff(draw({lamp:-120}),draw({...v,lamp:-120})) : diff(gold,draw(v)));
+        return {values,changes,same:B.blackPlate(m)===black};
       });
+      assert(result.changes.every(x=>x>.01),JSON.stringify(result.changes));
       assert(result.same,'Preview parameters must not alter black plate');
       assert(result.values.every((v,i)=>v>[3,1,1,.15,4,.25][i]),JSON.stringify(result));
       console.log('Light, roughness, grain, bevel, silver, emboss differences',result.values);

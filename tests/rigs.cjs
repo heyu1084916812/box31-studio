@@ -82,6 +82,50 @@ for(const s of styles){
     }
     assert(through>100&&peak>100,'insertion and spring-back');
   }
+  if(/ 1883[01]0$/.test(s.label)){
+    // Check the shared material vertex on both sides of each cap, including
+    // poses between keys. The round stock uses a slightly asymmetric score.
+    const sphere=s.label.endsWith('188310');
+    for(const j of [0,1]){
+      const tongue=(sphere?67:33)+j,receiver=15+j*2;
+      const [left,,width]=m.rig.panels[receiver-1].rect;
+      const pos=(f,x,y)=>f.o.map((v,i)=>v+f.u[i]*x+f.v[i]*y);
+      const dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0);
+      let entries=0,peak=0;
+      for(let k=0;k<=160;k++){
+        const faces=B.rigPieces(m,1-k*.00005);
+        const socket=faces.find(q=>q.rigFace===receiver);
+        const origin=pos(socket,left+width/2,m.rig.panels[receiver].hinge[1]);
+        const carrier=faces.find(q=>q.rigFace===7+2*j);
+        const tabs=faces.filter(q=>q.rigFace===tongue);
+        const [l,t]=m.rig.panels[tongue].hinge;
+        assert(dist(pos(tabs[0],l,t),pos(carrier,l,t))<1e-5);
+        const degrees=Math.acos(dot(tabs[0].n,carrier.n))*180/Math.PI;
+        peak=Math.max(peak,degrees);
+        if(!k)assert(Math.abs(degrees-90)<.001);
+        for(const tab of tabs){
+          const pts=tab.poly.map(q=>[socket.u,socket.v,socket.n].map(axis=>
+            dot(q.map((v,i)=>v-origin[i]),axis)));
+          for(const [i,[x,y,z]] of pts.entries()){
+            const [r,u,h]=pts[(i+1)%pts.length];
+            if(z*h>=0)continue;
+            const frac=z/(z-h),depth=(y+(u-y)*frac)*(j?1:-1);
+            assert(Math.abs(x+(r-x)*frac)<14&&depth>0&&depth<1,s.label+' missed cap slot');
+            entries++;
+          }
+        }
+      }
+      assert(entries>100 && peak>92,s.label+' cap insertion and return');
+    }
+    const [x,y,b]=sphere?[119.5,103.218,321.782]:[120.4,83.1,344.9];
+    for(let j=0;j<=120;j++){
+      const faces=B.rigPieces(m,j/120);
+      for(const v of [y,b]){
+        const pts=faces.flatMap(f=>f.uv.flatMap(([l,t],i)=>Math.hypot(l-x,t-v)<.01?[f.poly[i]]:[]));
+        assert(pts.length>=2 && pts.every(q=>dist(pts[0],q)<.2),s.label+' detached shoulder at '+j);
+      }
+    }
+  }
   const angles=['product','front','under'].map(B.preset);
   for(const t of [0,.08,.15,.28,.42,.56,.7,.82,.86,.94,.98,1]){
     const views=angles.map(v=>B.camera(m,640,530,v,t));

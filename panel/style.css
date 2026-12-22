@@ -1496,3 +1496,12 @@ aside .support { margin-top: auto; }
 .finishActions button {font-size:12px}
 #deleteFinish {color:#b84236}
 #eraseFinish[aria-pressed=true] {background:var(--blue);color:white}
+
+.inkReadout { display:flex; align-items:center; gap:10px; margin-top:10px; font:12px monospace; }
+#inkHex { width:84px; font:12px monospace; text-transform:uppercase; }
+#inkResult { color:#2156c9; font-variant-numeric:tabular-nums; }
+#loupe { position:absolute; z-index:4; pointer-events:none; padding:4px; background:white;
+  border:1px solid #c4d0e4; border-radius:9px; box-shadow:0 4px 16px #10274e26; text-align:center; }
+#loupe canvas { position:static; width:99px; height:99px; display:block; border-radius:5px; }
+#loupe span { display:block; padding:4px 0 1px; font:12px monospace; }
+#linkDie { margin:8px 0; }

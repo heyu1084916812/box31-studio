@@ -161,7 +161,7 @@
       0,
     );
     return (
-      Math.pow(Math.max(0, Math.min(1, side < 0 ? -h : h)), stock.sheen > 0.15 ? 18 : 7) *
+      Math.pow(Math.max(0, Math.min(1, side < 0 ? -h : h)), (stock.sheen > 0.15 ? 18 : 7)/(frame.spread||1)) *
       stock.sheen *
       (side < 0 ? 0.4 : 1)
     );

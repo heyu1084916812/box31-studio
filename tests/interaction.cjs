@@ -723,6 +723,44 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.click('#undo');
     assert(await host.isVisible('#clearOpening'));
     assert(!errors.length, errors.join(','));
+    await host.click('#clearOpening');
+    assert.equal(await host.evaluate(()=>calls.filter(c=>c.startsWith('Box31Host.update(')).length),0);
+    await host.check('#pushDie');
+    await host.click('#create');
+    await host.waitForFunction(()=>document.querySelector('#pushStatus').textContent.includes('已关联'));
+    await host.fill('#opt-hzcd2','152');
+    await host.waitForFunction(()=>document.querySelector('#pushStatus').textContent.includes('已同步'));
+    await host.click('#dimensions');
+    await host.waitForFunction(()=>calls.some(c=>c.startsWith('Box31Host.update(')&&c.includes('"labels":[]')));
+    await host.uncheck('#pushDie');
+    await host.waitForFunction(()=>calls.some(c=>c.startsWith('Box31Host.release(')));
+    const updates=()=>host.evaluate(()=>calls.filter(c=>c.startsWith('Box31Host.update(')).length);
+    const sent=await updates();
+    await host.fill('#opt-hzcd2','164');
+    await host.waitForTimeout(180);
+    assert.equal(await updates(),sent);
+    assert(!errors.length, errors.join(','));
+    {
+    await host.selectOption('#method',{index:1});
+    await host.selectOption('#region','objects');
+    await host.click('#pickObjects');
+    const sheet=await host.locator('#plan').boundingBox();
+    const sx=sheet.x+sheet.width*.5,sy=sheet.y+sheet.height*.5;
+    await host.mouse.move(sx,sy);
+    await host.mouse.down();
+    await host.mouse.move(sx-56,sy-40,{steps:4});
+    await host.mouse.up();
+    await host.waitForFunction(()=>document.querySelector('#objectTip').textContent.includes('已读取'));
+    const request=await host.evaluate(()=>calls.find(c=>c.startsWith('Box31Host.capture("objects"')));
+    const args=JSON.parse('['+request.slice('Box31Host.capture('.length,-1)+']');
+    assert(args[5][2]<0 && args[5][3]<0 && args[6].startsWith('Box31-'));
+    assert(await host.isVisible('#plateSave'));
+    await host.fill('#opt-hzcd2','168');
+    await host.waitForSelector('#plateSave',{state:'hidden'});
+    assert(!errors.length, errors.join(','));
+    console.log('CEP UI: complete object bounds, registration and mask invalidation OK');
+    }
+    console.log('CEP UI: opt-in document push, measurements, stop OK');
     console.log('CEP UI: bind, refresh, preserve alignment, detach and compound opening OK');
   } finally {
     await browser.close();

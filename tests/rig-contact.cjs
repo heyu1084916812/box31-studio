@@ -97,11 +97,11 @@ for(const style of styles){
     if(large.length)wide.push([t,large]);
     if(process.argv[2])continue; // Optional historical pack for comparison only.
     const groups=m.rig.panels.map(p=>p.g);
-    const bad=small.find(([a,b])=>lid ||
+    const bad=small.find(([a,b])=>lid || / (188300|188310|112030|112031)$/.test(m.title) ||
       (drawer && a<29 && b>=29) ||
       (collar && groups[a]<2 && groups[b]>=2) ||
       (magnetic && (groups[a]===2 || groups[b]===2 || groups[a]===3 && groups[b]===3)));
-    if (bad || ((drawer||collar||magnetic||wrapped) && large.length))
+    if (bad || large.length)
       problems.push([m.title,fmt(t),bad||large[0]]);
   }
   const sample=wide[0]||hits[0];

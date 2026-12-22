@@ -47,7 +47,8 @@
       while(j!==-1&&!done.has(j)){
         if (chain.has(j)||!Number.isInteger(j)||!Array.isArray(panels[j])) return false;
         chain.add(j);
-        const [g,parent,h,angles,uv,moves,track=[],slot]=panels[j];
+        const [g,parent,h,angles,uv,moves,track=[],slot,shoulders]=panels[j];
+        if(shoulders && (!row(shoulders,4)||!row(h,4)))return false;
         if(slot && (!row(slot,5)||!Number.isInteger(slot[0])||!panels[slot[0]]||!row(h,4)))return false;
         if(!Number.isInteger(g)||g<0||g>=Math.max(1,groups.length)||!(row(h,0)||row(h,4))||
           !rows(angles,2)||!Array.isArray(uv)||!uv.length||!uv.every(poly=>rows(poly,2)&&poly.length>=3)||!rows(moves,7)||!rows(track,11)) return false;
@@ -61,12 +62,12 @@
     const [steps,groups,panels,spacing=.28]=m.plate.rig;
     const sx=m.w/sheet.w,sy=m.h/sheet.h,s=Math.min(sx,sy);
     const xy=([x,y])=>[x*sx,y*sy];
-    m.rig={steps,groups,s,sx,sy,panels:panels.map(([g,parent,hinge,track,uv,moves,rigid,slot])=>{
+    m.rig={steps,groups,s,sx,sy,panels:panels.map(([g,parent,hinge,track,uv,moves,rigid,slot,shoulders])=>{
       const fragments=uv.map(poly=>poly.map(xy));
       const poly=fragments.flat(), xs=poly.map(v=>v[0]), ys=poly.map(v=>v[1]);
       const l=Math.min(...xs),r=Math.max(...xs),a=Math.min(...ys),b=Math.max(...ys);
       return {g,parent,hinge:hinge.length?[...xy(hinge),...xy(hinge.slice(2))]:[],track,
-        rect:[l,a,r-l,b-a],fragments,moves,rigid,slot};
+        rect:[l,a,r-l,b-a],fragments,moves,rigid,slot,shoulders};
     })};
     // Orient each blank about its own centre before moving the blanks
     // together. Keep their assembly-space heights ordered while crossing.
@@ -135,6 +136,15 @@
     panels.forEach((panel,i)=>{
       const f=pose(i);
       let vertex=pt=>at(f,pt);
+      if(panel.shoulders){
+        const [x,width,enter,exit]=panel.shoulders;
+        const pressure=ramp(t,enter,enter+.004)*(1-ramp(t,exit,1));
+        if(pressure>0)vertex=pt=>{
+          const dx=pt[0]-x*sx,extent=(width/2-.2)*sx;
+          const delta=Math.sign(dx)*Math.max(0,Math.abs(dx)-extent);
+          return at(f,[pt[0]-delta*pressure,pt[1]]);
+        };
+      }
       if (panel.slot && t>5/6) {
         const [receiver,x,y,width,opening]=panel.slot,wall=pose(receiver);
         const lip=at(wall,[x*sx,y*sy]);

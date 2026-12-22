@@ -37,6 +37,112 @@ function arc(poly,p,offset) {
 function scheduleFold(panel,begin,end,radians=panel[3].at(-1)[1]) {
   panel[3]=[[begin,0],[end,radians]];
 }
+// Split simultaneous sweeps at shared corners. Indices refer to this layout's
+// ordered parts, never the user's paths. Preserve terminal rotations.
+function stagger(id,panels,groups){
+  function seq(a,b,stages){
+    const step=(b-a)/stages.length;
+    stages.forEach((indices,j)=>{
+      for(const i of indices)scheduleFold(panels[i],a+j*step,a+(j+1)*step);
+    });
+  }
+  switch(id){
+    case '360110':
+    case '36011001':{
+      const closed=id==='360110',scale=closed?1:.5,offset=closed?0:4;
+      seq(0,.25*scale,[[27,28],[31,34],[32,35]].map(ids=>ids.map(j=>j+offset)));
+      seq(0,.24*scale,[[5,21],[9,17]]);
+      seq(.25*scale,.50*scale,[[4,12,20],[3,11,19],[8,16],[7,15]]);
+      if(closed){
+        // Keep the lining clear of the base while the long edge is upright.
+        for(const i of [2,13]){
+          groups[panels[i][0]][2]+=32;
+          panels[i][5].push([.5,.7,32,0,1,0,0]);
+        }
+      }else seq(.27,.50,[[47]]);
+      break;
+    }
+    case '361010':
+      seq(.25,.63,[[33,49],[31,51],[39,43],[38,44],[21],[25,27],[24,28],[20,22],[19,23]]);
+      // The book cover swings through a full panel width. Seat the inserts
+      // only after its spine comes up, before closing the cover.
+      for(const i of [41,6]){
+        groups[panels[i][0]][2]+=250;
+        panels[i][5].push([.63,.745,250,0,i===41?0:1,i===41?-1:0,0]);
+      }
+      break;
+    case '121111': // The two unscored side ears flare away from the handle.
+      for(const i of [19,20])panels[i][3].at(-1)[1]*=-1;
+      break;
+    case '110090':
+    case '112060':{
+      const j=id==='110090'?0:2;
+      if(j){
+        seq(0,.44,[[0,4],[2,3]]);
+        seq(.44,.73,[[7,8],[9,10],[5],[6]]);
+      }else seq(.14,.71,[[5],[7,8],[6]]);
+      seq(.73,1,[[14+j,15+j,17+j,18+j],[13+j],[16+j],[11+j,12+j],[9+j,10+j]]);
+      break;
+    }
+    case 'flute-suitcase-box':
+      seq(0,.42,[[4],[1,2,3],[9,15],[7],[13]]);
+      seq(.43,.71,[[6,12],[5,11]]);
+      // Direct erected assembly skips the factory flat-glue cycle.
+      for(const i of [8,14])panels[i][3]=[[0,0],[1,0]];
+      break;
+    case 'film-routine-box':
+      seq(0,.43,[[4],[1,3],[2]]);
+      seq(.43,1,[[9,10,11,12],[6,8],[5,7]]);
+      break;
+    case 'film-snap-lock': seq(.2,.4,[[8],[7,11],[5]]);break;
+    case 'flute-hanger-box':seq(5/7,1,[[15],[14]]);break;
+    case 'flute-display-tray':seq(.71,1,[[13,14],[10,12],[1],[4],[2]]);break;
+    case 'sos-bag-splay-bottom':seq(2/3,1,[[16,18,25,27],[3],[11]]);break;
+    case 'sos-bag-auto-bottom':
+      // Both ears have folded flat by stage 2.5. Seat one long flap first.
+      for(const i of [12,30]) for(const key of panels[i][3])
+        if(key[0]>5/6+1e-5)key[0]=5/6+(i===30?1/12:0)+(key[0]-5/6)*.5;
+      break;
+    case '128130':seq(0,1/7,[[4,6,22,24],[3,5,21,23],[2,18],[8,11]]);break;
+    case '362010':
+      seq(.5,2/3,[[8,15],[9,16],[2,5],[3,6]]);
+      seq(.5,2/3,[[31,33],[35,37],[30,32],[34,36]]);
+      break;
+    case '112030':
+    case '112031':
+      seq(.11,.54,[[5],[6,8],[7]]);
+      // The crown has two top slits but no matching bottom cut through
+      // the other hearts. Hold these leaves out for manual threading.
+      for(const i of [9,11]){
+        panels[i][3]=[[.11,0],[.4,-.15],[.8,-.15],[1,0]];
+        panels[i+4][3]=[[.2,0],[.52,-.42],[.74,-.42],[1,-.22]];
+        // A break in a score is not a slot. Keep the narrow strip on
+        // its own side of the original hinge instead of piercing the lid.
+        const y=panels[i+4][2][1];
+        for(const j of [i,i+4]){
+          const poly=panels[j][4],xs=poly.map(pt=>pt[0]),ys=poly.map(pt=>pt[1]);
+          const l=Math.min(...xs),r=Math.max(...xs),a=j===i?y:Math.min(...ys),b=j===i?Math.max(...ys):y;
+          panels[j][4]=[[l,a],[r,a],[r,b],[l,b]];
+        }
+      }
+      break;
+    case '112090':seq(5/7,6/7,[[5],[11]]);break;
+    case '156410':seq(1/7,4/7,[[8,9],[15,16],[1,4],[3,6],[2,5]]);break;
+    case '16101203':seq(4/7,5/7,[[3,8,20,27],[2,7,19,26]]);break;
+    case '160031':seq(8/11,10/11,[[23,26],[24,27],[34,35],[36,37]]);break;
+    case '102010':
+    case '10201102':{
+      // Allow a shallow over-travel, then return all three layers to 90°.
+      const start=id==='102010'?2/8:2/9,end=id==='102010'?6/8:5/9;
+      const dt=(end-start)/4;
+      for(const [i,k] of [[11,0],[9,1],[10,1],[12,2]]){
+        const dir=Math.sign(panels[i][3].at(-1)[1]);
+        panels[i][3]=[[start+k*dt,0],[start+(k+1)*dt,dir*1.66],
+          ...(k<2?[[end-dt,dir*1.66]]:[]),[end,dir*Math.PI/2]];
+      }
+    }
+  }
+}
 function sequenceGiftBox(id,layers,steps,groups,panels,sheet) {
   const faces=layers.flatMap(l=>l.faces);
   const byName=new Map(faces.map((f,i)=>[f.name,panels[i]]));
@@ -300,8 +406,11 @@ for (const {sheet,spec} of styles) {
   if (spec.xs || spec.bag!==undefined) continue;
   const id=sheet.title.match(/ (\d+)$/)?.[1], i=sheets.indexOf(sheet);
   try {
-    const rig=id?pac(id,sheet):hey(heyIds[i],sheet);
+    if(spec.flex||spec.pillow||spec.bandForm)continue;
+    const rig=require('./form-sheets.cjs')(B,id,sheet) || (id?pac(id,sheet):hey(heyIds[i],sheet));
     if (!rig) continue;
+    stagger(id||heyIds[i],rig[2],rig[1]);
+    if(id==='112030'||id==='112031')rig[4]=2;
     const {rings,blanks}=B.outline({...sheet,plate:true,p:{slian:-1}});
     const key=B.registration(sheet);
     pack[key]=JSON.parse(JSON.stringify(rig,(_,n)=>{
@@ -317,7 +426,9 @@ const output=require('node:child_process').execFileSync('python',[path.join(__di
 const fragments=JSON.parse(output);
 for (const [key,rig] of Object.entries(pack)) {
   rig[2].forEach((p,i)=>{p[4]=fragments[key]?.[i];});
-  if(!B.validRig(rig)) {
+  const title=sheets.find(s=>B.registration(s)===key)?.title;
+  if(/ 1883[01]0$/.test(title))require('./gussets.cjs')(rig[2],title.endsWith('188310'));
+  if(!B.validRig(JSON.parse(JSON.stringify(rig)))) {
     console.log('Incomplete registration',sheets.find(s=>B.registration(s)===key)?.title);
     delete pack[key];
   }

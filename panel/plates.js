@@ -8,6 +8,14 @@
   function profile(sheet) {
     const {title, list, w, h} = sheet;
     const scores = list.filter(it => it.type==='crease').map(it=>it.ps.map(q=>q[0]));
+    const film={'自立袋':['doy',470,1],'风琴中封袋':['center',420,6],
+      '侧封风琴袋':['edge',420,6],'四边封袋':['quad',400,5],'八边封平底袋':['flat',590,7]}[title];
+    if(film && sheet.group==='软包装袋' && abs(w-film[1])<.01 && abs(h-200)<.01 && scores.length===film[2])
+      return {flex:film[0],base:sheet.dims,mode:'立体袋成型'};
+    const id=title.split(' ').at(-1);
+    const bandForm=({'510340':'round','603610':'round','315303':'loose','512220':'loose','615312':'heart'})[id];
+    if(bandForm)return {bandForm,base:sheet.dims,mode:bandForm==='loose'?'围条卷合 · 分件预览':'围条卷合'};
+    if(id==='187010' && scores.length===9)return {pillow:true,base:sheet.dims,mode:'弧形压痕预折'};
     const bag = bags.indexOf(title);
     if (bag>=0 && sheet.group==='软包装袋' && scores.length===bag &&
         abs(w-[310,150,320][bag])<.001 && abs(h-[200,400,200][bag])<.001)
@@ -76,7 +84,7 @@
       const rig=rigs?.[B.registration(sheet)];
       if (rig && B.validRig(rig) && !spec.xs && spec.bag===undefined) {
         spec.rig=rig;
-        spec.mode='分步折叠';
+        spec.mode=rig[4]===2?'分步折叠 · 仅预折':rig[4]?'分步折叠 · 按刀线推演':'分步折叠';
       }
       const fields=spec.xs?['plateL','plateW','plateH']:spec.bag!==undefined?['plateL','plateH']:['sheetWidth','sheetHeight'];
       const style={id:t+'-'+j,t,j,label:sheet.title,sheet,spec,fields};
@@ -162,6 +170,9 @@
         const ps=segments.map((it,i)=>[it.ps[0][0],segments[(i+segments.length-1)%segments.length].ps[1][1],it.ps[0][2]]);
         m.windowCut={type:'cut',tag:'window',closed:true,ps};
       }
+    }
+    if (p.keepRatio && (spec.flex||spec.pillow||spec.bandForm)){
+      Object.assign(m,{flatPlate:false,flex:spec.flex,pillow:spec.pillow,bandForm:spec.bandForm});
     }
     if (spec.rig && p.keepRatio) B.bindRig(m,sheet);
     return m;

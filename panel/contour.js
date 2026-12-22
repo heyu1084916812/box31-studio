@@ -3,7 +3,14 @@
   'use strict';
   const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   function outline(m) {
-    const paths = m.list.filter((it) => it.type === 'cut');
+    let paths = m.list.filter((it) => it.type === 'cut');
+    // Some imported reference sheets repeat an internal score as a straight
+    // cut. Keep both records for export. Their shared boundary is not a hole.
+    if (m.plate && / (603672|603653|615311|615305)$/.test(m.title)) {
+      const scores=m.list.filter(p=>p.type==='crease');
+      paths=paths.filter(p=>!scores.some(q=>[0,1].some(j=>
+        q.ps.every((v,k)=>distance(v[0],p.ps[k^j][0])<.001))));
+    }
     const knots = paths.flatMap((it) => [it.ps[0][0], it.ps[it.ps.length - 1][0]]);
     const mesh = new Map(),
       key = (a) => a.map((n) => Math.round(n * 1000)).join(':');
@@ -115,6 +122,24 @@
       for (const {ring} of rings) {
         if (outer.some(poly=>inside(ring[0],edges(poly)))) holes.push(ring);
         else outer.push(ring);
+      }
+      // The handle cut on this flap straddles the curved edge. Splice its
+      // inside arc into the outline so even-odd clipping cannot add waste.
+      if(m.title==='封口翻盖手提袋' && outer.length===1){
+        for(let i=holes.length-1;i>=0;i--){
+          const outline=outer[0],hole=holes[i],hits=[];
+          for(const [a,[p,q]] of edges(outline).entries())
+            for(const [b,[u,v]] of edges(hole).entries()){
+              const t=intersection(p,q,u,v);
+              if(t!==null)hits.push({a,b,at:p.map((x,k)=>x+(q[k]-x)*t)});
+            }
+          if(hits.length!==2)continue;
+          const [first,last]=hits, arc=[];
+          for(let j=first.b;j!==last.b;j=(j+hole.length-1)%hole.length)arc.push(hole[j]);
+          if(!arc.length||!inside(arc[0],edges(outline)))continue;
+          outer[0]=[...outline.slice(0,first.a+1),first.at,...arc,last.at,...outline.slice(last.a+1)];
+          holes.splice(i,1);
+        }
       }
       return {ratio, rings:outer.concat(holes), blanks:outer.length};
     }
