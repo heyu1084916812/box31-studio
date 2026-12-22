@@ -40,12 +40,30 @@ for (const family of B.families) for (const style of family.styles) {
   assert.equal((svg.match(/<text /g) || []).length, spec.labels.length);
   assert(spec.margin > 18 && spec.pens.cut.width === spec.pens.crease.width);
   assert(!/NaN|undefined|Infinity/.test(svg));
+  assert(spec.topMargin>spec.bottom && spec.labels.filter(l=>l.role==='header').length===4);
+  for(const {at:[x,y],size,role} of spec.labels){
+    assert(x>=-spec.margin+15 && x<=spec.w+spec.margin-15 &&
+      y>=-spec.topMargin+15 && y<=spec.h+spec.bottom-15,style.id+' '+role);
+    assert(size*25.4/72>=3.99);
+  }
   assert(!/LAYER_BLEED|LAYER_DIMENSION/.test(B.drawingSVG(m, { dims: false })));
   assert.equal(B.svg(m), original);
   count++;
 }
 console.log('Drawing: independent paths, labels, sheet margins and exterior offsets for', count, 'styles');
 
+{
+  const example=B.sketch({slian:2,hegk3:2,csk:0,hzcd2:320,hzkd2:270,hzgd2:130});
+  const options={productName:'测试 <A&B>',bleed:3};
+  const drawing=B.drawing(example,options);
+  const parts=drawing.labels.filter(l=>l.role==='part');
+  assert.deepEqual(parts.map(l=>l.text),['15','320','270','320','269.5','16.5','269.5','130','175']);
+  assert(parts.every(l=>l.size>44));
+  const svg=B.drawingSVG(example,options);
+  assert(svg.includes('测试 &lt;A&amp;B&gt;') && svg.includes('扣底盒') && svg.includes('插孔-矩形'));
+  assert(svg.includes('防尘翼高 135') && svg.includes('出血 3'));
+  assert(!B.drawingSVG(example,{...options,dims:false}).includes('产品名称'));
+}
 const fs=require('node:fs');
 assert.throws(()=>B.referenceSheet(['abc','<script>',[['cut',0,1,2,3]]]));
 assert.throws(()=>B.referenceSheet(['abc','title',[['cut',0,1,NaN,3]]]));
@@ -53,7 +71,7 @@ if (fs.existsSync('panel/refs.json')) {
   const sheets=JSON.parse(fs.readFileSync('panel/refs.json','utf8')).map(B.referenceSheet);
   for (const m of sheets) {
     const output=B.drawing(m);
-    assert(output.margin>=15 && output.labels.length===2);
+    assert(output.margin>=15 && output.labels.filter(l=>l.role==='total').length===2);
     assert(m.list.some(it=>it.type==='cut'));
     const svg=B.drawingSVG(m);
     assert(!/undefined|Infinity|NaN/.test(svg));

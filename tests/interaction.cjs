@@ -37,6 +37,32 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       }, t);
       await wait();
     };
+    await wait();
+    // Hit the first full-width face at the baseline of the bottom dimension chain.
+    const measure=await page.evaluate(()=>{
+      const rect=document.querySelector('#plan').getBoundingClientRect();
+      const m=Box31.sketch({slian:1});
+      const pad=Math.min(51,Math.max(44,rect.width*.084));
+      const s=Math.min((rect.width-2*pad)/m.w,(rect.height-2*pad)/m.h);
+      const {at}=Box31.dimensions(m,0,96/72/s).labels.find(l=>l.key==='hzcd2');
+      return {x:rect.x+(rect.width-m.w*s)/2+at[0]*s,y:rect.y+(rect.height-m.h*s)/2+at[1]*s,s};
+    });
+    await page.mouse.click(measure.x,measure.y);
+    await wait();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-hzcd2');
+    assert.match(await page.innerText('#flat .inspect'),/120 mm/);
+    await page.mouse.down();
+    await page.mouse.move(measure.x+measure.s*10,measure.y,{steps:4});
+    await page.mouse.up();
+    await wait();
+    assert.equal(await page.inputValue('#opt-hzcd2'),'130');
+    assert.match(await page.innerText('#sheetMeta'),/130 × 60 × 160/);
+    await page.fill('#opt-hzcd2','120');
+    await page.keyboard.press('Enter');
+    await wait();
+    await page.locator('#sheetNotes button').filter({hasText:'防尘翼高'}).click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-zsjg');
+    await page.click('#extra summary');
     await choose(2);
     assert.equal(await page.locator('#structure select').count(), 1);
     await stage(95);
@@ -708,6 +734,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.goto(url);
     await host.waitForFunction(() => document.querySelector('#metrics').textContent.includes('374.5'));
     assert.equal(await host.evaluate(() => Box31.hasWebGL()), false);
+    await host.fill('#productName','柚子气泡水');
     await host.check('#bleed');
     await host.fill('#bleedMM', '4');
     await host.click('#create');
@@ -715,7 +742,12 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(drawing.pens.cut.width, 1.2);
     assert(drawing.list.some((it) => it.type === 'bleed'));
     assert(drawing.list.filter((it) => it.type === 'cut').every((it) => it.ps.length === 2));
-    assert.deepEqual(drawing.labels.map((q) => q.text), ['374.5 mm', '312 mm', '120 mm', '60 mm', '160 mm']);
+    const byRole=role=>drawing.labels.filter(q=>q.role===role).map(q=>q.text);
+    assert.deepEqual(byRole('total'), ['374.5 mm','312 mm']);
+    assert.deepEqual(byRole('part').slice(0,5),['15','120','60','120','59.5']);
+    assert(byRole('part').includes('160'));
+    assert(byRole('header').some(text=>text.includes('柚子气泡水')));
+    assert(drawing.topMargin>drawing.bottom);
     await host.uncheck('#bleed');
     await host.evaluate(() => { window.calls.length = 0; });
     assert.equal(await host.evaluate(checkUV), 72, 'software projection lost artwork registration');

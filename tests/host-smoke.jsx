@@ -18,7 +18,7 @@ try{
  for(var side=0;side<4;side++)if(Math.abs(board[side]-artBounds[side])<pad-.01)throw Error('Insufficient board margin');
  if(!windows && data.w>190 && data.h>220){
   var unit=72/25.4,group=win.groupItems.add(),compound=group.compoundPathItems.add();
-  function at(x,y){return [board[0]+(data.margin+x)*unit,board[1]-(data.margin+y)*unit];}
+  function at(x,y){return [board[0]+(data.margin+x)*unit,board[1]-(data.topMargin+y)*unit];}
   function ring(l,t,r,b){
    var path=compound.pathItems.add();
    path.setEntirePath([at(l,t),at(r,t),at(r,b),at(l,b)]);

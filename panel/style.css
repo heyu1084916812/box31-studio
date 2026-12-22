@@ -1548,7 +1548,7 @@ aside .support { margin-top: auto; }
 #sizes .pinned { color:var(--blue); }
 #sizes .pinned::before { content:'手动'; position:absolute; right:0; font-size:11px; }
 #sizes label.pinned { position:relative; }
-#dust { margin-top:10px; padding:10px; background:#f4f7fc; border-radius:8px; font-size:12px; }
+#dust, .paramGroup { margin-top:10px; padding:10px; background:#f4f7fc; border-radius:8px; font-size:12px; }
 #basic.three label.pinned::before { content:''; width:5px; height:5px; top:5px; border-radius:50%; background:var(--blue); }
 #dustHeight { width:auto; white-space:nowrap; color:var(--blue); font-variant-numeric:tabular-nums; }
 #dust .subnote { margin-bottom:0; }
@@ -1568,3 +1568,20 @@ aside .support { margin-top: auto; }
 }
 #toneChoices button:hover { border-color:var(--sub); }
 #toneChoices button[aria-pressed=true] { box-shadow:0 0 0 1px #fff,0 0 0 3px var(--blue); }
+
+.paramGroup > strong { display:block; font-size:12px; }
+.paramGroup .fields { margin-top:8px; }
+#sizes label:focus-within { color:var(--blue); }
+#sizes input:focus { box-shadow:0 0 0 2px #2459dc20; }
+.sheetName { display:block; margin-top:12px; font-size:12px; color:var(--sub); }
+#productName { display:block; width:100%; margin-top:5px; border:1px solid #d3dceb; padding:7px 9px; border-radius:6px; background:white; font-size:13px; }
+#flat .pane-actions { flex-shrink:0; }
+#sheetMeta { min-width:0; line-height:1.45; padding-right:6px; }
+#sheetMeta strong, #sheetMeta span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#sheetMeta strong { font-size:15px; }
+#sheetMeta span { font-size:13px; color:#435474; font-variant-numeric:tabular-nums; }
+#sheetNotes { position:absolute; top:3px; left:12px; right:12px; display:flex; flex-wrap:wrap; gap:4px 6px; max-height:55px; overflow:auto; pointer-events:none; }
+#sheetNotes button { height:25px; padding:0 7px; background:#f3f6fc; border-radius:4px; color:#3d5273; font-size:12px; font-variant-numeric:tabular-nums; pointer-events:auto; }
+#sheetNotes button:hover { background:#e2ebff; color:var(--blue); }
+#plan.shortcut { cursor:crosshair !important; }
+#plan.shortcut ~ #sheetNotes button { pointer-events:none; }

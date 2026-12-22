@@ -428,8 +428,39 @@
   $('restoreGauge').onclick = () => applyParameters(B.sizeToFit(B.chooseStock(p, B.stockOf(p).id),B.stockOf(p).key));
   $('grain').onchange = () => applyParameters({ ...p, [B.stockOf(p).key + 'Grain']: $('grain').value });
   $('finish').onchange = () => applyParameters({ ...p, [B.stockOf(p).key + 'Finish']: $('finish').value });
+  function groupParameters(t) {
+    $('basicGroup').hidden=!$('basic').childElementCount;
+    $('windowGroup').hidden=!$('opening').childElementCount;
+    $('basicHeading').textContent=$('basic').classList.contains('one') && t<6?'粘口':['背脊与齿扣','粘口与盖舌','粘口与盖舌','粘口与提手','粘口与内盖','粘口与箱盖',
+      '箱体与摇盖','热封与袋型','装配尺寸','杯身搭接','标签定位','封套粘口'][t] || '结构细节';
+    const sections=[
+      ['插舌与锁孔','cskd csgd csbj csjg ckkdd ckgd cskk4 skkd skgd scsjj csjj4 tskk tsbjj bxbk bxcj'],
+      ['扣底与搭接','tssl tsys tsbg zddx overlap'],
+      ['吊孔与提手','dkpy dkzj degd deng fjck fjcg stgdd tkbjj stcg4 stck4 styk4 skdx szpy tkbj4 tkcd4 tkdx4 tkgd4 hang holeY cordD'],
+      ['粘口与封盖','zkwj zkwj2 zkkd4 cggs cgjg cgks gsgd gsbg zsjc zssj xwsj slxw ngjg ngbj5 ngjd5 wgbj5 wgjd5 seamSide'],
+      ['翼盖与扣耳','ygbj ygjd ygzd ygbr kekd kebjj tsjg ycng ykkd endRadius wingRadius'],
+      ['撕口与拉链','llhd lckd tear zipper zipY zipW'],
+      ['排版与间距','sheetGap doubleCut'],
+    ];
+    const groups=new Map(),root=$('advanced');
+    for(const label of [...root.children]){
+      const key=label.querySelector('input,select').id.slice(4);
+      const title=sections.find(([,keys])=>keys.split(' ').includes(key))?.[0] || '成型细节';
+      if(!groups.has(title)){
+        const group=document.createElement('div'),heading=document.createElement('strong'),fields=document.createElement('div');
+        group.className='paramGroup';
+        heading.textContent=title;
+        fields.className='fields';
+        group.append(heading,fields);
+        root.append(group);
+        groups.set(title,fields);
+      }
+      groups.get(title).append(label);
+    }
+  }
   function form() {
     identify();
+    noteSignature='';
     const t = p.slian,
       key = B.styleKeys[t],
       j = p[key];
@@ -494,6 +525,7 @@
       advanced.forEach((k) => field('advanced', k, null, !!B.options[k]));
       $('basic').classList.toggle('three', basic.length === 3);
       $('basic').classList.toggle('one', basic.length === 1);
+      groupParameters(t);
       syncSizing();
       return;
     }
@@ -651,6 +683,7 @@
           (B.options[k] || []).some((v) => v.length > 6),
         );
     $('extra').hidden = !$('advanced').childElementCount && $('dust').hidden;
+    groupParameters(t);
     syncSizing();
   }
   function validate() {
@@ -805,6 +838,8 @@
         }
       updateWarnings();
       if (problem) {
+        $('sheetNotes').hidden=$('sheetMeta').hidden=true;
+        $('flatHeading').hidden=false;
         $('metrics').textContent = '等待有效尺寸';
         $('dieIcon').replaceChildren();
         $('netHint').hidden = true;
@@ -836,8 +871,60 @@
       }
     }
   }
+  const planHits=[];
+  const measureInput=key=>key && $(key==='bleedMM'?key:'opt-'+key);
+  function focusMeasure(key){
+    const input=measureInput(key);
+    if(!input || input.disabled)return;
+    const details=input.closest('details');
+    if(details)details.open=true;
+    input.focus({preventScroll:true});
+    input.scrollIntoView({block:'nearest'});
+    input.select();
+    return input;
+  }
+  function measureHit(e){
+    if(problem || !plan.dims || e.ctrlKey || e.shiftKey || picking)return;
+    const area=$('plan').getBoundingClientRect();
+    return planHits.find(hit=>Math.abs(e.clientX-area.left-hit.x)<=hit.w/2 &&
+      Math.abs(e.clientY-area.top-hit.y)<=hit.h/2);
+  }
+  $('productName').oninput=()=>{
+    plan.productName=$('productName').value;
+    schedule();
+    queueDie();
+  };
+  let noteSignature='';
+  function sheetHeader(clearance){
+    const meta=$('sheetMeta'), notes=$('sheetNotes');
+    $('flatHeading').hidden=plan.dims;
+    meta.hidden=!plan.dims;
+    notes.hidden=!plan.dims || !!mark || !!picking || clearance<74;
+    if(meta.hidden)return;
+    const {name,sizes,product,info,day}=B.sheetInfo(m,plan);
+    const title=(plan.productName?.trim()?product+' · ':'')+name;
+    if(meta.firstElementChild.textContent!==title)meta.firstElementChild.textContent=title;
+    if(meta.lastElementChild.textContent!==sizes)meta.lastElementChild.textContent=sizes;
+    meta.title=title+' · '+sizes+' · '+day;
+    if(notes.hidden)return;
+    notes.style.maxHeight=clearance>=110?'55px':'26px';
+    const signature=JSON.stringify(info);
+    if(signature===noteSignature)return;
+    noteSignature=signature;
+    notes.replaceChildren();
+    for(const {key,text} of info){
+      const input=measureInput(key);
+      if(!input || input.disabled || input.type!=='number')continue;
+      const btn=document.createElement('button');
+      btn.textContent=text;
+      btn.title='编辑'+input.parentElement.firstChild.textContent.trim();
+      btn.onclick=()=>focusMeasure(key);
+      notes.append(btn);
+    }
+  }
   function flat(c, W, H) {
-    const pad = plan.dims ? Math.min(51, Math.max(34, W * 0.084)) : 22,
+    planHits.length=0;
+    const pad = plan.dims ? Math.min(51, Math.max(44, W * 0.084)) : 22,
       s = Math.max(0.001, Math.min((W - 2 * pad) / (m.w + 2 * plan.bleed), (H - 2 * pad) / (m.h + 2 * plan.bleed)) * plan.z),
       x = (W - m.w * s) / 2 + plan.x,
       y = (H - m.h * s) / 2 + plan.y;
@@ -855,10 +942,11 @@
     }
     // One point is 96/72 CSS pixels at 100% workbench zoom.
     const unit = 96 / 72 * plan.z / s;
-    function stroke(type, path) {
+    sheetHeader(y-plan.bleed*s-Math.max(0,plan.z-1)*44);
+    function stroke(type, path, hot=false) {
       const pen = B.pens[type];
-      c.lineWidth = pen.width * unit;
-      c.strokeStyle = pen.color;
+      c.lineWidth = (hot?1.4:pen.width) * unit;
+      c.strokeStyle = hot?'#1955ee':pen.color;
       c.setLineDash(pen.dash.map((n) => n * unit));
       c.stroke(path);
     }
@@ -883,15 +971,23 @@
     }
     if (plan.dims) {
       const { list, labels } = B.dimensions(m, plan.bleed, unit);
-      for (const it of list) stroke(it.type, new Path2D(B.path(it)));
-      c.fillStyle = B.pens.dimension.color;
+      for (const it of list) stroke(it.type, new Path2D(B.path(it)), !!it.key && selected===it.key);
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      for (const { at, size, text, vertical } of labels) {
+      for (const { at, size, text, vertical, key } of labels) {
         c.save();
         c.translate(...at);
         if (vertical) c.rotate(-Math.PI / 2);
-        c.font = size * unit + 'px Arial, sans-serif';
+        c.font = '600 '+size * unit + 'px Arial, sans-serif';
+        const width=c.measureText(text).width+4/s, height=size*unit*1.18;
+        const input=measureInput(key), hot=!!key && selected===key;
+        if(input && !input.disabled && input.type==='number'){
+          planHits.push({key,vertical,x:x+at[0]*s,y:y+at[1]*s,
+            w:(vertical?height:width)*s+3,h:(vertical?width:height)*s+3});
+        }
+        c.fillStyle=hot?'#1955ee':'#ffffffed';
+        c.fillRect(-width/2,-height/2,width,height);
+        c.fillStyle=hot?'white':B.pens.dimension.color;
         c.fillText(text, 0, 0);
         c.restore();
       }
@@ -973,7 +1069,7 @@
     schedule();
   };
   $('fit2d').onclick = $('scale').onclick = resetPlan;
-  $('plan').ondblclick = e=>{if(!e.ctrlKey && !picking)resetPlan();};
+  $('plan').ondblclick = e=>{if(!e.ctrlKey && !picking && !measureHit(e))resetPlan();};
   $('fit3d').onclick = $('model').ondblclick = resetView;
   for (const [id, k] of [
     ['dimensions', 'dims'],
@@ -1076,7 +1172,14 @@
       syncObjectTool();
     }
   });
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Control')$('plan').classList.add('shortcut');
+  });
+  window.addEventListener('keyup',e=>{
+    if(e.key==='Control')$('plan').classList.remove('shortcut');
+  });
   function release() {
+    $('plan').classList.remove('shortcut');
     space = false;
     syncObjectTool();
   }
@@ -1137,6 +1240,15 @@
       if (id === 'model') takeOrbit();
       const area = el.getBoundingClientRect();
       e.preventDefault();
+      const hit=id==='plan' && !e.button && measureHit(e);
+      if(hit){
+        const input=focusMeasure(hit.key);
+        if(!input)return;
+        drag={pointer:e.pointerId,measure:input,base:Number(input.value),vertical:hit.vertical,
+          x:e.clientX,y:e.clientY,scale:plan.s};
+        el.setPointerCapture(e.pointerId);
+        return;
+      }
       el.focus({ preventScroll: true });
       drag = {
         pointer: e.pointerId,
@@ -1150,13 +1262,20 @@
       if(id==='model'&&!dolly&&!drag.pan&&!space&&!objectMode)
         drag.anchor={yaw:view.yaw,pitch:view.pitch,x:e.clientX,y:e.clientY};
       const leftPlan=id==='plan' && !problem && m?.ready && !e.button && !e.shiftKey;
-      if(leftPlan && e.ctrlKey && !$('process').hidden && (!picking || picking==='color')){
+      if(leftPlan && e.ctrlKey && (!picking || picking==='color')){
         const layer=currentFinish();
-        if(!picking)drag.restorePick='';
-        if((!picking && layer.removing) || !canAdd())pick('erase');
+        drag.restorePick='';
+        // Commit a new layer only after a real drag. A click or Esc is harmless.
+        drag.quick=$('process').hidden || layer.hidden ||
+          (!layer.removing && ['mask','text'].includes($('region').value));
+        if(drag.quick){
+          picking='quick';
+          $('plan').classList.add('selecting');
+        }else if(layer.removing && !picking)pick('erase');
         else if($('region').value==='pick' && !inkColor){
           $('region').value='auto';
           controls();
+          pick('box');
         }else pick(boxTool());
       }
       if (leftPlan && picking) {
@@ -1190,7 +1309,22 @@
       el.style.cursor = dolly ? 'zoom-in' : drag.pan ? 'grabbing' : 'move';
     };
     el.onpointermove = (e) => {
+      if(!drag && id==='plan'){
+        const hit=measureHit(e);
+        el.style.cursor=hit?(hit.vertical?'ns-resize':'ew-resize'):'';
+        el.title=hit?'点击编辑，拖动调整尺寸':'';
+      }
       if (!drag || drag.pointer !== e.pointerId) return;
+      if(drag.measure){
+        const input=drag.measure, delta=drag.vertical?e.clientY-drag.y:e.clientX-drag.x;
+        if(!drag.moved && Math.abs(delta)<3)return;
+        drag.moved=true;
+        const step=+input.step;
+        const value=drag.base+Math.round(delta/drag.scale/step)*step;
+        input.value=B.fmt(Math.min(+input.max,Math.max(+input.min,value)));
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+        return;
+      }
       if(id==='plan' && marquee){
         const area=el.getBoundingClientRect();
         marquee[2]=(e.clientX-area.left-plan.tx)/plan.s-marquee[0];
@@ -1229,8 +1363,13 @@
               const area=el.getBoundingClientRect();
               marquee[2]=(e.clientX-area.left-plan.tx)/plan.s-marquee[0];
               marquee[3]=(e.clientY-area.top-plan.ty)/plan.s-marquee[1];
-              if(Math.min(Math.abs(marquee[2]),Math.abs(marquee[3]))>.2){
-                currentFinish().edits.push({source:$('region').value,area:marquee,erase:picking==='erase'});
+              if(Math.min(Math.abs(marquee[2]),Math.abs(marquee[3]))*plan.s>=3){
+                const areaBox=marquee;
+                if(drag.quick){
+                  $('addFinish').click();
+                  shortcuts.find(b=>b.dataset.section==='finishing')?.click();
+                }
+                currentFinish().edits.push({source:$('region').value,area:areaBox,erase:picking==='erase'});
                 if(picking!=='erase'){
                   $('inkScope').value='all';
                   if(picking==='objects')readObjects();
@@ -1626,7 +1765,8 @@
     showObjectStatus();
     $('pickControls').hidden=$('region').value!=='pick';
     const src=$('region').value;
-    pick($('process').hidden?'':src==='pick'&&!inkColor?'color':['auto','objects','pick'].includes(src)?boxTool():'');
+    currentFinish().removing=false;
+    pick(!$('process').hidden && src==='pick' && !inkColor?'color':'');
     updateFinish();
   }
   function selectFinish(i) {
@@ -1647,7 +1787,7 @@
     storeFinish();
     if (layers.length===1 && !currentFinish().spec.kind) {
       currentFinish().hidden=false;
-      $('method').selectedIndex=1;controls();return;
+      $('method').selectedIndex=1;$('region').value='auto';controls();return;
     }
     const s=makeLayer();
     s.values.method=$('method').options[1].value;
@@ -1666,7 +1806,10 @@
     [layers[dest],layers[active]]=[layers[active],layers[dest]];
     selectFinish(dest);
   };
-  $('eraseFinish').onclick=()=>pick(picking==='erase'?'':'erase');
+  $('eraseFinish').onclick=()=>{
+    if(picking==='erase'){currentFinish().removing=false;pick('');}
+    else pick('erase');
+  };
   function undoEdit(erase){
     const edits=currentFinish().edits;
     for(let i=edits.length-1;i>=0;i--){
@@ -1688,7 +1831,7 @@
       inkColor=null;inkPoint=null;showInk();
     }
     if($('region').value==='objects')readObjects();
-    pick($('region').value==='pick'&&!inkColor?'color':canAdd()?boxTool():'');updateFinish();
+    pick($('region').value==='pick'&&!inkColor?'color':picking && canAdd()?boxTool():'');updateFinish();
   }
   $('undoBox').onclick=()=>changeBoxes(false);
   $('clearBoxes').onclick=()=>changeBoxes(true);
@@ -2001,7 +2144,7 @@
     const button = event.currentTarget;
     button.disabled = true;
     try {
-      const options = {dims:plan.dims,bleed:plan.bleed};
+      const options = {dims:plan.dims,bleed:plan.bleed,productName:plan.productName};
       const original=B.sketch(B.selectStyle(B.defaults,plateStyles.get(reference),true));
       if (button.id==='refAI') {
         if(linkedDie)endDie('新建了其他文档，原刀模已结束同步。');

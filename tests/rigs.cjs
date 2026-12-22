@@ -33,7 +33,7 @@ for(const s of styles){
   assert(m.rig&&!m.flatPlate,s.label);
   assert(B.sketch({...p,keepRatio:0}).flatPlate);
   assert.deepEqual(m.list,s.sheet.list);
-  assert.equal(B.drawing(m).labels.length,2);
+  assert.equal(B.drawing(m).labels.filter(l=>l.role==='total').length,2);
   const {rings,blanks}=B.outline(m);
   const material=rings.reduce((n,q,i)=>n+(i<blanks?1:-1)*area(q),0);
   const flat=B.rigPieces(m,0);

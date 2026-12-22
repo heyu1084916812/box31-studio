@@ -13,6 +13,7 @@ $test=@'
    d=app.activeDocument;
    var art=d.activeLayer,shape=art.pathItems.rectangle(50,50,20,20),original=shape.left;
    var ref=d.artboards[0].artboardRect[0]+data[0].margin*72/25.4;
+   var refTop=d.artboards[0].artboardRect[1]-data[0].topMargin*72/25.4;
    function checkCapture(action,v){
      var capture=Box31Host.capture('auto',v.w,v.h,action,'image-test');
      ok(capture);
@@ -27,13 +28,13 @@ $test=@'
      if(Box31Host.update(data[i],'sync-test')!=='OK:linked')throw Error('capture link lost');
      log.push((+new Date()-start)+' ms');
      var b=d.artboards[0].artboardRect,cut=d.layers.getByName('盒型工作台 · 刀线');
-     if(!cut.locked||Math.abs(b[0]+data[i].margin*72/25.4-ref)>.01||
+     if(!cut.locked||Math.abs(b[1]-data[i].topMargin*72/25.4-refTop)>.01||Math.abs(b[0]+data[i].margin*72/25.4-ref)>.01||
         Math.abs((b[2]-b[0])*25.4/72-data[i].w-2*data[i].margin)>.01||
         art.pageItems.length!==1||shape.left!==original||d.textFrames.length!==data[i].labels.length||
         d.activeLayer!==art)throw Error([cut.locked, b, ref, data[i].margin, data[i].w,art.pageItems.length,shape.left,d.textFrames.length,data[i].labels.length,d.activeLayer.name,art.name].join('|'));
      if(d.pathItems.length!==1+data[i].list.length+data[i].windows.length-countWindows(data[i]))throw Error('paths');
    }
-   var unit=72/25.4,top=b[1]-data[3].margin*unit;
+   var unit=72/25.4,top=b[1]-data[3].topMargin*unit;
    function block(parent,x,w){
      var obj=parent.pathItems.rectangle(top-130*unit,ref+x*unit,w*unit,8*unit);
      obj.stroked=false;obj.filled=true;

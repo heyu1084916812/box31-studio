@@ -23,7 +23,7 @@ var Box31Host = (function () {
         var doc=null,layers={},oldRect=null,committed=false;
         function removeLayer(ly){ly.locked=false;ly.remove();}
         try{
-            var margin=data.margin||15,w=data.w+2*margin,h=data.h+2*margin;
+            var margin=data.margin||15,top=data.topMargin||margin,w=data.w+2*margin,h=data.h+top+(data.bottom||margin);
             if(!(w>0 && h>0 && w<5500 && h<5500))throw Error('展开尺寸超出可用范围。');
             var art,rect,entry,idx,follow=false;
             if(previous){
@@ -42,7 +42,8 @@ var Box31Host = (function () {
                 }
                 // Anchor the cut, including when changing bleed or dimensions.
                 var offset=(previous.margin-margin)*mm;
-                rect=[bounds[0]+offset,bounds[1]-offset,bounds[0]+offset+w*mm,bounds[1]-offset-h*mm];
+                var offsetY=(top-previous.top)*mm;
+                rect=[bounds[0]+offset,bounds[1]+offsetY,bounds[0]+offset+w*mm,bounds[1]+offsetY-h*mm];
                 oldRect=bounds;
             }else{
                 var preset = new DocumentPreset();preset.units=RulerUnits.Millimeters;preset.width=w*mm;preset.height=h*mm;preset.colorMode=DocumentColorSpace.RGB;
@@ -50,7 +51,7 @@ var Box31Host = (function () {
                 rect=doc.artboards[0].artboardRect;
                 art=doc.layers[0];art.name='图稿';
             }
-            function xy(q){return [rect[0]+(margin+q[0])*mm,rect[1]-(margin+q[1])*mm];}
+            function xy(q){return [rect[0]+(margin+q[0])*mm,rect[1]-(top+q[1])*mm];}
             var fold=doc.layers.add(),cut=doc.layers.add();cut.name=cutName;fold.name=creaseName;
             layers.cut=cut;layers.crease=fold;var names={halfcut:'盒型工作台 · 半穿',perf:'盒型工作台 · 齿刀',seal:sealName,dimension:dimName,bleed:bleedName};
             if(data.registration){
@@ -81,14 +82,25 @@ var Box31Host = (function () {
                     p=path.pathPoints[k];p.leftDirection=xy(pt[1]);p.rightDirection=xy(pt[2]);
                 }
             }
+            function firstFont(names){
+                for(var i=0;i<names.length;i++)try{return app.textFonts.getByName(names[i]);}catch(ignore){}
+                return null;
+            }
+            var regular=firstFont(['MicrosoftYaHei','SimHei','PingFangSC-Regular','SourceHanSansCN-Regular']);
+            var bold=firstFont(['MicrosoftYaHei-Bold','SimHei','PingFangSC-Semibold','SourceHanSansCN-Bold'])||regular;
             for(var n=0;data.labels&&n<data.labels.length;n++){
                 var label=data.labels[n],text=layers.dimension.textFrames.add(),at=xy(label.at);
                 text.contents=label.text;
-                text.textRange.characterAttributes.size=label.size;
-                text.textRange.characterAttributes.fillColor=inks.dimension;
+                var attr=text.textRange.characterAttributes,font=label.role==='header'?bold:regular;
+                if(font)attr.textFont=font;
+                attr.size=label.size;
+                var hex=label.color;
+                attr.fillColor=hex?color(parseInt(hex.substr(1,2),16),parseInt(hex.substr(3,2),16),parseInt(hex.substr(5,2),16)):inks.dimension;
+                if(label.maxWidth && text.width>label.maxWidth*mm)
+                    attr.horizontalScale=100*label.maxWidth*mm/text.width;
                 if(label.vertical)text.rotate(90);
                 var b=text.geometricBounds;
-                text.translate(at[0]-(b[0]+b[2])/2,at[1]-(b[1]+b[3])/2);
+                text.translate(at[0]-(label.align==='left'?b[0]:(b[0]+b[2])/2),at[1]-(b[1]+b[3])/2);
             }
             var items=[];
             for(var kind in layers){
@@ -106,7 +118,7 @@ var Box31Host = (function () {
                 doc.activeLayer=art;doc.selection=null;
                 if(session)release(session.id);
             }
-            if(id)session={id:id,doc:doc,items:items,margin:margin,rect:rect,art:art};
+            if(id)session={id:id,doc:doc,items:items,margin:margin,top:top,rect:rect,art:art};
             app.redraw();
             if(follow)return 'OK:linked';
             return previous?'OK:已同步':'OK:已新建刀模文档，请在「图稿」层设计。';

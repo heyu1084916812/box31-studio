@@ -187,9 +187,7 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     assert(await page.evaluate(() => sheet.atlas.width > 3000));
     await page.selectOption('#quality', '3000');
     await page.selectOption('#opt-hzkc', '0');
-    await page.selectOption('#method', { index: 6 });
-    assert.equal(await page.inputValue('#region'),'auto');
-    assert.equal(await page.getAttribute('#pickBox','aria-pressed'),'true');
+    assert.equal(await page.inputValue('#method'),'无工艺');
     const boxDrag=async(x1,y1,x2,y2)=>{
       const rect=await page.locator('#plan').boundingBox();
       await page.mouse.move(rect.x+rect.width*x1,rect.y+rect.height*y1);
@@ -199,7 +197,23 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       await wait();
     };
     await page.keyboard.down('Control');
+    const startRect=await page.locator('#plan').boundingBox();
+    await page.mouse.move(startRect.x+180,startRect.y+210);
+    await page.mouse.down();
+    await page.mouse.move(startRect.x+260,startRect.y+330);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.equal(await page.inputValue('#method'),'无工艺');
+    await boxDrag(.2,.4,.2,.4);
+    assert.equal(await page.inputValue('#method'),'无工艺');
     await boxDrag(.128,.375,.37,.483);
+    assert.equal(await page.inputValue('#method'),'烫金');
+    assert.equal(await page.inputValue('#region'),'auto');
+    assert.equal(await page.getAttribute('#pickBox','aria-pressed'),'false');
+    assert.equal(await page.locator('.finishLayer').count(),1);
+    assert(await page.evaluate(()=>sheet.effect?.selections.values().next().value?.count>0));
+    await page.selectOption('#method',{index:6});
+    await wait();
     const count=()=>page.evaluate(()=>sheet.effect?.selections.values().next().value?.count||0);
     const selected=await count();
     assert(selected>0,'front logo not detected');
@@ -342,6 +356,10 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     // The second mask overlaps the first. Removing a region must reveal the
     // first finish and leave white on the independently exported second plate.
     await page.click('#addFinish');
+    assert.equal(await page.getAttribute('#pickBox','aria-pressed'),'false');
+    await boxDrag(.13,.37,.34,.47);
+    assert.match(await page.innerText('#boxCount'),/尚未框选/);
+    await page.click('#fit2d');
     await page.selectOption('#method',{index:2});
     await page.selectOption('#region','mask');
     await page.setInputFiles('#mask',{name:'silver.svg',mimeType:'image/svg+xml',

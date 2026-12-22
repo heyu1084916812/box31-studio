@@ -9,7 +9,7 @@
     halfcut: { color: '#b25b16', width: 1.2, dash: [6, 2, 1, 2] },
     perf: { color: '#008076', width: 1.2, dash: [3, 2] },
     bleed: { color: '#008566', width: 1, dash: [7, 3, 1, 3] },
-    dimension: { color: '#64748b', width: 0.65, dash: [] },
+    dimension: { color: '#23569d', width: 0.85, dash: [] },
   };
   const point = (a) => [a, a, a];
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -107,28 +107,187 @@
     return paths;
   }
 
-  function dimensions(m, bleed, unit = pt) {
-    const list = [], labels = [], gap = bleed + 18 * unit;
-    function measure(x, y, len, vertical = false) {
-      const xy = (u, v) => vertical ? [x + v, y - u] : [x + u, y + v];
-      const line = (a, b) => list.push({ type: 'dimension', closed: false, ps: [point(a), point(b)] });
-      const text = B.fmt(len) + ' mm', size = Math.min(10, len / (unit * (text.length * 0.56 + 2)));
-      const half = (text.length * 0.28 + 0.6) * size * unit;
-      line(xy(0, 0), xy(len / 2 - half, 0));
-      line(xy(len / 2 + half, 0), xy(len, 0));
-      for (const u of [0, len]) {
-        line(xy(u, -4 * unit), xy(u, 4 * unit));
-        line(xy(u - 2 * unit, 2 * unit), xy(u + 2 * unit, -2 * unit));
+  // Sheet coordinates are millimetres. Shared measurements feed the canvas,
+  // Illustrator point text and SVG, including the actual trimmed last panel.
+  function sheetInfo(m,{productName='',bleed=0}={}){
+    const p=m.p, t=p?.slian, style=p && B.currentStyle(p);
+    const lock=t===1 && [2,5,6].includes(p.hegk) || t===2 && p.hegk3===2;
+    const name=(style ? B.families[t].name+' · '+style.label : m.title) +
+      (lock?' · '+B.options.csk[p.csk]:'');
+    const dims=m.printDims || m.dims;
+    const caption=m.product==='reference' || m.flatPlate || m.rig ? '展开尺寸' :
+      t===7?'袋宽 × 袋高':t===9?'口径 × 底径 × 高':t===10?'瓶径 × 瓶高 × 标高':'成盒尺寸';
+    const sizes=caption+'  '+dims.map(B.fmt).join(' × ')+' mm';
+    const info=[];
+    const note=(key,title,n=p[key])=>info.push({key,text:title+' '+B.fmt(n)});
+    if(p){
+      const stock=B.stockOf(p);
+      note(stock.key,stock.key==='filmGauge'?'膜厚':'纸厚');
+      if(t===0)note('bjhd','背脊');
+      if(t>=1 && t<=4)note('zkkd2','粘口');
+      if(t===5)note('zkkd','粘口');
+      if(t===1 || (t===2 && p.hegk3<5) || (t===4 && !p.zdhxin)){
+        note('gsgd','盖舌高');
+        note('gsbg','舌角 R',Math.min(p.gsbg,p.gsgd/2));
       }
-      labels.push({ at: xy(len / 2, 0), text, vertical, size });
+      if([1,2,4].includes(t))note('zsjg','防尘翼高',p.hzkd2/2+p.zsjg);
+      const tab=t===0 && p.fjhxin>=8 && p.fjhxin<=15 || t===2 && p.hegk3>=5 ||
+        t===3 && p.stkxin>=2 && p.stkxin<=6;
+      if(lock || tab){
+        note('cskd','插舌宽');note('csgd','插舌高');
+        note('ckkdd','插孔宽',p.cskd+p.ckkdd);
+        if(lock)note('ckgd','插孔高');
+      }
+      if(t===3 && p.stkxin<7){note('stkd','提孔宽');note('stgd','提孔高');}
+      if(t===5)note('kckd','开槽');
+      if(t===6 && m.wrap){
+        const [wing,end]=m.wrap.ends.map(f=>Math.abs(f.tip-f.root));
+        note('endDepth','端墙',end);note('wingDepth','副摇盖',wing);
+      }else if(t>=6 && t<=8){
+        const names={glue:'糊口',slot:'槽宽',overlap:'搭接',seal:'封边',gusset:'折底',
+          tear:'撕口距顶',finWidth:'中封宽',doubleCut:'双刀位',holeY:'孔顶距边',zipY:'拉链距顶',
+          zipW:'拉链宽',bagRadius:'袋角 R',clearance:'单边间隙',sheetGap:'刀模间距',
+          sleeveTab:'外套粘口',doorGap:'门缝',tieWidth:'丝带孔宽',thumbRadius:'指扣 R',
+          cordD:'绳孔直径',flapDrop:'前襟高',beltWidth:'腰封宽',collarRise:'围条露高'};
+        for(const key of B.catalogFields(p).flat()){
+          if(key==='lidDrop')note(key,'盖深',p[key]||m.kit.sheets[1].depth);
+          if(names[key] && p[key]>0)note(key,names[key]);
+        }
+      }
+      if(t===9)note('lap','搭接');
+      if(t===10){note('fromBase','离底');note('labelGap','标间距');}
+      if(t===11)note('bandTab','粘口');
+      if(m.windowCut && !p.customWindow){
+        const [l,a,r,b]=B.bounds([m.windowCut]);
+        const keys=t===7?['bagWinW','bagWinH']:t===8?['kitWinW','kitWinH']:['kccd4','kcgd4'];
+        note(keys[0],'窗宽',r-l);note(keys[1],'窗高',b-a);
+      }
     }
-    measure(0, -gap, m.w);
-    measure(-gap, m.h, m.h, true);
-    if (m.flatPlate || m.rig || m.product === 'cup' || m.product === 'label') return { list, labels };
-    for (let i = 1; i < Math.min(m.xs.length, 3); i++)
-      measure(m.xs[i - 1], m.h + gap, m.xs[i] - m.xs[i - 1]);
-    if (!m.product || m.plate) measure(m.w + gap, m.ys[1], m.ys[1] - m.ys[0], true);
-    return { list, labels };
+    if(bleed)note('bleedMM','出血',bleed);
+    const date=new Date();
+    const day=[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+    return {name,sizes,info,day,product:productName.replace(/[\u0000-\u001f]/g,' ').trim()||'________'};
+  }
+  function dimensions(m,bleed=0,unit,options={}){
+    const screen=!!unit;
+    unit=unit||pt;
+    const em=screen ? 11*unit : Math.max(4,m.w/75,m.h/48);
+    const size=em/unit, gap=bleed+1.18*em;
+    const list=[],labels=[];
+    const line=(a,b,key)=>list.push({type:'dimension',key,closed:false,ps:[point(a),point(b)]});
+    const textWidth=text=>Array.from(text).reduce((n,c)=>n+(c.charCodeAt(0)>255?1.02:.59),0);
+    const p=m.p,t=p?.slian, keys=p?B.dimensionKeys(t,p):[];
+    const [L,W,H]=keys;
+    function chain(vertical,side,segments,total=false){
+      const extent=vertical?m.h:m.w;
+      const xy=(u,v)=>vertical?[side>0?m.w+v:-v,u]:[u,side>0?m.h+v:-v];
+      const items=[];
+      for(const [a,b,key] of segments){
+        const len=b-a;
+        if(!(len>.001) || a<-.001 || b>extent+.001)continue;
+        const mid=(a+b)/2;
+        const text=B.fmt(len)+(total?' mm':'');
+        const half=(textWidth(text)/2+.22)*em;
+        items.push({a,b,key,mid,text,half});
+      }
+      // Reserve room at full type size. Move a short span's label outward
+      // instead of making its type smaller than the other dimensions.
+      let end=-em;
+      for(const item of items){
+        item.pos=Math.max(item.mid,end+item.half);
+        end=item.pos+item.half;
+      }
+      end=extent+em;
+      for(const item of items.slice().reverse()){
+        item.pos=Math.min(item.pos,end-item.half);
+        end=item.pos-item.half;
+      }
+      const compact=end < -em*1.2;
+      const ticks=new Set();
+      for(const {a,b,key,mid,text,half,pos} of items){
+        const tick=Math.min(.22*em,(b-a)*.19);
+        for(const u of [a,b]){
+          if(!ticks.has(u)){
+            line(xy(u,bleed+.18*em),xy(u,gap+.34*em),key);
+            ticks.add(u);
+          }
+        }
+        line(xy(a,gap),xy(b,gap),key);
+        for(const d of [1,-1]){
+          const u=d>0?a:b;
+          for(const s of [-1,1])line(xy(u,gap),xy(u+tick*d,gap+s*tick*.55),key);
+        }
+        if(compact && !total && b-a<2*half)continue;
+        const center=compact?mid:pos;
+        if(Math.abs(center-mid)>.01)line(xy(mid,gap),xy(center,gap+.45*em),key);
+        labels.push({at:xy(center,gap+em),text,vertical,size,key,role:total?'total':'part'});
+      }
+    }
+    chain(false,-1,[[0,m.w]],true);
+    chain(true,-1,[[0,m.h]],true);
+    const xs=m.xs||[],ys=m.ys||[];
+    const spans=(v,k)=>v.slice(1).map((b,i)=>[v[i],b,k[i]]);
+    if(!m.flatPlate && !m.rig && p){
+      if(t>=1 && t<=6 && !m.wrap || t===11){
+        const edges=[...new Set([0,...xs.filter(x=>x>0 && x<m.w-.001),m.w])];
+        const glue=t===5?'zkkd':t===6?'glue':'zkkd2';
+        const names=t===11?[W,H,W,H,'bandTab']:
+          t===6 && !xs[0]?[L,W,L,W,glue]:[glue,L,W,L,W];
+        chain(false,1,spans(edges,names));
+        const [a,b]=ys, top=m.lids?.find(q=>q.sign<0),bottom=m.lids?.find(q=>q.sign>0);
+        const body=t===11?L:H;
+        const vertical=[[a,b,body]];
+        if(top && top.end>0 && top.end<a && !top.header && !top.catches)
+          vertical.unshift([0,top.end,'gsgd'],[top.end,a,W]);
+        else vertical.unshift([0,a]);
+        if(bottom && bottom.end>b && bottom.end<m.h && !bottom.catches)
+          vertical.push([b,bottom.end,W],[bottom.end,m.h,'gsgd']);
+        else vertical.push([b,m.h]);
+        chain(true,1,vertical);
+      }else if(t===0){
+        chain(false,1,[[xs[0],xs[1],L]]);
+        const hasTab=p.fjhxin>=8 && p.fjhxin<=15 && ys[0]>p.csgd;
+        chain(true,1,hasTab ? spans([0,p.csgd,...ys],['csgd',H,W,H,W,H]) :
+          spans([0,...ys],[H,W,H,W,H]));
+      }else if(t===7 || t===8 || m.wrap){
+        chain(false,1,[[xs[0],xs[1],L]]);
+        chain(true,1,[[ys[0],ys[1],W]]);
+      }
+    }
+    if(screen)return {list,labels};
+    const {name,sizes,info,day,product}=sheetInfo(m,{...options,bleed});
+    const bottom=16+bleed+3.15*em;
+    const margin=Math.max(bottom,(44*em-m.w)/2+16);
+    const left=16-margin, available=m.w-2*left;
+    const col=available*.33, head=1.29*em;
+    const title=(at,text,height,maxWidth,role='header',color='#18243a')=>
+      labels.push({at,text,role,align:'left',size:height/pt,maxWidth,color});
+    const lines=[];
+    let row='';
+    for(const {text} of info){
+      if(row && textWidth(row+'   '+text)*em>available){lines.push(row);row='';}
+      row+=(row?'   ':'')+text;
+    }
+    if(row)lines.push(row);
+    const topMargin=bottom+em*(6.4+lines.length*1.45);
+    let y=-topMargin+16+head;
+    title([left,y],'产品名称  '+product,head,col-em);
+    title([left+col,y],'盒型  '+name,head,available-col);
+    y+=1.72*em;
+    title([left,y],day,head,col-em);
+    title([left+col,y],sizes,head,available-col);
+    for(const text of lines)title([left,y+=1.5*em],text,em,available,'spec');
+    y+=1.55*em;
+    const types=new Set(m.list.map(item=>item.type));
+    if(bleed)types.add('bleed');
+    types.add('dimension');
+    const legend={cut:'裁切线',crease:'压痕线',halfcut:'半穿线',perf:'齿刀线',seal:'热封线',bleed:'出血线',dimension:'尺寸 · mm'};
+    let x=left;
+    for(const type of Object.keys(legend))if(types.has(type)){
+      title([x,y],legend[type],em,5.8*em,'legend',pens[type].color);
+      x+=5.45*em;
+    }
+    return {list,labels,margin,topMargin,bottom};
   }
   // Local, fixed-size reference plates contain numeric geometry only.
   // Never interpret imported data as SVG markup, scripts or fold instructions.
@@ -147,8 +306,10 @@
     return {group,title,list,w,h,product:'reference',xs:[],dims:[+B.fmt(w),+B.fmt(h)]};
   }
   B.referenceSheet = referenceSheet;
-  function drawing(m, { dims = true, bleed = 0 } = {}) {
-    const { list, labels } = dims ? dimensions(m, bleed) : { list: [], labels: [] };
+  function drawing(m, options = {}) {
+    const { dims=true,bleed=0 }=options;
+    const {list,labels,margin=15+bleed+pt,topMargin=margin,bottom=margin}=
+      dims ? dimensions(m,bleed,null,options) : {list:[],labels:[]};
     const windows = B.windowPaths(m);
     for (const it of m.list) {
       const { type, ps, closed } = it;
@@ -160,30 +321,32 @@
       }
     }
     list.push(...bleeds(m, bleed));
-    const margin = 15 + bleed + (dims ? 30 * pt : pt);
-    return { w: m.w, h: m.h, margin, list, labels, pens, windows,
+    return { w:m.w,h:m.h,margin,topMargin,bottom,list,labels,pens,windows,
       registration: m.product==='reference' ? null : B.registration(m) };
   }
   function drawingSVG(m, options) {
-    const { w, h, margin, list, labels } = drawing(m, options);
-    const fmt = B.fmt, width = fmt(w + 2 * margin), height = fmt(h + 2 * margin);
+    const { w,h,margin,topMargin,bottom,list,labels } = drawing(m, options);
+    const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const fmt = B.fmt, width = fmt(w + 2 * margin), height = fmt(h + topMargin + bottom);
     const groups = Object.entries({...pens,window:pens.cut}).map(([type, pen]) => {
       const paths = list.filter((it) => (it.opening?'window':it.type) === type);
       if (!paths.length) return '';
       const dash = pen.dash.length ? ' stroke-dasharray="' + pen.dash.map((v) => v * pt).join(' ') + '"' : '';
       const lines = paths.map((it, i) => `<path id="${type}_${i+1}" d="${B.path(it)}"/>`);
-      if (type === 'dimension') for (const { at, text, size, vertical } of labels) {
-        lines.push(`<text transform="translate(${at.map(fmt).join(' ')}) rotate(${vertical ? -90 : 0})" text-anchor="middle" dy="0.35em" font-family="Arial" font-size="${size * pt}" stroke="none" fill="${pen.color}">${text}</text>`);
+      if (type==='dimension') for (const {at,text,size,vertical,align,color,maxWidth,role} of labels) {
+        const estimated=Array.from(text).reduce((n,c)=>n+(c.charCodeAt(0)>255?1.02:.59),0)*size*pt;
+        const fit=maxWidth && estimated>maxWidth ? ' textLength="'+fmt(maxWidth)+'" lengthAdjust="spacingAndGlyphs"' : '';
+        lines.push(`<text xml:space="preserve" transform="translate(${at.map(fmt).join(' ')}) rotate(${vertical?-90:0})" text-anchor="${align?'start':'middle'}" dy="0.35em" font-family="Microsoft YaHei,Arial,sans-serif" font-weight="${role==='header'?700:500}" font-size="${size*pt}" stroke="none" fill="${color||pen.color}"${fit}>${escape(text)}</text>`);
       }
       return `<g id="LAYER_${type.toUpperCase()}" stroke="${pen.color}" stroke-width="${pen.width * pt}"${dash}>\n${lines.join('\n')}\n</g>`;
     });
     return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="${fmt(-margin)} ${fmt(-margin)} ${width} ${height}" fill="none" overflow="visible">
-<title>${m.title || B.options.slian[m.p.slian]} ${(m.printDims || m.dims).join(' × ')} mm</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="${fmt(-margin)} ${fmt(-topMargin)} ${width} ${height}" fill="none" overflow="visible">
+<title>${escape(m.title || B.options.slian[m.p.slian])} ${(m.printDims || m.dims).join(' × ')} mm</title>
 <metadata>DESIGN_TEMPLATE · REQUIRES_MANUFACTURER_REVIEW</metadata>
 ${groups.join('\n')}
 <g id="LAYER_ARTWORK"/>
 </svg>`;
   }
-  Object.assign(B, { pens, bleeds, dimensions, drawing, drawingSVG });
+  Object.assign(B, { pens, bleeds, dimensions, sheetInfo, drawing, drawingSVG });
 })(globalThis.Box31);
