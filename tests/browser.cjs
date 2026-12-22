@@ -39,6 +39,8 @@ const { pathToFileURL } = require('url');
       await wait();
       await page.screenshot({ path: 'tests/results/' + name + '.png' });
     };
+    assert.equal(await page.evaluate(()=>Box31.families.some(f=>f.plates)),false,
+      'extension data parsed before opening the library');
     await snap('desktop');
     await page.setViewportSize({width:1250,height:585});
     await page.click('#sectionLinks [data-section="materials"]');
@@ -67,7 +69,13 @@ const { pathToFileURL } = require('url');
     await page.click('#sectionLinks [data-section="die"]');
     await page.setViewportSize({width:1500,height:930});
     await page.click('#library');
-    if (await page.isVisible('#toggleRefs')) {
+    const familyCount = await page.locator('#category option').count();
+    await page.click('#closeCatalog');
+    await page.click('#library');
+    assert.equal(await page.locator('#category option').count(), familyCount);
+    const embedded = await page.locator('#referenceData').evaluate(el=>el.textContent.length>2);
+    assert.equal(await page.isVisible('#toggleRefs'),embedded);
+    if (embedded) {
       const total=await page.locator('#referenceData').evaluate(el=>JSON.parse(el.textContent).length);
       await page.click('#toggleRefs');
       const names=await page.locator('#refCategories option').allTextContents();

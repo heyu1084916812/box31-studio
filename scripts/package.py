@@ -2,14 +2,36 @@ from pathlib import Path
 import hashlib, base64, re,zipfile
 root=Path(__file__).resolve().parents[1];panel=root/'panel';single=root/'盒型工作台.html'
 html=(panel/'index.html').read_text(encoding='utf8');hashes=[]
-def replace(m):
-    s=(panel/m[1]).read_text(encoding='utf8');assert '</script' not in s
-    hashes.append("'sha256-"+base64.b64encode(hashlib.sha256(s.encode('utf8')).digest()).decode()+"'")
-    return '<script>'+s+'</script>'
-html=re.sub(r'<script src="([\w.-]+)"></script>',replace,html)
-assert len(hashes)==17
-html=html.replace('default-src \'self\';',"default-src 'none'; script-src "+' '.join(hashes)+';')
-html=re.sub(r'<link rel="stylesheet" href="style.css"\s*/?>',lambda m:'<style>'+(panel/'style.css').read_text(encoding='utf8')+'</style>',html);assert '<style>' in html
+
+# index.html defines the loading order for both CEP and the offline build.
+# Only local assets below panel/ are allowed, once each.
+included = set()
+
+def inline_asset(match):
+    name = match['js'] or match['css']
+    path = (panel / name).resolve()
+    if not path.is_relative_to(panel) or name in included:
+        raise ValueError(f'Invalid or duplicate panel asset: {name}')
+    included.add(name)
+    source = path.read_text(encoding='utf8')
+    if match['css']:
+        if '</style' in source.lower():
+            raise ValueError(f'Cannot inline {name}')
+        return '<style>' + source + '</style>'
+    if '</script' in source.lower():
+        raise ValueError(f'Cannot inline {name}')
+    digest = base64.b64encode(hashlib.sha256(source.encode('utf8')).digest()).decode()
+    hashes.append(f"'sha256-{digest}'")
+    return '<script>' + source + '</script>'
+
+html = re.sub(
+    r'<script src="(?P<js>[\w./-]+\.js)"></script>|'
+    r'<link rel="stylesheet" href="(?P<css>[\w./-]+\.css)"\s*/?>',
+    inline_asset, html)
+assets = {p.relative_to(panel).as_posix() for p in panel.rglob('*') if p.suffix in {'.js', '.css'}}
+if included != assets or re.search(r'<script\s+[^>]*\bsrc=|<link\s+[^>]*stylesheet', html):
+    raise ValueError(f'Check panel/index.html asset links: {assets ^ included}')
+html = html.replace("default-src 'self';", "default-src 'none'; script-src " + ' '.join(hashes) + ';')
 # Optional local plates remain outside source control and executable code.
 refs = panel/'refs.json'
 if refs.is_file():

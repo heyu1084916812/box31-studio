@@ -1,0 +1,230 @@
+@media (min-width: 1550px) {
+  :root {
+    --side: 306px;
+  }
+  section {
+    padding: 23px 24px;
+  }
+  .pane-head,
+  .pane-foot {
+    padding: 0 28px;
+  }
+}
+@media (max-width: 1190px) {
+  :root {
+    --side: 256px;
+  }
+  .pane-head,
+  .pane-foot {
+    padding: 0 14px;
+  }
+  .pane-foot {
+    font-size: 11px;
+  }
+  section {
+    padding: 15px 16px;
+  }
+  .legend {
+    gap: 10px;
+  }
+  .legend span:before {
+    width: 15px;
+  }
+  header {
+    gap: 10px;
+    padding: 0 14px;
+  }
+  nav button {
+    min-width: 66px;
+  }
+  .history {
+    padding-left: 8px;
+  }
+  .actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 980px) {
+  #split,
+  .history {
+    display: none;
+  }
+  nav {
+    position: static;
+    transform: none;
+    margin-left: auto;
+  }
+  header {
+    height: 54px;
+  }
+  .actions .btn {
+    padding: 0 9px;
+  }
+  #precision {
+    display: none;
+  }
+  .pane-head {
+    height: 50px;
+  }
+  .pane-foot {
+    height: 45px;
+  }
+  #playbar {
+    gap: 9px;
+    padding: 0 12px;
+    height: 54px;
+  }
+  .support {
+    padding: 10px;
+  }
+  .host .btn {
+    margin-top: 9px;
+  }
+}
+@media (max-width: 760px) {
+  #load,
+  .brand h1 {
+    display: none;
+  }
+  .brand svg {
+    width: 27px;
+  }
+  nav button {
+    min-width: 55px;
+  }
+  header {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .btn {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #export i {
+    display: none;
+  }
+  footer {
+    padding: 0 12px;
+    gap: 10px;
+  }
+  #hostStatus {
+    display: none;
+  }
+  .pane-actions {
+    gap: 2px;
+  }
+  .hint {
+    font-size: 11px;
+  }
+}
+@media (max-width: 650px) {
+  main {
+    flex-direction: column-reverse;
+  }
+  aside {
+    border: 0;
+    border-top: 1px solid var(--line);
+    width: 100%;
+    display: block;
+    flex: 1;
+  }
+  .workspace {
+    flex: none;
+    height: 54%;
+    min-height: 210px;
+  }
+  section {
+    padding: 10px 15px 13px;
+  }
+  .fields {
+    margin-top: 7px;
+    gap: 7px 9px;
+  }
+  #library {
+    margin-top: 4px;
+    padding: 5px 9px;
+  }
+  #library strong,
+  #library small {
+    display: inline;
+  }
+  #library small {
+    margin-left: 8px;
+  }
+  #dieIcon svg {
+    height: 28px;
+  }
+  #stockNote {
+    font-size: 11px;
+  }
+  .pane-head {
+    height: 39px;
+  }
+  .pane-foot {
+    height: 36px;
+  }
+  footer {
+    display: none;
+  }
+  #playbar {
+    height: 46px;
+  }
+  #play {
+    width: 30px;
+    height: 30px;
+  }
+  #structure select {
+    font-size: 12px;
+  }
+  .pane-head h2 {
+    font-size: 13px;
+  }
+  #alert {
+    top: 34px;
+  }
+  .zoom button,
+  .view select {
+    min-height: 25px;
+    height: 25px;
+  }
+  .view i {
+    top: 5px;
+  }
+  body[data-mode='fold'] .workspace {
+    height: 57%;
+  }
+}
+@media (max-width: 440px) {
+  .brand {
+    display: none;
+  }
+  nav {
+    margin-left: 0;
+  }
+  #export span {
+    display: none;
+  }
+  #create svg {
+    display: none;
+  }
+  .hint i {
+    display: none;
+  }
+  #playbar {
+    gap: 6px;
+  }
+  #percent {
+    width: 38px;
+  }
+  #playbar input {
+    flex: 1;
+  }
+  .file {
+    margin-top: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

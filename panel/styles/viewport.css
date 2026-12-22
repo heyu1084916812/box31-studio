@@ -1,0 +1,205 @@
+body.focus3d[data-mode='fold'] aside {
+  display: none;
+}
+body.focus3d[data-mode='fold'] .workspace {
+  height: 100%;
+  flex: 1;
+}
+body.focus3d[data-mode='fold'] #full {
+  background: #dce8ff;
+  color: var(--blue);
+}
+.subnote {
+  margin: 9px 0 0;
+  color: var(--sub);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.sync {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  margin-top: 12px;
+  cursor: pointer;
+}
+.sync input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+#syncState[data-live='true'] {
+  color: #146748;
+}
+.fields label:focus-within {
+  color: #294cf0;
+}
+.inspect {
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 95%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  padding: 4px 10px;
+  border: 1px solid #c9d5fd;
+  border-radius: 5px;
+  color: #2443bd;
+  background: #f0f4ffed;
+  font-weight: 600;
+  font-size: 12px;
+}
+#checkBottom {
+  font-size: 12px;
+  min-width: 0;
+  padding: 0 4px;
+  gap: 3px;
+}
+#checkBottom:after {
+  content: ' ↗';
+  font-size: 13px;
+}
+#checkBottom[aria-pressed='true']:after {
+  content: ' ↩';
+}
+@media (max-height: 620px) {
+  .inspect {
+    top: 0;
+    font-size: 11px;
+    padding: 1px 7px;
+  }
+}
+@media (max-width: 355px) {
+  #checkBottom:after {
+    display: none;
+  }
+  .pane-head {
+    padding: 0 9px;
+  }
+  .pane-head h2 {
+    font-size: 12px;
+  }
+  #checkBottom {
+    font-size: 11px;
+  }
+}
+
+#lockTools {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+#lockTools label {
+  grid-column: 1;
+  grid-row: 1;
+}
+#seeLock {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 34px;
+  font-size: 12px;
+  padding: 0 9px;
+  color: #2459dc;
+  background: #edf3ff;
+  border-color: transparent;
+}
+#seeLock:hover {
+  background: #dfeaff;
+}
+
+/* Keep orbit controls usable in the narrow Illustrator dock. */
+.orbitTools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+#fold .pane-foot {
+  gap: 8px;
+}
+#fold .hint {
+  white-space: nowrap;
+  gap: 0;
+}
+#fold .hint i {
+  margin-right: 6px;
+}
+#fold .rotHint {
+  white-space: pre;
+}
+#fold .pane-foot {
+  container-type: inline-size;
+}
+#fold .orbitTools {
+  margin-left: auto;
+}
+#fold .pane-actions {
+  flex-shrink: 0;
+}
+@container (max-width: 390px) {
+  #fold .rotHint {
+    display: none;
+  }
+}
+@container (max-width: 315px) {
+  #fold .hint {
+    display: none;
+  }
+  #fold .orbitTools {
+    margin: 0 auto;
+    gap: 8px;
+  }
+}
+@media (max-width: 355px) {
+  #fold .pane-foot {
+    padding: 0 8px;
+  }
+  #fold .pane-actions button {
+    width: 26px;
+    padding: 0 5px;
+  }
+}
+@supports not (container-type: inline-size) {
+  #fold .hint {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .legend { flex-wrap: wrap; gap: 2px 8px; }
+  .legend span { gap: 4px; }
+  .legend span:before { width: 11px; }
+}
+
+#loadMask { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#quality { width: 102px; }
+#fold .orbitTools { display:flex; gap:6px; }
+@container (max-width: 490px) {
+  #fold .hint { display:none; }
+}
+#opt-bandH { font-size: 13px; padding: 0 4px; }
+#pickControls .row { margin-top: 10px; }
+#inkSample { width:14px; height:14px; border:1px solid #b1b9ca; border-radius:4px; }
+#plan.selecting { cursor:crosshair !important; }
+
+.studioLight { gap:10px; margin-top:14px; font-size:12px; color:var(--sub); }
+.studioLight input { flex:1; min-width:40px; width:60px; }
+.studioLight output { min-width:35px;text-align:right; }
+#model.rotating { cursor:move; }
+#orbitHint { margin-right:9px; }
+#fold .pane-head { flex-wrap:wrap; gap:4px; }
+#fold .pane-actions {gap:2px;}
+@media(max-width:420px) { #fold .pane-head h2 {display:none;} }
+
+#fold { container-type:inline-size; }
+#fold #objectMode { display:flex; align-items:center; gap:4px; width:auto; font-size:12px; white-space:nowrap; }
+@container (max-width: 490px) {
+  #objectMode span { display:none; }
+  #fold .pane-head { padding:0 9px; }
+}
+@container (max-width: 380px) {
+  #fold .pane-head h2 { display:none; }
+}

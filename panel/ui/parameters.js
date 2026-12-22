@@ -1,0 +1,266 @@
+window.Box31.ui.parameters = function (app) {
+  'use strict';
+  const { $, B, host, session } = app;
+  function groupParameters(t) {
+    $('basicGroup').hidden=!$('basic').childElementCount;
+    $('windowGroup').hidden=!$('opening').childElementCount;
+    $('basicHeading').textContent=$('basic').classList.contains('one') && t<6?'粘口':['背脊与齿扣','粘口与盖舌','粘口与盖舌','粘口与提手','粘口与内盖','粘口与箱盖',
+      '箱体与摇盖','热封与袋型','装配尺寸','杯身搭接','标签定位','封套粘口'][t] || '结构细节';
+    const sections=[
+      ['插舌与锁孔','cskd csgd csbj csjg ckkdd ckgd cskk4 skkd skgd scsjj csjj4 tskk tsbjj bxbk bxcj'],
+      ['扣底与搭接','tssl tsys tsbg zddx overlap'],
+      ['吊孔与提手','dkpy dkzj degd deng fjck fjcg stgdd tkbjj stcg4 stck4 styk4 skdx szpy tkbj4 tkcd4 tkdx4 tkgd4 hang holeY cordD'],
+      ['粘口与封盖','zkwj zkwj2 zkkd4 cggs cgjg cgks gsgd gsbg zsjc zssj xwsj slxw ngjg ngbj5 ngjd5 wgbj5 wgjd5 seamSide'],
+      ['翼盖与扣耳','ygbj ygjd ygzd ygbr kekd kebjj tsjg ycng ykkd endRadius wingRadius'],
+      ['撕口与拉链','llhd lckd tear zipper zipY zipW'],
+      ['排版与间距','sheetGap doubleCut'],
+    ];
+    const groups=new Map(),root=$('advanced');
+    for(const label of [...root.children]){
+      const key=label.querySelector('input,select').id.slice(4);
+      const title=sections.find(([,keys])=>keys.split(' ').includes(key))?.[0] || '成型细节';
+      if(!groups.has(title)){
+        const group=document.createElement('div'),heading=document.createElement('strong'),fields=document.createElement('div');
+        group.className='paramGroup';
+        heading.textContent=title;
+        fields.className='fields';
+        group.append(heading,fields);
+        root.append(group);
+        groups.set(title,fields);
+      }
+      groups.get(title).append(label);
+    }
+  }
+  function form() {
+    const p = session.params;
+    app.fields.identify();
+    app.drawing.invalidateNotes();
+    const t = p.slian,
+      key = B.styleKeys[t],
+      j = p[key];
+    for (const id of ['structure', 'dims', 'basic', 'advanced', 'wingFields', 'opening']) $(id).replaceChildren();
+    $('dust').hidden=true;
+    const open = t === 0 ? 'hzkc2' : t <= 2 ? 'hzkc' : t === 7 ? 'bagWindow' : '';
+    const fixed = t === 8 && [3, 4, 16].includes(j);
+    const cross = (t === 1 || t === 2) && p.windowShape === 3;
+    $('moveHint').hidden = !fixed && (!open || !p[open]);
+    $('customOpening').hidden = !host.active;
+    $('clearOpening').hidden = !p.customWindow;
+    $('openingStatus').textContent = p.customWindow
+      ? '已导入 '+p.customWindow.paths.length+' 条闭合轮廓。再次读取可更新。'
+      : '在 AI 的「开窗」层绘制闭合路径，支持复合路径和跨面开窗。';
+    if (p.customWindow || B.currentStyle(p).spec?.opening) {
+      $('moveHint').hidden = true;
+      app.fields.field('opening','windowFilm',null,true);
+    } else if (open) app.fields.field('opening', open, null, true);
+    if (!p.customWindow && (fixed || (open && p[open]))) {
+      app.fields.field('opening', 'windowShape', null, true);
+      if (t !== 1 && t !== 2) {
+        $('opt-windowShape').options[3].remove();
+        if (p.windowShape === 3) $('opt-windowShape').value = 2;
+      }
+      const sizes = fixed ? ['kitWinW', 'kitWinH'] : t === 7 ? ['bagWinW', 'bagWinH'] : ['kccd4', 'kcgd4'];
+      for (const k of [
+        ...sizes,
+        ...(!p.windowShape ? ['kcbg4'] : p.windowShape >= 2 ? ['waveDepth'] : []),
+        'windowFilm',
+        cross ? 'wrapWindow' : 'windowX',
+        'windowY',
+      ])
+        app.fields.field('opening', k);
+      $('moveHint').textContent = cross ? '拖动调整高度，跨角宽度控制侧窗。' : '在展开图拖动窗口，右、下为正。';
+    }
+    $('lockTools').querySelector('label')?.remove();
+    $('familyName').textContent = B.families[t].name;
+    $('styleName').textContent = B.currentStyle(p).label;
+    $('library').setAttribute(
+      'aria-label',
+      '更换结构：' + B.families[t].name + ' · ' + B.currentStyle(p).label,
+    );
+    if (!session.model || B.currentStyle(session.model.p) !== B.currentStyle(p)) $('dieIcon').replaceChildren();
+    app.fields.stockFields();
+    app.artwork.partControls();
+    if (t >= 1 && t <= 3) app.fields.field('structure', ['', 'schxin', 'kdhxin', 'sthxin'][t], null, true);
+    app.fields.syncStockFields();
+    const plate=B.currentStyle(p).sheet;
+    const spec=B.currentStyle(p).spec;
+    $('dims').classList.toggle('pouch', B.dimensionKeys(t,p).length===2);
+    $('sealKey').hidden = plate ? !plate.list.some(it=>it.type==='seal') : t !== 7;
+    $('creaseKey').hidden = plate ? !plate.list.some(it=>it.type==='crease') : (t === 7 && p.pouchStyle%3===0) || t===9 || t===10;
+    $('netHint').hidden = t < 6;
+    B.dimensionKeys(t, p).forEach((k, i) =>
+      app.fields.field('dims', k, plate ? (spec.bag!==undefined?['袋宽','袋高'][i]:B.labels[k]) : t===9 || t===10 ? B.labels[k] : (t === 7 ? ['袋宽', '袋高'] : ['长 L', '宽 W', '高 H'])[i]),
+    );
+    if (t >= 6) {
+      $('lockTools').hidden = true;
+      const [basic, advanced] = B.catalogFields(p);
+      $('extra').hidden=!advanced.length;
+      basic.forEach((k) => app.fields.field('basic', k, k==='seal' && p.pouchStyle===5 ? '上下封宽 K1' : null));
+      advanced.forEach((k) => app.fields.field('advanced', k, null, !!B.options[k]));
+      $('basic').classList.toggle('three', basic.length === 3);
+      $('basic').classList.toggle('one', basic.length === 1);
+      groupParameters(t);
+      app.fields.syncSizing();
+      return;
+    }
+    const basic = [
+      ['bjhd', 'ckkd', 'ckss'],
+      ['zkkd2', 'gsgd', 'gsbg'],
+      ['zkkd2', 'gsgd', 'gsbg'],
+      ['zkkd2', 'stkd', 'stgd'],
+      ['zkkd2', 'kckd5', 'ngjg5'],
+      ['zkkd', 'kckd', 'xgbc'],
+    ][t];
+    if (t===0 && [6,16].includes(j)) basic.pop();
+    if ((t===2 && j>=5) || (t===3 && j>=7)) basic.splice(1);
+    $('basic').classList.toggle('three',basic.length===3);
+    $('basic').classList.toggle('one',basic.length===1);
+    basic.forEach((k) => app.fields.field('basic', k));
+    const adv = [
+      [
+        'zjyj',
+        'kksl',
+        'zdsd',
+        'yssy',
+        'zssj',
+        'zsjc',
+        'stck4',
+        'stcg4',
+        'cskd',
+        'csgd',
+        'bxbk',
+        'scsjj',
+        'csjj4',
+        'llhd',
+        'lckd',
+        'zkkd4',
+        'hzkc2',
+      ],
+      [
+        'zkwj2',
+        'skkd',
+        'skgd',
+        'zkkd4',
+        'csk',
+        'cskd',
+        'csgd',
+        'ckgd',
+        'dkzj',
+        'degd',
+        'deng',
+        'fjck',
+        'fjcg',
+        'hzkc',
+      ],
+      [
+        'zkwj2',
+        'skkd',
+        'skgd',
+        'tssl',
+        'tsgdzd',
+        'tsgd',
+        'tsbg',
+        'tsys',
+        'zddx',
+        'zkkd4',
+        'cskd',
+        'csgd',
+        'ckgd',
+        'dkzj',
+        'degd',
+        'hzkc',
+      ],
+      [
+        'zkwj2',
+        'stgdd',
+        'tkbjj',
+        'kekd',
+        'kebjj',
+        'tsjg',
+        'tskk',
+        'tsys',
+        'tsbg',
+        'skdx',
+        'cskd',
+        'csgd',
+        'tssl',
+        'tsgdzd',
+        'tsgd',
+        'llhd',
+        'lckd',
+      ],
+      ['zkwj2', 'gsgd', 'gsbg', 'wgjd5', 'wgbj5', 'ngbj5','ngjd5', 'llhd', 'lckd'],
+      ['zkwj', 'xwsj', 'cgks', 'cggs', 'cgjg', 'slxw', 'kcys', 'stco', 'tkcd4', 'tkgd4', 'tkbj4', 'tkdx4'],
+    ][t];
+    const showLock = (t === 1 && [2, 5, 6].includes(j)) || (t === 2 && j === 2);
+    $('lockTools').hidden = !showLock;
+    if (showLock) {
+      app.fields.field('lockTools', 'csk');
+      if (adv.includes('csk')) adv.splice(adv.indexOf('csk'), 1);
+      adv.splice(adv.indexOf('ckgd') + 1, 0, 'ckkdd');
+      if (p.csk === 2) adv.push('cskk4');
+    }
+    if (!showLock && (t === 1 || (t === 2 && j < 5)))
+      for (const k of ['csk', 'csgd', 'cskd', 'ckgd']) if (adv.includes(k)) adv.splice(adv.indexOf(k), 1);
+    if ([2, 3].includes(t) && !p.tsgdzd) adv.splice(adv.indexOf('tsgd'), 1);
+    if (t === 0 && p.zdsd) adv.push('kkkd');
+    // V3.1 style indices. Only expose controls used by the selected closure.
+    const rules = [
+      { zjyj:![6,16].includes(j), kksl:![6,16].includes(j), zdsd:![6,16].includes(j),
+        kkkd:![6,16].includes(j), yssy:![2,4,7].includes(j),
+        stck4:j===3 || j>=12&&j<=15, stcg4:j===3 || j>=12&&j<=15,
+        cskd:j>=8&&j<=15, csgd:j>=8&&j<=15, bxbk:[10,11,14,15].includes(j),
+        scsjj:[9,11,13,15].includes(j), csjj4:[9,11,13,15].includes(j)&&!!p.scsjj,
+        llhd:j===7, lckd:j===7, zkkd4:j===1 },
+      { skgd:j!==7, zkkd4:j===1, dkzj:j>=3&&j<=6, degd:j>=3&&j<=6,
+        deng:j>=3&&j<=6, fjck:[4,6].includes(j), fjcg:[4,6].includes(j) },
+      { skkd:j<5, skgd:j<5, zkkd4:j===1||j>=5, dkzj:j===3||j===4, degd:j===3||j===4,
+        zddx:p.kdhxin>=4, tssl:p.kdhxin<4, tsys:p.kdhxin<4, tsbg:p.kdhxin<4 },
+      { stgdd:j!==7&&j!==8, tkbjj:j<5, kekd:j===0, tsjg:j===0, tskk:j<5, skdx:j>=5&&j<=8,
+        cskd:j>=2&&j<=6, csgd:j>=2&&j<=6, llhd:j===9, lckd:j===9, tssl:p.sthxin!==2, tsys:p.sthxin!==2, tsbg:p.sthxin!==2 },
+      { gsgd:j===0, gsbg:j===0, llhd:j===2, lckd:j===2 },
+      { xwsj:j%2===0, slxw:j%2===0, tkcd4:!!p.stco, tkgd4:!!p.stco,
+        tkbj4:!!p.stco, tkdx4:p.stco===2 },
+    ][t];
+    if (t===3 && p.sthxin===2) adv.push('zddx');
+    if ((t===0 && j>=8 && j<=15) || (t===2 && j>=5) || (t===3 && j>=2 && j<=6)) adv.push('ckkdd');
+    if ((t===2 && j===6) || (t===3 && [4,6].includes(j))) {
+      adv.push('scsjj');
+      if (p.scsjj) adv.push('csjj4');
+    }
+    if(t===1 || t===2 || t===4){
+      $('dust').hidden=false;
+      const relief=(t===1 && j===2) || (t===2 && [2,5].includes(j));
+      app.fields.field('wingFields','zsjg','翼高增减',!relief);
+      if(relief)app.fields.field('wingFields','ygbr','插锁避让');
+      if(t!==4 || j===0){
+        for(const k of ['zbbg','zbss','hbbg','hbss','ckkd3','ckjg3'])
+          if(!(t===2 && j>=5 && k==='ckjg3'))app.fields.field('wingFields',k);
+      }
+    }
+    if(t===3){
+      if(j!==7)adv.push('ygbj');
+      if(j===8)adv.push('ygzd');
+      if(j!==7 && j!==8)adv.push('ygjd');
+      if([1,2,3,5].includes(j))adv.push('ygbr');
+    }
+    if((t===2 && j>=5) || (t===3 && [3,4,5,6].includes(j)))adv.push('bxbk','bxcj');
+    if(t===0 && [10,11,14,15].includes(j))adv.push('bxcj');
+    if(showLock || (t===2 && j>=5) || (t===3 && j>=3 && j<=6) ||
+       (t===0 && j>=8 && j<=15))adv.splice(adv.indexOf('csgd')+1,0,'csbj');
+    for (const k of adv)
+      if (k in p && k!==open && rules[k]!==false)
+        app.fields.field(
+          'advanced',
+          k,
+          null,
+          (B.options[k] || []).some((v) => v.length > 6),
+        );
+    $('extra').hidden = !$('advanced').childElementCount && $('dust').hidden;
+    groupParameters(t);
+    app.fields.syncSizing();
+  }
+  return {
+    form,
+  };
+};
