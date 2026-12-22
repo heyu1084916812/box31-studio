@@ -71,3 +71,46 @@ console.log(
   count,
   'compatible die/stock combinations, manual override, auto sizing, geometry and history identities OK',
 );
+
+// Resize every V3.1 style without changing the requested dimensions.
+let sizedCount=0;
+for(let t=0;t<=5;t++)for(const style of B.families[t].styles){
+  for(const dims of [[80,60,85],[125,80,165],[190,110,214],[62,72,43],[45,33,52]]){
+    const p=B.selectStyle(B.defaults,style);
+    B.dimensionKeys(t).forEach((k,i)=>p[k]=dims[i]);
+    B.sizeToFit(B.fitStock(p));
+    assert.deepEqual(B.dimensionKeys(t).map(k=>p[k]),dims);
+    const m=B.sketch(p);
+    assert(B.outline(m).ratio>.1,style.id+' '+dims);
+    for(const stage of [0,.65,.86,1])
+      assert(B.pieces(m,stage).every(f=>f.poly.flat().every(Number.isFinite)));
+    sizedCount++;
+  }
+}
+const sized=B.sizeToFit({...B.defaults,slian:1,hzcd2:80,hegk:2});
+const double=B.selectStyle(sized,B.families[2].styles[6]);
+assert.equal(double.hzcd2,80);
+assert(double.cskd*6<=80);
+B.sizeToFit(B.changeValue(sized,'cskd',18),'cskd');
+B.sizeToFit(B.changeValue(sized,'hzcd2',150),'hzcd2');
+assert.equal(sized.cskd,18);
+assert.equal(B.sizeToFit({...sized,sizePins:{}}).cskd,37.5);
+console.log(sizedCount,'recommended cartons, outlines and poses OK');
+
+let catalogCases=0;
+for(let t=6;t<12;t++)for(const style of B.families[t].styles){
+  for(const scale of [.55,1,1.6]){
+    const p=B.selectStyle(B.defaults,style);
+    if(!B.canSize(p))continue;
+    for(const key of B.dimensionKeys(t,p))p[key]*=scale;
+    const before=B.dimensionKeys(t,p).map(key=>p[key]);
+    B.sizeToFit(B.fitStock(p));
+    assert.deepEqual(B.dimensionKeys(t,p).map(key=>p[key]),before);
+    assert.equal(B.checkNet(p),'',style.id+' '+scale);
+    const m=B.sketch(p);
+    assert(B.outline(m).ratio>.1,style.id+' '+scale);
+    assert(B.pieces(m,1).every(f=>f.poly.flat().every(Number.isFinite)));
+    catalogCases++;
+  }
+}
+console.log(catalogCases,'additional catalog sizing cases OK');

@@ -351,11 +351,17 @@ for (const slian of [0, 1, 2, 3, 4, 5]) {
       assert(near(first.distance * first.s, H / (2 * Math.tan((35 * Math.PI) / 360))), '35 degree gate');
       const at = (z) => first.center.map((x, i) => x + first.cam[i] * z + first.right[i] * 10);
       assert(first.toScreen(at(5))[0] > first.toScreen(at(-5))[0], 'missing perspective divide');
-      const ortho=B.camera(m,W,H,{...v,parallel:true},1);
-      assert(near(ortho.toScreen(at(80))[0],ortho.toScreen(at(-80))[0]),'parallel projection changed size');
-      assert(ortho.depth(at(80))<ortho.depth(at(-80)),'lost orthographic depth');
-      assert.equal(ortho.project(at(80))[2],1);
-      assert.equal(ortho.s,first.s);
+      let previous=Infinity;
+      for(const lens of [70,100,135,200]){
+        const long=B.camera(m,W,H,{...v,lens},1);
+        const crop=B.camera(m,W,H,{...v,lens},1,3);
+        const spread=long.toScreen(at(5))[0]-long.toScreen(at(-5))[0];
+        assert(spread>0 && spread<previous,'longer lens should reduce perspective');
+        assert(near(long.s,first.s) && near(long.focal,H*lens/24));
+        assert.equal(crop.distance,long.distance);
+        assert(near(crop.toScreen(at(5))[0]-crop.toScreen(at(-5))[0],3*spread));
+        previous=spread;
+      }
     }
     for (let i = 0; i <= 64; i++) {
       const t = i / 64,

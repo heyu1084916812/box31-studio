@@ -966,7 +966,7 @@
     const [yaw, pitch] = views[name] || views.iso;
     return { yaw, pitch };
   }
-  // One metric camera for the whole timeline. Fit a 35-degree gate to the shorter
+  // One metric camera for the whole timeline. Fit a fixed lens to the shorter
   // viewport dimension, so switching between a narrow dock and full screen cannot
   // change perspective. Zoom magnifies the image plane, never one axis or face.
   function camera(m, W, H, view, t, zoom = 1) {
@@ -990,12 +990,16 @@
     const right = local(worldRight),
       down = local(worldDown),
       cam = local(worldCam);
-    const gate = Math.min(W, H) / (2 * Math.tan((35 * pi) / 360));
-    const scale = (0.42 * Math.min(W, H)) / radius;
-    const distance = Math.max(gate / scale, (view.wide ? 2.35 : 1.12) * reach);
-    // A multi-blank layout may span ten times the assembled box. Use a
-    // longer lens for the product shot, keeping the same camera throughout.
-    const focal = (m.rig||m.flex||m.pillow||m.bandForm) && !view.wide ? scale * distance : gate;
+    // Same image scale at the pivot for every lens. The short side of the
+    // film gate is 24 mm. Keep the whole unfolding sweep in front of the eye.
+    const span = Math.min(W, H);
+    const gate = span / (2 * Math.tan((35 * pi) / 360));
+    const scale = (0.42 * span) / radius;
+    const safe = (view.wide ? 2.35 : 1.12) * reach;
+    const base = Math.max(gate / scale, safe);
+    const framing = (m.rig||m.flex||m.pillow||m.bandForm) && !view.wide ? scale : gate / base;
+    const focal = view.lens ? span * view.lens / 24 : framing * base;
+    const distance = view.lens ? Math.max(focal / framing, safe) : base;
     const s = (focal / distance) * zoom;
     const cx = W / 2 + (view.x || 0),
       cy = H / 2 + (view.y || 0);
@@ -1004,14 +1008,10 @@
     const px = view.panX || 0,
       py = view.panY || 0;
     const displacement = local(view.position || [0, 0, 0]);
-    // Orthographic rays are parallel. Depth still varies for hidden surfaces.
-    const parallel=!!view.parallel;
-    const eye = parallel ? mul(cam,distance) :
-      sub(add(add(mul(cam, distance), right, -px / s), down, -py / s), displacement);
-    const depth = q => 1-dot(add(sub(q,center),displacement),cam)/distance;
+    const eye = sub(add(add(mul(cam, distance), right, -px / s), down, -py / s), displacement);
     const project = (q) => {
       const p = add(sub(q, center), displacement),
-        w = parallel ? 1 : 1 - dot(p, cam) / distance;
+        w = 1 - dot(p, cam) / distance;
       return [dot(p, right) * s + px * (1 - w), dot(p, down) * s + py * (1 - w), w];
     };
     const toScreen = (q) => {
@@ -1020,7 +1020,7 @@
     };
     // For a perspective eye the sign depends on the plane's position as well
     // as its normal. The BSP walk and both sides of the paper use the same test.
-    const facing = (f) => parallel ? dot(f.n,cam) : dot(f.n, sub(eye, sub(f.o, center))) / distance;
+    const facing = (f) => dot(f.n, sub(eye, sub(f.o, center))) / distance;
     const lamp = ((view.lamp || 0) * pi) / 180;
     const axis = local([Math.cos(lamp), 0.32, Math.sin(lamp)]),
       up = local(Y);
@@ -1042,7 +1042,7 @@
     const cast = (q) => add(q, light, (ground + originY - dot(q, up)) / worldLight[1]);
     const reflection = (p, n) => {
       const offset = sub(p, center),
-        ray = parallel ? eye : sub(eye, offset);
+        ray = sub(eye, offset);
       const reflected = sub(mul(n, 2 * dot(n, ray)), ray);
       const len = Math.hypot(...ray);
       return [
@@ -1074,7 +1074,7 @@
       worldRight,
       worldDown,
       worldCam,
-      worldLight, light, half, ground, cast, silhouettes, eye, parallel, depth,
+      worldLight, light, half, ground, cast, silhouettes, eye,
       texture: view.texture ?? 1, roughness: view.roughness ?? .34, relief: view.relief ?? 1,
       reflection,
       focal: focal * zoom,
@@ -1124,13 +1124,13 @@
     fade.addColorStop(1, '#eef2f7');
     c.fillStyle = fade;
     c.fillRect(0, 0, W, H);
-    const horizon = f.parallel ? Infinity : cy - py + (f.focal * cam[1]) / (down[1] || 1e-7);
-    const plane = f.parallel ? -cam[1] : y - distance * cam[1] + (py / s) * down[1];
-    if (Math.abs(plane) < (f.parallel ? .045 : .001)) return;
+    const horizon = cy - py + (f.focal * cam[1]) / (down[1] || 1e-7);
+    const plane = y - distance * cam[1] + (py / s) * down[1];
+    if (Math.abs(plane) < 0.001) return;
     // Homogeneous clipping keeps lines finite even when the camera is level.
     const span = spacing * 130;
     const project = (x, z) => {
-      const w = f.parallel ? 1 : 1 - dot([x, y, z], cam) / distance;
+      const w = 1 - dot([x, y, z], cam) / distance;
       return [
         (cx - px) * w + px + s * (x * right[0] + z * right[2]),
         (cy - py) * w + py + s * dot([x, y, z], down),
@@ -1173,7 +1173,7 @@
   let shadowMask;
   function castShadow(c, W, H, frame) {
     const { ground, distance, worldCam, worldDown, py, s, cast, project, cx, cy } = frame;
-    if (frame.parallel ? worldCam[1]>=0 : ground <= distance * worldCam[1] - py * worldDown[1] / s) return;
+    if (ground <= distance * worldCam[1] - py * worldDown[1] / s) return;
     const scale = Math.min(1, 1200 / Math.max(W, H));
     if (!shadowMask) shadowMask = document.createElement('canvas');
     const w = Math.ceil(W * scale), h = Math.ceil(H * scale);

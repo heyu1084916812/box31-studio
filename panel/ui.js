@@ -40,7 +40,7 @@
     );
   }
   all('[data-icon]').forEach((el) => icon(el, el.dataset.icon));
-  let p = { ...B.defaults, slian: 1 },
+  let p = { ...B.defaults, slian: 1, autoSize:true },
     m,
     problem = '',
     mode = 'both',
@@ -48,7 +48,7 @@
     art = { patches: {}, enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
   const plan = { x: 0, y: 0, z: 1, lines: true, dims: true, bleed: 0 },
-    view = { ...B.preset('product'), parallel:true,grid:true,axes:true,position:[0,0,0],pivot:false, objectYaw:0, objectPitch:0, panX:0,panY:0, wide: false, z: 1, x: 0, y: 0 };
+    view = { ...B.preset('product'), lens:Number($('lens').value),grid:true,axes:true,position:[0,0,0],pivot:false, objectYaw:0, objectPitch:0, panX:0,panY:0, wide: false, z: 1, x: 0, y: 0 };
   let fitKey = null;
   const history = [],
     future = [];
@@ -151,7 +151,7 @@
   $('redo').onclick = () => travel(future, history);
   $('reset').onclick = () => {
     // Reset the editable structure, not a different stock/dimension group or the artwork.
-    const next = { ...p, customWindow:null },
+    const next = { ...p, customWindow:null, sizePins:{}, sized:{}, autoSize:true },
       stock = B.stockOf(p);
     for (const input of document.querySelectorAll('aside [id^="opt-"]')) {
       const key = input.id.slice(4);
@@ -226,7 +226,7 @@
         const value =
           input.tagName === 'SELECT'
             ? input.selectedOptions[0].textContent
-            : B.fmt(Number(input.value)) + (['scale','fillLevel'].includes(selected) ? ' %' : ' mm');
+            : B.fmt(Number(input.value)) + (['scale','fillLevel'].includes(selected) ? ' %' : ['zbss','hbss','ngjd5','wgjd5','ygjd'].includes(selected) ? '°' : ' mm');
         tag.textContent = label + ' · ' + (mark.used ? value : '当前样式未使用');
       }
     }
@@ -245,6 +245,38 @@
     $('checkBottom').setAttribute('aria-pressed', $('angle').value === 'under');
     $('checkBottom').title = $('angle').value === 'under' ? '返回产品视角' : '斜看盒底 · ' + phase;
   }
+  B.options.ygbr=['关闭','自动避让'];
+  B.tips.zsjg='防尘翼以盒宽的一半为基准，正数加长，负数缩短。';
+  B.tips.ygbr='防尘翼伸入插锁范围时，按舌宽和舌高让出缺口。';
+  function syncSizing(){
+    $('sizing').hidden=!B.canSize(p);
+    if($('sizing').hidden)return;
+    $('autoSize').checked=p.autoSize!==false;
+    for(const el of $('sizes').querySelectorAll('[id^="opt-"]')){
+      const key=el.id.slice(4);
+      if(document.activeElement!==el && !el.classList.contains('invalid'))el.value=p[key];
+      const pinned=!!p.sizePins?.[key] && p.autoSize!==false;
+      el.parentElement.classList.toggle('pinned',pinned);
+      el.title=pinned?'手动设置，改尺寸时保留。点「重新推荐」可恢复自动计算。':'';
+    }
+    if($('dust').hidden)return;
+    for(const key of ['zbss','hbss','zbbg','hbbg']){
+      const el=$('opt-'+key);
+      if(el)el.parentElement.hidden=p.hzkd2<31;
+    }
+    const height=p.hzkd2/2+p.zsjg;
+    $('dustHeight').textContent='翼高 '+B.fmt(height)+' mm';
+    const notch=height-(p.hzcd2-p.cskd)/2>1e-8;
+    $('wingNote').textContent='翼高 = 盒宽一半 + 增减量。'+
+      (p.hzkd2<31 && $('opt-zbss')?'窄翼的斜边角度与半径由刀模确定。':'')+(!$('opt-ygbr')?'':
+      !notch?'当前未伸入插锁范围。':!p.ygbr?'已关闭避让，可能与插锁干涉。':
+      '已避让插锁。舌宽决定缺口深度，舌高决定横向位置。');
+  }
+  $('autoSize').onchange=()=>{
+    const next={...p,autoSize:$('autoSize').checked};
+    applyParameters(B.sizeToFit(next));
+  };
+  $('fitSize').onclick=()=>applyParameters(B.sizeToFit({...p,autoSize:true,sizePins:{}}));
   function field(group, key, label, wide = false, source = p) {
     const lab = document.createElement('label');
     lab.textContent = label || custom[key] || B.labels[key] || key;
@@ -258,7 +290,7 @@
         el.add(new Option(name === '锁扣吊孔-无' ? '常规（无锁扣、吊孔）' : name, i)),
       );
       el.onchange = () => {
-        applyParameters(B.changeValue({ ...p }, key, Number(el.value)));
+        applyParameters(B.sizeToFit(B.changeValue({ ...p }, key, Number(el.value)),key));
         identify(key, true);
       };
     } else {
@@ -278,6 +310,8 @@
         (source === p && p.slian >= 6) || ['windowX', 'windowY', 'zzhd1', 'zzhd2', 'xgbc', 'xwsj', 'ckkdd', 'ckgd'].includes(key)
           ? 0.1
           : 1;
+      if(key==='zsjg')el.min=-3000;
+      if(source===p && p.slian<=5 && ['basic','advanced','wingFields'].includes(group))el.step=.1;
       if (key==='bandH') el.step=.001;
       if (source===p && B.currentStyle(p).sheet && B.dimensionKeys(p.slian,p).includes(key)) {
         el.classList.add('plateDimension');
@@ -311,7 +345,8 @@
           recorded = true;
         }
         if (source === p) {
-          B.changeValue(p, key, val);
+          B.sizeToFit(B.changeValue(p, key, val),key);
+          syncSizing();
           if (B.currentStyle(p).sheet && p.keepRatio) {
             for (const other of ['sheetWidth','sheetHeight'])
               if (key!==other && $('opt-'+other)) $('opt-'+other).value=p[other];
@@ -389,8 +424,8 @@
             ? '膜厚用于对合，底色和光泽仅影响 3D。'
             : '厚度参与结构计算，底色和光泽仅影响 3D。');
   }
-  $('stock').onchange = () => applyParameters(B.chooseStock(p, $('stock').value));
-  $('restoreGauge').onclick = () => applyParameters(B.chooseStock(p, B.stockOf(p).id));
+  $('stock').onchange = () => applyParameters(B.sizeToFit(B.chooseStock(p, $('stock').value),B.stockOf(p).key));
+  $('restoreGauge').onclick = () => applyParameters(B.sizeToFit(B.chooseStock(p, B.stockOf(p).id),B.stockOf(p).key));
   $('grain').onchange = () => applyParameters({ ...p, [B.stockOf(p).key + 'Grain']: $('grain').value });
   $('finish').onchange = () => applyParameters({ ...p, [B.stockOf(p).key + 'Finish']: $('finish').value });
   function form() {
@@ -398,7 +433,8 @@
     const t = p.slian,
       key = B.styleKeys[t],
       j = p[key];
-    for (const id of ['structure', 'dims', 'basic', 'advanced', 'opening']) $(id).replaceChildren();
+    for (const id of ['structure', 'dims', 'basic', 'advanced', 'wingFields', 'opening']) $(id).replaceChildren();
+    $('dust').hidden=true;
     const open = t === 0 ? 'hzkc2' : t <= 2 ? 'hzkc' : t === 7 ? 'bagWindow' : '';
     const fixed = t === 8 && [3, 4, 16].includes(j);
     const cross = (t === 1 || t === 2) && p.windowShape === 3;
@@ -443,7 +479,7 @@
     syncStockFields();
     const plate=B.currentStyle(p).sheet;
     const spec=B.currentStyle(p).spec;
-    $('dims').classList.toggle('pouch', t === 7 || (plate && !spec.xs));
+    $('dims').classList.toggle('pouch', B.dimensionKeys(t,p).length===2);
     $('sealKey').hidden = plate ? !plate.list.some(it=>it.type==='seal') : t !== 7;
     $('creaseKey').hidden = plate ? !plate.list.some(it=>it.type==='crease') : (t === 7 && p.pouchStyle%3===0) || t===9 || t===10;
     $('netHint').hidden = t < 6;
@@ -458,6 +494,7 @@
       advanced.forEach((k) => field('advanced', k, null, !!B.options[k]));
       $('basic').classList.toggle('three', basic.length === 3);
       $('basic').classList.toggle('one', basic.length === 1);
+      syncSizing();
       return;
     }
     const basic = [
@@ -497,12 +534,6 @@
         'zkwj2',
         'skkd',
         'skgd',
-        'ckkd3',
-        'ckjg3',
-        'zbbg',
-        'zbss',
-        'hbbg',
-        'hbss',
         'zkkd4',
         'csk',
         'cskd',
@@ -541,6 +572,8 @@
         'kebjj',
         'tsjg',
         'tskk',
+        'tsys',
+        'tsbg',
         'skdx',
         'cskd',
         'csgd',
@@ -550,7 +583,7 @@
         'llhd',
         'lckd',
       ],
-      ['zkwj2', 'gsgd', 'gsbg', 'zsjg', 'wgjd5', 'wgbj5', 'ngbj5', 'llhd', 'lckd'],
+      ['zkwj2', 'gsgd', 'gsbg', 'wgjd5', 'wgbj5', 'ngbj5','ngjd5', 'llhd', 'lckd'],
       ['zkwj', 'xwsj', 'cgks', 'cggs', 'cgjg', 'slxw', 'kcys', 'stco', 'tkcd4', 'tkgd4', 'tkbj4', 'tkdx4'],
     ][t];
     const showLock = (t === 1 && [2, 5, 6].includes(j)) || (t === 2 && j === 2);
@@ -578,7 +611,7 @@
       { skkd:j<5, skgd:j<5, zkkd4:j===1||j>=5, dkzj:j===3||j===4, degd:j===3||j===4,
         zddx:p.kdhxin>=4, tssl:p.kdhxin<4, tsys:p.kdhxin<4, tsbg:p.kdhxin<4 },
       { stgdd:j!==7&&j!==8, tkbjj:j<5, kekd:j===0, tsjg:j===0, tskk:j<5, skdx:j>=5&&j<=8,
-        cskd:j>=2&&j<=6, csgd:j>=2&&j<=6, llhd:j===9, lckd:j===9, tssl:p.sthxin!==2 },
+        cskd:j>=2&&j<=6, csgd:j>=2&&j<=6, llhd:j===9, lckd:j===9, tssl:p.sthxin!==2, tsys:p.sthxin!==2, tsbg:p.sthxin!==2 },
       { gsgd:j===0, gsbg:j===0, llhd:j===2, lckd:j===2 },
       { xwsj:j%2===0, slxw:j%2===0, tkcd4:!!p.stco, tkgd4:!!p.stco,
         tkbj4:!!p.stco, tkdx4:p.stco===2 },
@@ -589,6 +622,26 @@
       adv.push('scsjj');
       if (p.scsjj) adv.push('csjj4');
     }
+    if(t===1 || t===2 || t===4){
+      $('dust').hidden=false;
+      const relief=(t===1 && j===2) || (t===2 && [2,5].includes(j));
+      field('wingFields','zsjg','翼高增减',!relief);
+      if(relief)field('wingFields','ygbr','插锁避让');
+      if(t!==4 || j===0){
+        for(const k of ['zbbg','zbss','hbbg','hbss','ckkd3','ckjg3'])
+          if(!(t===2 && j>=5 && k==='ckjg3'))field('wingFields',k);
+      }
+    }
+    if(t===3){
+      if(j!==7)adv.push('ygbj');
+      if(j===8)adv.push('ygzd');
+      if(j!==7 && j!==8)adv.push('ygjd');
+      if([1,2,3,5].includes(j))adv.push('ygbr');
+    }
+    if((t===2 && j>=5) || (t===3 && [3,4,5,6].includes(j)))adv.push('bxbk','bxcj');
+    if(t===0 && [10,11,14,15].includes(j))adv.push('bxcj');
+    if(showLock || (t===2 && j>=5) || (t===3 && j>=3 && j<=6) ||
+       (t===0 && j>=8 && j<=15))adv.splice(adv.indexOf('csgd')+1,0,'csbj');
     for (const k of adv)
       if (k in p && k!==open && rules[k]!==false)
         field(
@@ -597,13 +650,22 @@
           null,
           (B.options[k] || []).some((v) => v.length > 6),
         );
-    $('extra').hidden = !$('advanced').childElementCount;
+    $('extra').hidden = !$('advanced').childElementCount && $('dust').hidden;
+    syncSizing();
   }
   function validate() {
     const t = p.slian,
       [l, w, h] = B.dimensionKeys(t, p).map((k) => p[k]),
       extra = p.scsjj ? p.csjj4 : 0;
     if (t >= 6) return B.checkNet(p);
+    if(t===1 || t===2 || t===4){
+      const wing=w/2+p.zsjg;
+      if(wing<=p.zzhd2 || wing>=l)
+        return '防尘翼高度须大于纸厚且小于盒长，请调整翼高增减或重新推荐。';
+    }
+    if(((t===2 && p.kdhxin<4) || (t===3 && p.sthxin!==2)) &&
+       l-(p.tsys || l===w?w/2:w)<=2*p.tsbg)
+      return '扣底凸舌没有足够空间，请调整凹舌样式、凹舌半径或增加盒长。';
     if (t === 0 && [9, 13].includes(p.fjhxin) && l < 4 * p.cskd + extra)
       return '两个插锁扣需要更长的盒身，请增加长度或改为单扣。';
     if (
@@ -836,20 +898,13 @@
     }
     c.setLineDash([]);
     if (mark) B.highlight(c, m, mark, s);
-    if(!$('process').hidden && picking) {
+    if(marquee){
       c.lineWidth=1.25/s;
       c.setLineDash([5/s,3/s]);
-      c.strokeStyle='#2459dc';
-      for(const box of activeBoxes()) c.strokeRect(...box);
-      if(picking==='erase'){
-        c.strokeStyle='#ba4236';
-        for(const box of currentFinish().skip)c.strokeRect(...box);
-      }
-      if(marquee){
-        c.fillStyle=picking==='erase'?'#ba42361c':'#2459dc18';
-        c.fillRect(...marquee);
-        c.strokeRect(...marquee);
-      }
+      c.strokeStyle=picking==='erase'?'#ba4236':'#2459dc';
+      c.fillStyle=picking==='erase'?'#ba42361c':'#2459dc18';
+      c.fillRect(...marquee);
+      c.strokeRect(...marquee);
     }
     c.restore();
     $('scale').textContent = Math.round(plan.z * 100) + '%';
@@ -917,7 +972,8 @@
     updateWarnings();
     schedule();
   };
-  $('fit2d').onclick = $('scale').onclick = $('plan').ondblclick = resetPlan;
+  $('fit2d').onclick = $('scale').onclick = resetPlan;
+  $('plan').ondblclick = e=>{if(!e.ctrlKey && !picking)resetPlan();};
   $('fit3d').onclick = $('model').ondblclick = resetView;
   for (const [id, k] of [
     ['dimensions', 'dims'],
@@ -952,10 +1008,8 @@
       $('spin').setAttribute('aria-pressed', 'false');
     }
   }
-  $('lens').onclick=()=>{
-    view.parallel=!view.parallel;
-    $('lens').textContent=view.parallel?'正交':'透视';
-    $('lens').setAttribute('aria-pressed',view.parallel);
+  $('lens').onchange=()=>{
+    view.lens=Number($('lens').value);
     if(view.wide&&fitKey)fitKey={};
     schedule();
   };
@@ -1095,7 +1149,17 @@
       };
       if(id==='model'&&!dolly&&!drag.pan&&!space&&!objectMode)
         drag.anchor={yaw:view.yaw,pitch:view.pitch,x:e.clientX,y:e.clientY};
-      if (id==='plan' && picking && !problem && m?.ready && !e.button && !e.shiftKey) {
+      const leftPlan=id==='plan' && !problem && m?.ready && !e.button && !e.shiftKey;
+      if(leftPlan && e.ctrlKey && !$('process').hidden && (!picking || picking==='color')){
+        const layer=currentFinish();
+        if(!picking)drag.restorePick='';
+        if((!picking && layer.removing) || !layer.boxes[$('region').value])pick('erase');
+        else if($('region').value==='pick' && !inkColor){
+          $('region').value='auto';
+          controls();
+        }else pick(boxTool());
+      }
+      if (leftPlan && picking) {
         const x=(e.clientX-area.left-plan.tx)/plan.s, y=(e.clientY-area.top-plan.ty)/plan.s;
         if(picking==='color') {
           const ctx=el.getContext('2d');
@@ -1175,7 +1239,7 @@
                 updateFinish();
               }
             }
-            pick(picking);
+            pick(drag.restorePick ?? picking);
           }
           drag = null;
           el.style.cursor = '';
@@ -1430,6 +1494,7 @@
     $('plan').classList.toggle('selecting',!!action);
     const layer=currentFinish(), n=activeBoxes().length;
     const enabled=!!layer.boxes[$('region').value],adding=action==='box'||action==='objects';
+    if(adding || action==='erase')layer.removing=action==='erase';
     $('pickBox').hidden=!enabled;
     $('pickBox').setAttribute('aria-pressed',adding);
     $('eraseFinish').setAttribute('aria-pressed',action==='erase');
@@ -1439,10 +1504,10 @@
     $('boxCount').parentElement.hidden=!enabled;
     $('boxCount').textContent=n?n+' 个选框':'尚未框选';
     $('undoBox').disabled=$('clearBoxes').disabled=!n;
-    $('pickHint').textContent=action==='erase'?'连续框选移除，Esc 退出。':
+    $('pickHint').textContent=action==='erase'?'Ctrl + 左键拖框移除，可连续操作。':
       action==='color'?'点击图稿取色，或改用自动框选。':
-      adding?'连续拖框，松手追加完整元素。Esc 退出。':
-      enabled?'点「框选添加」继续选择。':'';
+      adding?'Ctrl + 左键拖框添加，松手选中完整元素。':
+      enabled&&!layer.removing?'Ctrl + 左键拖框添加。':'Ctrl + 左键拖框移除。';
     schedule();
   }
   const finishFields=['method','region','words','typeface','emSize','letterX','letterY','roughness','relief','tolerance','inkScope'];

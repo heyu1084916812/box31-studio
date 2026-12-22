@@ -221,8 +221,12 @@
       if (t === 9) [next.cupTop, next.cupBase, next.cupHeight] = cups[j];
       if (t === 10) [next.jarD, next.jarH, next.labelH, next.fromBase] = jars[j];
     }
-    // Double safety catches need six tongue widths; disclose the exception in the picker.
-    if ((t === 2 && j === 6) || (t === 3 && [4, 6].includes(j))) {
+    // Keep dimensions entered in the editor. For stock templates without
+    // custom sizes the original double-catch preset still needs six tongues.
+    const double=(t===2 && j===6) || (t===3 && [4,6].includes(j));
+    if (!reset && (next.sized?.[B.dimensionKeys(t,next)[0]] || (double && next.autoSize)))
+      return B.sizeToFit(B.fitStock(next));
+    if (double && next.autoSize===undefined) {
       const min = 6 * next.cskd + (next.scsjj ? next.csjj4 : 0);
       if (next.hzcd2 < min) next.hzcd2 = Math.max(200, min);
     }

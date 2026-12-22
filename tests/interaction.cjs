@@ -59,6 +59,29 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert(await page.isHidden('#foldPhase'));
     assert.equal(await page.innerText('#checkBottom'), '下压穿舌');
     await page.click('summary');
+    assert(await page.isVisible('#opt-ygbr'));
+    await page.fill('#opt-hzcd2','75');
+    await page.fill('#opt-hzkd2','60');
+    assert.match(await page.innerText('#wingNote'),/已避让/);
+    await page.focus('#opt-zsjg');
+    await page.locator('#dust').scrollIntoViewIfNeeded();
+    await snap('dust-notched');
+    assert(await page.locator('#dustHeight').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await page.locator('#dims').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
+    await page.fill('#opt-zsjg','-5');
+    assert.match(await page.innerText('#wingNote'),/未伸入/);
+    await page.fill('#opt-hzkd2','70');
+    assert.equal(await page.inputValue('#opt-zsjg'),'-5');
+    assert.match(await page.innerText('#dustHeight'),/30 mm/);
+    assert.equal(await page.inputValue('#opt-zkkd2'),'17.5');
+    await page.click('#fitSize');
+    assert.equal(await page.inputValue('#opt-zsjg'),'0');
+    await page.uncheck('#autoSize');
+    await page.fill('#opt-hzkd2','80');
+    assert.equal(await page.inputValue('#opt-zkkd2'),'17.5');
+    await page.click('#reset');
+    await wait();
+    assert(await page.isChecked('#autoSize'));
     await page.focus('#opt-ckgd');
     await page.fill('#opt-ckgd', '4');
     await snap('inspectSlot');
@@ -471,12 +494,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       await wait();
     };
     assert(Number.isFinite(first.distance));
-    assert.equal(first.parallel,true);
-    await page.click('#lens');
-    await wait();
-    assert.equal((await read()).parallel,false);
-    await page.click('#lens');
-    await wait();
+    assert.equal(await page.inputValue('#lens'),'135');
+    for(const lens of ['70','100','200','135']){
+      await page.selectOption('#lens',lens);
+      await wait();
+      const current=await read();
+      assert(Math.abs(current.distance/first.distance-Number(lens)/135)<.001);
+      assert.equal(current.scale,first.scale);
+    }
     assert.deepEqual(await read(),first);
     for (const t of [0, 12, 38, 58, 82, 90, 95, 100]) {
       await stage(t);

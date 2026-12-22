@@ -160,3 +160,23 @@ const closed = B.pieces(handle, 1);
 rightAngle(closed.find((f) => f.name === '顶盖' && near(f.rect[0], handle.xs[2])),
   closed.find((f) => f.name === '盖舌'), (handle.xs[2] + handle.xs[3]) / 2, handle.lids[0].end);
 console.log('Verified', checks, 'configurations and', seated, 'right-angle catches');
+
+// The original hinge stays put when the wing grows into or out of the lock.
+for(const schxin of [0,1,2,3]){
+  const p={slian:1,hegk:2,schxin,hzcd2:89,hzkd2:60,cskd:30,csgd:17};
+  const a=B.sketch(p), b=B.sketch({...p,zsjg:-2});
+  assert.deepEqual(a.lids.map(q=>q.dust),b.lids.map(q=>q.dust));
+  assert.deepEqual(b.list,B.sketch({...p,zsjg:-2,ygbr:0}).list);
+  assert.notDeepEqual(a.list,B.sketch({...p,ygbr:0}).list);
+  const extended={...p,hzcd2:92,zsjg:2};
+  assert.notDeepEqual(B.sketch(extended).list,B.sketch({...extended,ygbr:0}).list);
+  for(const lid of a.lids)for(const side of [1,3]){
+    const hinge=lid.dust[side];
+    const wing=a.list.find(it=>it.type==='cut' && it.ps.every(([[x]])=>
+      x>=a.xs[side]-.01 && x<=a.xs[side+1]+.01) &&
+      it.ps.some(([[,y]])=>(y-hinge)*lid.sign>20));
+    assert(wing,'missing wing');
+    const depths=wing.ps.map(([[,y]])=>(y-hinge)*lid.sign);
+    assert(Math.abs(Math.max(...depths)-30)<.001,'shallow relief overshoots wing');
+  }
+}

@@ -445,6 +445,13 @@ var w005 = 0.05 * v;
 var w02 = 0.2 * v;
 var w05 = 0.5 * v;
 var w1 = 1 * v;
+// Evaluate both mirrored wings at their adjusted height. The 1 mm slot
+// clearance is part of the notch. A shallow relief must not turn back on
+// itself, and trimming its radius must not resize the lock tongue.
+const dustOverlap = hz_kd2 / 2 + zs_jg - (hz_cd2 - cs_kd) / 2;
+const dustRelief = p.ygbr && dustOverlap > 1e-8;
+const dustRadius = Math.max(0, Math.min(cs_bj, dustOverlap + w1 - w005,
+  cs_gd + w1 - ck_kd3 - hb_ss - w005));
 var w15 = 1.5 * v;
 var w2 = 2 * v;
 var w3 = 3 * v;
@@ -1279,10 +1286,10 @@ huxin(gx3, [zyh03 + w1, ((sxh04 - w05) + zz_hd2) - zz_hd2j2]);
 huxin(gx3, [zyh03 + xb_jj4, ((sxh04 - xb_jj4) + zz_hd2) - zz_hd2j2]);
 huxin(gx3, [zyh03 + xb_jj4 + zb_ss, (((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2 + zb_bg) - zz_hd2j2]);
 huxin(gx3, [zyh03 + xb_jj4 + zb_ss + zb_bg, (((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2) - zz_hd2j2], [zyh03 + xb_jj4 + zb_ss + zb_ss2, (((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2) - zz_hd2j2], null);
-if (((p.hegk == 2) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) { 
+if (dustRelief && (p.hegk == 2)) {
 huxin(gx3, [((zyh04 - cs_gd) - zz_hd232) - w1, (((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2) - zz_hd2j2]);
-huxin(gx3, [((zyh04 - cs_gd) - zz_hd232) - w1, ((((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) - cs_bj) + w1]);
-huxin(gx3, [(((zyh04 - cs_gd) - zz_hd232) + cs_bj) - w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1], [((zyh04 - cs_gd) - zz_hd232) - w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1], null);
+huxin(gx3, [((zyh04 - cs_gd) - zz_hd232) - w1, ((((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) - dustRadius) + w1]);
+huxin(gx3, [(((zyh04 - cs_gd) - zz_hd232) + dustRadius) - w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1], [((zyh04 - cs_gd) - zz_hd232) - w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1], null);
 huxin(gx3, [((zyh04 - ck_kd3) - hb_ss) - zz_hd232, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1]);
 }
 else {
@@ -1297,10 +1304,10 @@ gouxinsx(gx5);
 huxin(gx5, [zyh05 + zz_hd2, (sxh04 + zz_hd2) - zz_hd2j2]);
 huxin(gx5, [zyh05 + zz_hd2, ((sxh04 - sk_kd) + zz_hd2 + ck_jg3) - zz_hd2j2]);
 huxin(gx5, [zyh05 + ck_kd3 + zz_hd2, ((((sxh04 - sk_kd) + zz_hd2) - ck_kd3) + ck_jg3) - zz_hd2j2]);
-if (((p.hegk == 2) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) { 
+if (dustRelief && (p.hegk == 2)) {
 huxin(gx5, [zyh05 + ck_kd3 + hb_ss + zz_hd232, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1]);
-huxin(gx5, [((zyh05 + cs_gd + zz_hd232) - cs_bj) + w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1], null, [zyh05 + cs_gd + zz_hd232 + w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1]);
-huxin(gx5, [zyh05 + cs_gd + zz_hd232 + w1, ((((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) - cs_bj) + w1]);
+huxin(gx5, [((zyh05 + cs_gd + zz_hd232) - dustRadius) + w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1], null, [zyh05 + cs_gd + zz_hd232 + w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) + w1]);
+huxin(gx5, [zyh05 + cs_gd + zz_hd232 + w1, ((((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2) - zz_hd2j2) - dustRadius) + w1]);
 huxin(gx5, [zyh05 + cs_gd + zz_hd232 + w1, (((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2) - zz_hd2j2]);
 }
 else {
@@ -1409,10 +1416,10 @@ gouxinsx(gx3);
 huxin(gx3, [zyh03 + zz_hd2, sxh04 + zz_hd2j1]);
 huxin(gx3, [zyh03 + zz_hd2, (sxh04 - sk_kd) + ck_jg3 + zz_hd2j1]);
 huxin(gx3, [zyh03 + ck_kd3 + zz_hd2, ((sxh04 - sk_kd) - ck_kd3) + ck_jg3 + zz_hd2j1]);
-if (((p.hegk == 2) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) { 
+if (dustRelief && (p.hegk == 2)) {
 huxin(gx3, [zyh03 + ck_kd3 + hb_ss + zz_hd232, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1]);
-huxin(gx3, [((zyh03 + cs_gd + zz_hd232) - cs_bj) + w1, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1], null, [zyh03 + cs_gd + zz_hd232 + w1, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1]);
-huxin(gx3, [zyh03 + cs_gd + zz_hd232 + w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1) - cs_bj) + w1]);
+huxin(gx3, [((zyh03 + cs_gd + zz_hd232) - dustRadius) + w1, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1], null, [zyh03 + cs_gd + zz_hd232 + w1, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1]);
+huxin(gx3, [zyh03 + cs_gd + zz_hd232 + w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1) - dustRadius) + w1]);
 huxin(gx3, [zyh03 + cs_gd + zz_hd232 + w1, ((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2j1]);
 }
 else {
@@ -1431,12 +1438,12 @@ huxin(gx5, [zyh05, (sxh04 - w05) + zz_hd2j1]);
 huxin(gx5, [zyh05 + (0.35 * v), sxh04 + zz_hd2j1], [zyh05, sxh04 + zz_hd2j1], [zyh05 + (0.65 * v), sxh04 + zz_hd2j1]);
 huxin(gx5, [zyh05 + w1, (sxh04 - w05) + zz_hd2j1]);
 huxin(gx5, [zyh05 + xb_jj4, (sxh04 - xb_jj4) + zz_hd2j1]);
-huxin(gx5, [zyh05 + xb_jj4 + zb_ss, (sxh04 - (hz_kd2 / 2)) + zs_jg + zb_bg + zz_hd2j1]);
+huxin(gx5, [zyh05 + xb_jj4 + zb_ss, (sxh04 - (hz_kd2 / 2)) - zs_jg + zb_bg + zz_hd2j1]);
 huxin(gx5, [zyh05 + xb_jj4 + zb_ss + zb_bg, ((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2j1], [zyh05 + xb_jj4 + zb_ss + zb_ss2, ((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2j1], null);
-if (((p.hegk == 2) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) { 
+if (dustRelief && (p.hegk == 2)) {
 huxin(gx5, [((zyh06 - cs_gd) - zz_hd232) - w1, ((sxh04 - (hz_kd2 / 2)) - zs_jg) + zz_hd2j1]);
-huxin(gx5, [((zyh06 - cs_gd) - zz_hd232) - w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1) - cs_bj) + w1]);
-huxin(gx5, [(((zyh06 - cs_gd) - zz_hd232) + cs_bj) - w1, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1], [((zyh06 - cs_gd) - zz_hd232) - w1, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1], null);
+huxin(gx5, [((zyh06 - cs_gd) - zz_hd232) - w1, (((sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1) - dustRadius) + w1]);
+huxin(gx5, [(((zyh06 - cs_gd) - zz_hd232) + dustRadius) - w1, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1], [((zyh06 - cs_gd) - zz_hd232) - w1, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1], null);
 huxin(gx5, [((zyh06 - ck_kd3) - hb_ss) - zz_hd232, (sxh04 - ((hz_cd2 - cs_kd) / 2)) + zz_hd2j1 + w1]);
 }
 else {
@@ -1667,10 +1674,10 @@ huxin(gx62, [zyh03 + (zz_hd236 / 2), sxh03 - zz_hd2], [zyh03, sxh03 - zz_hd2], [
 huxin(gx62, [zyh03 + zz_hd236, (sxh03 + (zz_hd236 / 2)) - zz_hd2]);
 huxin(gx62, [zyh03 + xb_jj4 + zb_ss, ((sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2) - zb_bg]);
 huxin(gx62, [zyh03 + xb_jj4 + zb_ss + zb_bg, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2], [zyh03 + xb_jj4 + zb_ss + zb_ss2, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2], null);
-if (((p.hegk3 == 5) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) { 
+if (dustRelief && (p.hegk3 == 5)) {
 huxin(gx62, [((zyh04 - cs_gd) - zz_hd232) - w1, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2]);
-huxin(gx62, [((zyh04 - cs_gd) - zz_hd232) - w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + cs_bj) - w1]);
-huxin(gx62, [(((zyh04 - cs_gd) - zz_hd232) + cs_bj) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], [((zyh04 - cs_gd) - zz_hd232) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null);
+huxin(gx62, [((zyh04 - cs_gd) - zz_hd232) - w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + dustRadius) - w1]);
+huxin(gx62, [(((zyh04 - cs_gd) - zz_hd232) + dustRadius) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], [((zyh04 - cs_gd) - zz_hd232) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null);
 huxin(gx62, [((zyh04 - ck_kd3) - hb_ss) - zz_hd232, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
 }
 else {
@@ -1685,10 +1692,10 @@ gouxinsx(gx82);
 huxin(gx82, [zyh05, (sxh03 + (zz_hd236 / 2)) - zz_hd2]);
 huxin(gx82, [zyh05 + (zz_hd236 / 2), sxh03 - zz_hd2], [zyh05, sxh03 - zz_hd2], [(zyh05 + zz_hd236) - hb_sspy, sxh03 - zz_hd2]);
 huxin(gx82, [zyh05 + zz_hd236, (sxh03 + (zz_hd236 / 2)) - zz_hd2]);
-if (((p.hegk3 == 5) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) { 
+if (dustRelief && (p.hegk3 == 5)) {
 huxin(gx82, [zyh05 + ck_kd3 + hb_ss + zz_hd232, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
-huxin(gx82, [((zyh05 + cs_gd + zz_hd232) - cs_bj) + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null, [zyh05 + cs_gd + zz_hd232 + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
-huxin(gx82, [zyh05 + cs_gd + zz_hd232 + w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + cs_bj) - w1]);
+huxin(gx82, [((zyh05 + cs_gd + zz_hd232) - dustRadius) + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null, [zyh05 + cs_gd + zz_hd232 + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
+huxin(gx82, [zyh05 + cs_gd + zz_hd232 + w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + dustRadius) - w1]);
 huxin(gx82, [zyh05 + cs_gd + zz_hd232 + w1, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2]);
 }
 else {
@@ -1834,10 +1841,10 @@ gouxinsx(gx62);
 huxin(gx62, [zyh03, (sxh03 + (zz_hd236 / 2)) - zz_hd2]);
 huxin(gx62, [zyh03 + (zz_hd236 / 2), sxh03 - zz_hd2], [zyh03, sxh03 - zz_hd2], [(zyh03 + zz_hd236) - hb_sspy, sxh03 - zz_hd2]);
 huxin(gx62, [zyh03 + zz_hd236, (sxh03 + (zz_hd236 / 2)) - zz_hd2]);
-if (((p.hegk3 == 5) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) { 
+if (dustRelief && (p.hegk3 == 5)) {
 huxin(gx62, [zyh03 + ck_kd3 + hb_ss + zz_hd232, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
-huxin(gx62, [((zyh03 + cs_gd + zz_hd232) - cs_bj) + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null, [zyh03 + cs_gd + zz_hd232 + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
-huxin(gx62, [zyh03 + cs_gd + zz_hd232 + w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + cs_bj) - w1]);
+huxin(gx62, [((zyh03 + cs_gd + zz_hd232) - dustRadius) + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null, [zyh03 + cs_gd + zz_hd232 + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
+huxin(gx62, [zyh03 + cs_gd + zz_hd232 + w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + dustRadius) - w1]);
 huxin(gx62, [zyh03 + cs_gd + zz_hd232 + w1, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2]);
 }
 else {
@@ -1856,10 +1863,10 @@ huxin(gx82, [zyh05 + (zz_hd236 / 2), sxh03 - zz_hd2], [zyh05, sxh03 - zz_hd2], [
 huxin(gx82, [zyh05 + zz_hd236, (sxh03 + (zz_hd236 / 2)) - zz_hd2]);
 huxin(gx82, [zyh05 + ck_kd3 + zb_ss, ((sxh03 + (hz_kd2 / 2) + zs_jg) - zb_bg) - zz_hd2]);
 huxin(gx82, [zyh05 + ck_kd3 + zb_ss + zb_bg, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2], [zyh05 + ck_kd3 + zb_ss + zb_ss2, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2], null);
-if (((p.hegk3 == 5) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) { 
+if (dustRelief && (p.hegk3 == 5)) {
 huxin(gx82, [((zyh06 - cs_gd) - zz_hd232) - w1, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2]);
-huxin(gx82, [((zyh06 - cs_gd) - zz_hd232) - w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + cs_bj) - w1]);
-huxin(gx82, [(((zyh06 - cs_gd) - zz_hd232) + cs_bj) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], [((zyh06 - cs_gd) - zz_hd232) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null);
+huxin(gx82, [((zyh06 - cs_gd) - zz_hd232) - w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + dustRadius) - w1]);
+huxin(gx82, [(((zyh06 - cs_gd) - zz_hd232) + dustRadius) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], [((zyh06 - cs_gd) - zz_hd232) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null);
 huxin(gx82, [((zyh06 - ck_kd3) - hb_ss) - zz_hd232, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
 }
 else {
@@ -3129,10 +3136,10 @@ huxin(gx2, [zyh03 + w1, (sxh03 + w05) - zz_hd2]);
 huxin(gx2, [zyh03 + xb_jj4, (sxh03 + xb_jj4) - zz_hd2]);
 huxin(gx2, [zyh03 + xb_jj4 + zb_ss, ((sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2) - zb_bg]);
 huxin(gx2, [zyh03 + xb_jj4 + zb_ss + zb_bg, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2], [zyh03 + xb_jj4 + zb_ss + zb_ss2, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2], null);
-if (((((p.slian == 1) && (p.hegk == 2)) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) || ((((p.slian == 2) && (p.hegk3 == 2)) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2)))) { 
+if (dustRelief && ((p.slian == 1 && p.hegk == 2) || (p.slian == 2 && p.hegk3 == 2))) {
 huxin(gx2, [((zyh04 - cs_gd) - zz_hd232) - w1, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2]);
-huxin(gx2, [((zyh04 - cs_gd) - zz_hd232) - w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + cs_bj) - w1]);
-huxin(gx2, [(((zyh04 - cs_gd) - zz_hd232) + cs_bj) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], [((zyh04 - cs_gd) - zz_hd232) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null);
+huxin(gx2, [((zyh04 - cs_gd) - zz_hd232) - w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + dustRadius) - w1]);
+huxin(gx2, [(((zyh04 - cs_gd) - zz_hd232) + dustRadius) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], [((zyh04 - cs_gd) - zz_hd232) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null);
 huxin(gx2, [((zyh04 - ck_kd3) - hb_ss) - zz_hd232, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
 }
 else {
@@ -3150,10 +3157,10 @@ gouxinsx(gx4);
 huxin(gx4, [zyh05 + zz_hd232, sxh03 - zz_hd2]);
 huxin(gx4, [zyh05 + zz_hd232, ((sxh03 + sk_kd) - zz_hd2) - ck_jg3]);
 huxin(gx4, [zyh05 + ck_kd3 + zz_hd232, (((sxh03 + sk_kd) - zz_hd2) + ck_kd3) - ck_jg3]);
-if (((((p.slian == 1) && (p.hegk == 2)) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) || ((((p.slian == 2) && (p.hegk3 == 2)) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2)))) { 
+if (dustRelief && ((p.slian == 1 && p.hegk == 2) || (p.slian == 2 && p.hegk3 == 2))) {
 huxin(gx4, [zyh05 + ck_kd3 + hb_ss + zz_hd232, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
-huxin(gx4, [((zyh05 + cs_gd + zz_hd232) - cs_bj) + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null, [zyh05 + cs_gd + zz_hd232 + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
-huxin(gx4, [zyh05 + cs_gd + zz_hd232 + w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + cs_bj) - w1]);
+huxin(gx4, [((zyh05 + cs_gd + zz_hd232) - dustRadius) + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null, [zyh05 + cs_gd + zz_hd232 + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
+huxin(gx4, [zyh05 + cs_gd + zz_hd232 + w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + dustRadius) - w1]);
 huxin(gx4, [zyh05 + cs_gd + zz_hd232 + w1, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2]);
 }
 else {
@@ -3188,10 +3195,10 @@ gouxinsx(gx2);
 huxin(gx2, [zyh03 + zz_hd232, sxh03 - zz_hd2]);
 huxin(gx2, [zyh03 + zz_hd232, ((sxh03 + sk_kd) - zz_hd2) - ck_jg3]);
 huxin(gx2, [zyh03 + ck_kd3 + zz_hd232, (((sxh03 + sk_kd) - zz_hd2) + ck_kd3) - ck_jg3]);
-if (((((p.slian == 1) && (p.hegk == 2)) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) || ((((p.slian == 2) && (p.hegk3 == 2)) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2)))) { 
+if (dustRelief && ((p.slian == 1 && p.hegk == 2) || (p.slian == 2 && p.hegk3 == 2))) {
 huxin(gx2, [zyh03 + ck_kd3 + hb_ss + zz_hd232, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
-huxin(gx2, [((zyh03 + cs_gd + zz_hd232) - cs_bj) + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null, [zyh03 + cs_gd + zz_hd232 + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
-huxin(gx2, [zyh03 + cs_gd + zz_hd232 + w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + cs_bj) - w1]);
+huxin(gx2, [((zyh03 + cs_gd + zz_hd232) - dustRadius) + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null, [zyh03 + cs_gd + zz_hd232 + w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
+huxin(gx2, [zyh03 + cs_gd + zz_hd232 + w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + dustRadius) - w1]);
 huxin(gx2, [zyh03 + cs_gd + zz_hd232 + w1, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2]);
 }
 else {
@@ -3212,10 +3219,10 @@ huxin(gx4, [zyh05 + w1, (sxh03 + w05) - zz_hd2]);
 huxin(gx4, [zyh05 + xb_jj4, (sxh03 + xb_jj4) - zz_hd2]);
 huxin(gx4, [zyh05 + xb_jj4 + zb_ss, ((sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2) - zb_bg]);
 huxin(gx4, [zyh05 + xb_jj4 + zb_ss + zb_bg, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2], [zyh05 + xb_jj4 + zb_ss + zb_ss2, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2], null);
-if (((((p.slian == 1) && (p.hegk == 2)) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2))) || ((((p.slian == 2) && (p.hegk3 == 2)) && (p.ygbr == true)) && ((hz_kd2 / 2) > ((hz_cd2 - cs_kd) / 2)))) { 
+if (dustRelief && ((p.slian == 1 && p.hegk == 2) || (p.slian == 2 && p.hegk3 == 2))) {
 huxin(gx4, [((zyh06 - cs_gd) - zz_hd232) - w1, (sxh03 + (hz_kd2 / 2) + zs_jg) - zz_hd2]);
-huxin(gx4, [((zyh06 - cs_gd) - zz_hd232) - w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + cs_bj) - w1]);
-huxin(gx4, [(((zyh06 - cs_gd) - zz_hd232) + cs_bj) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], [((zyh06 - cs_gd) - zz_hd232) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null);
+huxin(gx4, [((zyh06 - cs_gd) - zz_hd232) - w1, (((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) + dustRadius) - w1]);
+huxin(gx4, [(((zyh06 - cs_gd) - zz_hd232) + dustRadius) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], [((zyh06 - cs_gd) - zz_hd232) - w1, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1], null);
 huxin(gx4, [((zyh06 - ck_kd3) - hb_ss) - zz_hd232, ((sxh03 + ((hz_cd2 - cs_kd) / 2)) - zz_hd2) - w1]);
 }
 else {

@@ -145,6 +145,11 @@ for (const p of [
   { slian: 1, hzkc:1, windowShape:3, hegk:2 },
   { slian: 2, hzkc:2, windowShape:3, hegk3:2 },
   { slian: 7, pouchStyle: 1, hang: 1, bagRadius: 4 },
+  // Adjusted dust wings, shallow lock relief and quarter-width shoulders.
+  ...[0,1,2,3].flatMap(d=>[1,2].flatMap(slian=>
+    [[79,60,90],[62,72,43]].map(([hzcd2,hzkd2,hzgd2])=>
+      B.sizeToFit(B.fitStock({...B.defaults,slian,schxin:d,kdhxin:d,
+        hegk:2,hegk3:2,hzcd2,hzkd2,hzgd2}))))),
   // The receiver on a short mirrored carton must clear the inside glue seam.
   { slian: 2, hzcd2: 70, hzkd2: 45, zzhd2: 0.25, kdhxin: 3 },
   { slian: 2, hzcd2: 130, hzkd2: 45, zzhd2: 1.5, kdhxin: 3 },
