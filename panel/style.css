@@ -1483,7 +1483,7 @@ aside .support { margin-top: auto; }
   #toggleRefs { font-size:11px; margin-right:0; }
 }
 
-#finishLayers {display:grid;gap:4px;margin:8px 0}
+#finishLayers {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:8px 0}
 #finishLayers:empty {display:none}
 .finishLayer {display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;padding:0 7px}
 .finishLayer.current {background:#f1f5ff;border-color:#829ff1}
@@ -1527,6 +1527,7 @@ aside .support { margin-top: auto; }
   justify-content:center;align-items:center;border:1px solid var(--line);
   border-radius:6px;height:34px;color:var(--ink);font-size:12px;white-space:nowrap;
 }
+#boxToolName {font:inherit;}
 .boxTools button span {font:bold 14px/1 Arial;margin-right:3px;}
 #pickBox[aria-pressed=true] {background:var(--blue);border-color:var(--blue);color:white;}
 #eraseFinish[aria-pressed=true] {background:#ba4236;border-color:#ba4236;}
@@ -1551,3 +1552,19 @@ aside .support { margin-top: auto; }
 #basic.three label.pinned::before { content:''; width:5px; height:5px; top:5px; border-radius:50%; background:var(--blue); }
 #dustHeight { width:auto; white-space:nowrap; color:var(--blue); font-variant-numeric:tabular-nums; }
 #dust .subnote { margin-bottom:0; }
+
+#finishTone { margin-top:12px; color:var(--sub); font-size:12px; }
+#toneName { width:auto; font-size:12px; color:var(--ink); }
+#toneChoices { display:flex; align-items:center; gap:6px; margin:7px 1px 0; }
+#toneChoices button {
+  position:relative; width:29px; min-width:0; height:28px; padding:0; border-radius:7px;
+  background:var(--tone); border:1px solid #13244621;
+}
+#toneChoices.foil button {
+  background:linear-gradient(127deg,#0003,transparent 32%,#ffffffa6 50%,transparent 67%,#0003),var(--tone);
+}
+#toneChoices button.clear {
+  background:linear-gradient(135deg,transparent 46%,#be5555 48% 52%,transparent 54%),var(--tone);
+}
+#toneChoices button:hover { border-color:var(--sub); }
+#toneChoices button[aria-pressed=true] { box-shadow:0 0 0 1px #fff,0 0 0 3px var(--blue); }

@@ -2,13 +2,54 @@
 // R is printable coverage. G/B store the two signed slopes of the die edge.
 (function (B) {
   'use strict';
+  // Screen swatches, not supplier codes. Each group has its own default
+  // (local index zero). The print mask is independent of these values.
+  function palette(label,entries){
+    return {label,entries:entries.map(([name,hex])=>{
+      const rgb=hex.match(/../g).map(x=>parseInt(x,16));
+      return {name,hex:'#'+hex,rgb,color:rgb.map(x=>x/255)};
+    })};
+  }
+  const gold=palette('金箔颜色',[
+    ['经典金','FFC45C'],['香槟金','EFCE92'],['玫瑰金','ED9986'],['浅金','FFE69A'],
+    ['红金','DC7440'],['铜金','C37B4A'],['古铜金','A27740'],
+  ]);
+  const silver=palette('银箔颜色',[
+    ['亮银','DEE6F5'],['暖银','DDD6C7'],['冰银','BBDDF2'],['钛银','9FA6B2'],
+    ['枪灰银','666F80'],['黑银','40424C'],
+  ]);
+  const press=palette('压印底色',[
+    ['素压 · 保留图稿','F0ECE5'],['套印墨黑','24252B'],['套印暖白','FFF9EC'],
+    ['套印朱红','CB3F32'],['套印酒红','792438'],['套印深蓝','254678'],['套印松绿','1A594A'],
+  ]);
+  const varnish=palette('光油颜色',[
+    ['透明光油','FFFFFF'],['琥珀色','E9A348'],['玫红色','E66594'],
+    ['海蓝色','429DD5'],['翡翠色','50B598'],['烟灰色','767A83'],
+  ]);
+  const foil=palette('彩箔颜色',[
+    ['宝石红','DB3444'],['钴蓝','3867CF'],['祖母绿','27AA79'],['紫罗兰','9251CC'],
+    ['孔雀蓝','27B7C7'],['洋红','DF408D'],['亮黑','292933'],
+  ]);
+  B.finishPalettes=[null,gold,silver,press,press,varnish,gold,foil];
+  // Three low bits store the process, the next three its local shade.
+  // One unfiltered byte per texel keeps adjoining layers independent.
+  B.finishColors=Array.from({length:64},(_,code)=>
+    B.finishPalettes[code&7]?.entries[code>>3]?.color || [1,1,1]);
+  B.finishRGB=new Float32Array(B.finishColors.flat());
   // Estimate the backing colour independently for each marquee, from the
   // unprinted perimeter. A one-pixel halo detects paths crossing any edge.
   // Read only original atlas pixels, never the foil preview or die lines.
-  function autoInk(data,w,h,sx,sy,areas,tolerance) {
+  function autoInk(data,w,h,sx,sy,spec,tolerance) {
     const coverage=new Uint8Array(w*h);
     let partial=0;
-    for(const [x,y,dx,dy] of areas) {
+    // Each draw samples its own backing colour. Only later erases can
+    // suppress it, and a partial re-selection must not revive the element.
+    const later=[];
+    const edits=spec.edits || spec.areas.map(area=>({area}));
+    for(let step=edits.length-1;step>=0;step--){
+      const {area,erase}=edits[step];
+      if(erase){later.push(area);continue;}
+      const [x,y,dx,dy]=area;
       const l=Math.max(0,Math.floor(Math.min(x,x+dx)*sx)),r=Math.min(w,Math.ceil(Math.max(x,x+dx)*sx));
       const t=Math.max(0,Math.floor(Math.min(y,y+dy)*sy)),b=Math.min(h,Math.ceil(Math.max(y,y+dy)*sy));
       if(l>=r||t>=b)continue;
@@ -39,7 +80,8 @@
         const delta=Math.max(Math.abs(data[i]-data[bg]),Math.abs(data[i+1]-data[bg+1]),Math.abs(data[i+2]-data[bg+2]));
         if(delta>tolerance)pixels[4*(j*width+k)]=data[i+3];
       }
-      const stats=selectInk(pixels,width,height,1,1,{area:[l-left,t-top,r-l,b-t]});
+      const skip=later.map(([x,y,a,b])=>[x*sx-left,y*sy-top,a*sx,b*sy]);
+      const stats=selectInk(pixels,width,height,1,1,{area:[l-left,t-top,r-l,b-t],skip});
       partial+=stats.partial;
       for(let j=0;j<height;j++)for(let k=0;k<width;k++){
         const a=pixels[4*(j*width+k)];
@@ -58,6 +100,7 @@
       Math.ceil(Math.max(x,x+a)*sx),Math.ceil(Math.max(y,y+b)*sy)];
     const bounds=(spec.areas || (spec.area ? [spec.area] : [])).map(box);
     const skips=(spec.skip||[]).map(box);
+    const edits=spec.edits?.map(e=>({bounds:box(e.area),erase:e.erase})).reverse();
     const seed=spec.point && Math.floor(spec.point[1]*sy)*w+Math.floor(spec.point[0]*sx);
     const single=spec.single && spec.point;
     const queue=new Int32Array(w*h);
@@ -83,7 +126,8 @@
       const contains=a=>a[0]<=l && a[1]<=t && a[2]>=r && a[3]>=b;
       const outside=bounds.length && !bounds.some(contains);
       if(outside && bounds.some(a=>r>a[0] && l<a[2] && b>a[1] && t<a[3]))partial++;
-      if(outside || (single&&!hit) || skips.some(contains)){
+      const last=edits?.find(e=>contains(e.bounds));
+      if(outside || (single&&!hit) || last?.erase || skips.some(contains)){
         for(let j=0;j<n;j++)data[queue[j]*4]=0;
       }else count++;
     }
@@ -121,17 +165,12 @@
       c.font = 'bold ' + spec.size + 'px ' + spec.font;
       c.fillText(spec.text, x + spec.x, y + spec.y);
     }
-    // Knockouts are saved in sheet millimetres, separate from the original art.
-    for (const box of spec.skip || []) {
-      if (objects) c.clearRect(...box);
-      else if (!picking&&!auto) { c.fillStyle='white'; c.fillRect(...box); }
-    }
     c.restore();
     const mask = c.getImageData(0, 0, width, height),
       data = mask.data;
     const tolerance=spec.tolerance??24;
     const dx = Math.max(1,Math.round(sx*.35)), dy = Math.max(1,Math.round(sy*.35));
-    const partial=auto ? autoInk(data,width,height,sx,sy,spec.areas,tolerance) : 0;
+    const partial=auto ? autoInk(data,width,height,sx,sy,spec,tolerance) : 0;
     if(!auto)for (let i = 0; i < data.length; i += 4) {
       if (picking) {
         const delta = Math.max(
@@ -148,6 +187,24 @@
       const a = 255 - Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
       data[i] = a;
     }
+    // Native AI objects are already restricted to fully selected bounds.
+    // Apply ordered rectangular knockouts to their original alpha, or to
+    // the text/mask plate. Restoring never paints outside existing coverage.
+    if(!auto && !picking){
+      const edits=spec.edits || (spec.skip||[]).map(area=>({area,erase:true}));
+      if(edits.some(e=>e.erase)){
+        const erased=new Uint8Array(width*height);
+        for(const {area:[x,y,a,b],erase} of edits){
+          const l=Math.max(0,Math.floor(Math.min(x,x+a)*sx));
+          const r=Math.min(width,Math.ceil(Math.max(x,x+a)*sx));
+          const t=Math.max(0,Math.floor(Math.min(y,y+b)*sy));
+          const end=Math.min(height,Math.ceil(Math.max(y,y+b)*sy));
+          if(r<=l)continue;
+          for(let row=t;row<end;row++)erased.fill(erase?1:0,row*width+l,row*width+r);
+        }
+        for(let i=0;i<erased.length;i++)if(erased[i])data[4*i]=0;
+      }
+    }
     const selection=auto ? selectInk(data,width,height,sx,sy,{skip:spec.skip}) :
       picking ? selectInk(data,width,height,sx,sy,spec) : null;
     if(auto)selection.partial=partial;
@@ -156,7 +213,11 @@
     preview.height = height;
     const ctx = preview.getContext('2d'),
       layer = ctx.createImageData(width, height);
-    const k = spec.kind;
+    const k = spec.kind, choices=B.finishPalettes[k].entries;
+    const tone=choices[spec.tone]?Number(spec.tone):0;
+    const tint=choices[tone].rgb;
+    const press=k===3 || k===4;
+    const chip=press || k===5 ? tint : tint.map(x=>x*.84);
     for (let i = 0; i < data.length; i += 4) {
       const x=(i>>2)%width, row=dy*width*4;
       const gx=(x+dx<width ? data[i+dx*4] : 0)-(x>=dx ? data[i-dx*4] : 0);
@@ -165,23 +226,13 @@
       data[i+2]=128+gy*.498;
       if (!data[i]) continue;
       const edge = (gx+gy)*.65 * (k === 3 || k === 6 ? -1 : 1);
-      const rgb =
-        k === 2
-          ? [200, 211, 226]
-          : k === 5
-            ? [245, 255, 255]
-            : k === 3 || k === 4
-              ? edge > 0
-                ? [255, 255, 255]
-                : [23, 25, 37]
-              : [204, 149, 40];
-      for (let j = 0; j < 3; j++) layer.data[i + j] = rgb[j] + (k === 6 ? edge * 0.45 : 0);
-      layer.data[i + 3] =
-        data[i] * (k === 5 ? 0.34 : k === 3 || k === 4 ? 0.16 + (0.7 * Math.abs(edge)) / 255 : 1);
+      const rgb=press&&!tone ? (edge>0?[255,255,255]:[23,25,37]) : chip;
+      for(let j=0;j<3;j++)layer.data[i+j]=rgb[j]+(k===6 || (press&&tone)?edge*.45:0);
+      layer.data[i+3]=data[i]*(k===5 ? .34 : press&&!tone ? .16+.7*Math.abs(edge)/255 : 1);
     }
     ctx.putImageData(layer, 0, 0);
     c.putImageData(mask, 0, 0);
-    m.effect = { plate, preview, kind: k };
+    m.effect = { plate, preview, kind:k, tone, code:k+8*tone };
     return {mask,layer,selection};
   };
   B.printable = spec => !!spec.kind && (spec.source==='auto' ? !!spec.areas?.length : spec.source==='pick' ? !!spec.color :
@@ -204,11 +255,11 @@
       if(pixels.selection) selections.set(spec.id,pixels.selection);
       if (!base) {base=pixels;result=m.effect;}
       const source=pixels.mask.data, dst=base.mask.data, overlay=base.layer.data;
-      const rough=255*spec.roughness, relief=127*spec.relief;
+      const code=m.effect.code, rough=255*spec.roughness, relief=127*spec.relief;
       const from=new Uint32Array(pixels.layer.data.buffer), to=new Uint32Array(overlay.buffer);
       for (let i=0;i<source.length;i+=4) {
         if (!source[i]) continue;
-        params.data[i]=spec.kind;
+        params.data[i]=code;
         params.data[i+1]=rough;
         params.data[i+2]=relief;
         params.data[i+3]=255;

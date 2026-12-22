@@ -26,6 +26,7 @@
     uniform sampler2D art, overlay, plate;
     uniform vec3 solid;
     uniform int baseProcess;
+    uniform vec3 finishColors[64];
     uniform sampler2D processMap;
     in vec3 lampRay, viewRay;
     uniform sampler2D paper;
@@ -92,7 +93,9 @@
       color = mix(color, vec3(.21,.16,.10), .22 * (1. - smoothstep(0., .8, min(edge.x,edge.y))));
       if (baseProcess!=0 && !inside && !film) {
         vec3 params=texture(processMap,st).rgb;
-        int processID=baseProcess<0?int(params.r*255.+.5):baseProcess;
+        int code=baseProcess<0?int(params.r*255.+.5):baseProcess;
+        int processID=code&7;
+        vec3 tint=finishColors[code];
         float relief=baseProcess<0?params.b*(255./127.):surfaceParams.z;
         vec3 mask = texture(plate,st).rgb;
         if(mask.r>0. && processID>0) {
@@ -120,12 +123,13 @@
           float bevel=clamp(1.+.72*(nl-max(0.,L.z))-.19*(1.-N.z),.32,1.55);
           vec3 target;
           if (processID==3 || processID==4) {
-            target=color*bevel + vec3(.31*(nl-max(0.,L.z))-.12*length(slope)*relief);
+            vec3 printed=code<8 ? color : mix(tint*(1.-dark),vec3(1.),shine);
+            target=printed*bevel + vec3(.31*(nl-max(0.,L.z))-.12*length(slope)*relief);
           } else if (processID==5) {
-            target=mix(color*.95,vec3(1.),clamp(energy*.62+fresnel*.32,0.,.92))*bevel;
+            vec3 varnished=code<8 ? color : mix(color,color*tint,.6);
+            target=mix(varnished*.95,vec3(1.),clamp(energy*.62+fresnel*.32,0.,.92))*bevel;
           } else {
-            vec3 metal=processID==2 ? vec3(.87,.9,.96) : vec3(1.,.77,.36);
-            vec3 F=mix(metal,vec3(1.),fresnel);
+            vec3 F=mix(tint,vec3(1.),fresnel);
             float grain=1.+tooth.z*surfaceParams.x*(.04+.17*rough);
             float reflected=(.34+.32*nl+energy)*grain;
             target=F*reflected*bevel+vec3(.46*max(0.,energy-.4));
@@ -296,6 +300,7 @@
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
+    gl.uniform3fv(gl.getUniformLocation(program,'finishColors[0]'),B.finishRGB);
     const u = {};
     for (const name of [
       'art',
@@ -389,7 +394,7 @@
       if (sorted[0]?.uv) gl.enable(gl.DEPTH_TEST);
       else gl.disable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
-      gl.uniform1i(u.baseProcess, m.effect?.fields ? -1 : m.effect?.kind || 0);
+      gl.uniform1i(u.baseProcess, m.effect?.fields ? -1 : m.effect?.code || 0);
       gl.uniform1f(u.spread,frame.spread);
       gl.uniform4f(u.surfaceParams,frame.texture,frame.roughness,frame.relief,frame.intensity);
       if (m.effect && lastPlate!==m.effect.plate) {
@@ -492,7 +497,7 @@
       const { vertices, calls, n } = mesh(W, H, frame, sorted, mark, t, m),
         out = buffer.data;
       const zbuf = sorted[0]?.uv ? new Float32Array(width * height) : null;
-      const gold=[1,.77,.36], silver=[.87,.9,.96];
+      const colors=B.finishColors;
       const { finish, rect: win, seals } = studio(m, frame);
       const bell = (x) => Math.exp(-x * x);
       const [rx, ry, depth] = B.surface(m.stock, frame);
@@ -502,7 +507,7 @@
       }
       const hit = (r, u, v) => r && u >= r[0] && v >= r[1] && u <= r[0] + r[2] && v <= r[1] + r[3];
       calls.forEach(({ f, first, side }, index) => {
-        const tint = m.stock.face,
+        const stockTint = m.stock.face,
           liner = m.stock.back;
         const ghost = index >= n;
         const pts = f.poly.map((_, j) => {
@@ -617,9 +622,10 @@
               }
               const opacity = alpha + ((1 - alpha) * out[d + 3]) / 255;
               const coverage = mask && !film && !f.solid && side>0 && mask[i]/255;
-              const kind=fields?fields[i]:m.effect?.kind;
+              const code=fields?fields[i]:m.effect?.code;
+              const kind=code&7;
               const relief=fields?fields[i+2]/127:frame.relief;
-              const metal=kind===2?silver:gold;
+              const tint=colors[code];
               let bevel,energy,reflected,fresnel,lightDelta;
               if (coverage) {
                 const rough=fields?fields[i+1]/255:frame.roughness;
@@ -649,7 +655,7 @@
               }
               const grain = depth ? 1 + depth * Math.sin(rx * u + ry * v) : 1;
               for (let channel = 0; channel < 3; channel++) {
-                const base = side < 0 ? liner[channel] : (ink.data[i + channel] * tint[channel]) / 255;
+                const base = side < 0 ? liner[channel] : (ink.data[i + channel] * stockTint[channel]) / 255;
                 const shadow = channel === 0 ? 23 : channel === 1 ? 26 : 36;
                 let color = mix(
                   film
@@ -662,9 +668,13 @@
                 );
                 if (coverage) {
                   let target;
-                  if (kind===3 || kind===4) target=color*bevel+255*(.31*lightDelta-.12*Math.hypot(mask[i+1]-128,mask[i+2]-128)*relief/127);
-                  else if (kind===5) target=mix(color*.95,255,Math.min(.92,energy*.62+fresnel*.32))*bevel;
-                  else target=255*(mix(metal[channel],1,fresnel)*reflected*bevel+.46*Math.max(0,energy-.4));
+                  if (kind===3 || kind===4) {
+                    const printed=code<8 ? color : 255*mix(tint[channel]*(1-dark),1,shine);
+                    target=printed*bevel+255*(.31*lightDelta-.12*Math.hypot(mask[i+1]-128,mask[i+2]-128)*relief/127);
+                  }else if(kind===5){
+                    const varnished=code<8 ? color : mix(color,color*tint[channel],.6);
+                    target=mix(varnished*.95,255,Math.min(.92,energy*.62+fresnel*.32))*bevel;
+                  }else target=255*(mix(tint[channel],1,fresnel)*reflected*bevel+.46*Math.max(0,energy-.4));
                   color=mix(color,Math.max(0,Math.min(255,target)),coverage);
                 }
                 out[d + channel] = mix(out[d + channel], color, alpha / opacity);

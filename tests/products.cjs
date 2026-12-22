@@ -203,6 +203,19 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     const count=()=>page.evaluate(()=>sheet.effect?.selections.values().next().value?.count||0);
     const selected=await count();
     assert(selected>0,'front logo not detected');
+    const printMask=()=>page.evaluate(()=>Box31.blackPlate(sheet));
+    const originalMask=await printMask();
+    await page.click('#eraseFinish');
+    await boxDrag(.12,.37,.38,.49);
+    assert.equal(await count(),0);
+    await page.click('#pickBox');
+    await boxDrag(.37,.483,.128,.375);
+    assert.equal(await count(),selected,'old removal blocks re-adding the same logo');
+    assert(originalMask===await printMask(),'black plate did not recover');
+    await page.click('#undoBox');await wait();
+    assert.equal(await count(),0,'undo re-add should restore removal');
+    await page.click('#undoErase');await wait();
+    assert.equal(await count(),selected);
     await boxDrag(.51,.445,.40,.395);
     await page.keyboard.up('Control');
     assert(await count()>selected,'second area replaced the first');
@@ -221,6 +234,11 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     await page.click('#undoBox');
     await page.click('[data-section="finishing"]');
     await snap('finish-auto');
+    await page.click('#toneChoices [aria-label="玫瑰金"]');await wait();
+    assert.equal(await page.innerText('#toneName'),'玫瑰金');
+    assert.match(await page.innerText('.finishLayer.current'),/玫瑰金/);
+    await snap('rose-gold');
+    assert(result!==await planPixels(),'tone did not update the flat preview');
     await page.click('#undoBox');
     assert.match(await page.innerText('#boxCount'),/^1 /);
     await wait();assert.equal(await count(),selected);
@@ -234,6 +252,8 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     await snap('foil');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#plateSave')]);
     assert(dl.suggestedFilename().endsWith('mm.png'));
+    assert.match(dl.suggestedFilename(),/玫瑰金/);
+    await page.click('#toneChoices [aria-label="经典金"]');
     await page.selectOption('#region', 'pick');
     await wait();
     await page.mouse.click(pos[0], pos[1]);
@@ -286,12 +306,18 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       c.fillStyle='#cb3231';c.fillRect(40,10,18,20);
       const auto=areas=>sample({source:'auto',areas,color:null});
       const boxes=[[4,5,74,29],[118,35,-55,-30]];
+      const edits=[{area:[5,5,88,30]},{area:[5,5,88,30],erase:true},
+        {area:[61,34,-25,-29]},{area:[68,5,9,30]}];
+      const areas=edits.filter(e=>!e.erase).map(e=>e.area);
       const measured=[auto([boxes[0]]),auto(boxes),auto([boxes[0],boxes[0]]),
         auto([boxes[0],[77,5,41,29]])];
       c.fillStyle='#245fff';c.fillRect(40,10,18,20);
-      return [...measured,sample({source:'objects',image:alpha}),sample({area:[5,0,73,40]}),sample({area:[78,40,-73,-40]}),
+      return [sample({source:'auto',areas,edits}),sample({areas,edits}),
+        sample({source:'objects',image:alpha,areas,edits:edits.slice(0,3)}),
+        ...measured,sample({source:'objects',image:alpha}),sample({area:[5,0,73,40]}),sample({area:[78,40,-73,-40]}),
         sample({point:[45,15],single:true}),sample({tolerance:1}),sample({skip:[[5,0,73,40]]})];
-    }),[[255,255,0,0],[255,255,255,255],[255,255,0,0],[255,255,0,255],
+    }),[[0,255,0,0],[0,255,0,0],[0,255,0,0],
+      [255,255,0,0],[255,255,255,255],[255,255,0,0],[255,255,0,255],
       [0,255,255,0],[255,255,0,0],[255,255,0,0],[0,255,0,0],[255,255,255,255],[0,0,255,0]]);
     await snap('picked');
     await page.selectOption('#region', 'mask');
@@ -329,7 +355,19 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       }),expected);
     };
     await materials([2,2]);
+    await page.click('#toneChoices [aria-label="枪灰银"]');
+    await materials([34,34]);
+    await page.locator('.finishLayer:not(.current) button:first-child').click();
+    await page.click('#toneChoices [aria-label="玫瑰金"]');
+    await page.locator('.finishLayer:not(.current) button:first-child').click();
+    assert.equal(await page.innerText('#toneName'),'枪灰银');
     await page.click('#lowerFinish');
+    await materials([22,34]);
+    await page.locator('.finishLayer:not(.current) button:first-child').click();
+    assert.equal(await page.innerText('#toneName'),'玫瑰金');
+    await page.click('#toneChoices [aria-label="经典金"]');
+    await page.locator('.finishLayer:not(.current) button:first-child').click();
+    await page.click('#toneChoices [aria-label="亮银"]');
     await materials([6,2]);
     await page.click('#raiseFinish');
     await materials([2,2]);
@@ -345,6 +383,11 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     await page.mouse.move(rect.x+rect.width*.03,rect.y+rect.height*.35,{steps:4});
     await page.mouse.up();
     await page.keyboard.up('Control');
+    await materials([6,2]);
+    await page.click('#pickBox');
+    await boxDrag(.48,.65,.03,.35);
+    await materials([2,2]);
+    await page.click('#undoBox');
     await materials([6,2]);
     await snap('finish-layers');
     const [plate]=await Promise.all([page.waitForEvent('download'),page.click('#plateSave')]);
@@ -410,7 +453,7 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
           B.folded(ctx,m,m.atlas,c.width,c.height,{...B.preset('product'),yaw:.42,pitch:.29,...params},1,5);
           return ctx.getImageData(70,130,245,58).data;
         };
-        const plate=kind=>B.finishPlate(m,{kind,text:'INSPIRE',x:0,y:0,size:20,font:'Arial',source:'text'});
+        const plate=(kind,tone=0)=>B.finishPlate(m,{kind,tone,text:'INSPIRE',x:0,y:0,size:20,font:'Arial',source:'text'});
         const diff=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
         plate(1);
         const black=B.blackPlate(m), gold=draw();
@@ -423,10 +466,23 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
         plate(4);
         values.push(diff(pressed,draw()));
         plate(1);
+        const colors=[];
+        for(let k=1;k<=7;k++){
+          plate(k);
+          const base=draw();
+          plate(k,2);
+          colors.push(diff(base,draw()));
+          if(black!==B.blackPlate(m))throw Error('color changed black plate '+k);
+        }
+        plate(1,2);
+        colors.push(diff(draw(),draw({lamp:75})));
+        plate(1);
         const changes=[{softness:0},{fillLight:1.5},{rimLight:1.5},{keyPower:0},{ambient:0}].map(v=>
           v.rimLight ? diff(draw({lamp:-120}),draw({...v,lamp:-120})) : diff(gold,draw(v)));
-        return {values,changes,same:B.blackPlate(m)===black};
+        return {values,changes,colors,same:B.blackPlate(m)===black};
       });
+      assert(result.colors.every(x=>x>.1),JSON.stringify(result.colors));
+      console.log('Finish shades and rose gold lighting',result.colors);
       assert(result.changes.every(x=>x>.01),JSON.stringify(result.changes));
       assert(result.same,'Preview parameters must not alter black plate');
       assert(result.values.every((v,i)=>v>[3,1,1,.15,4,.25][i]),JSON.stringify(result));

@@ -1153,7 +1153,7 @@
       if(leftPlan && e.ctrlKey && !$('process').hidden && (!picking || picking==='color')){
         const layer=currentFinish();
         if(!picking)drag.restorePick='';
-        if((!picking && layer.removing) || !layer.boxes[$('region').value])pick('erase');
+        if((!picking && layer.removing) || !canAdd())pick('erase');
         else if($('region').value==='pick' && !inkColor){
           $('region').value='auto';
           controls();
@@ -1230,9 +1230,8 @@
               marquee[2]=(e.clientX-area.left-plan.tx)/plan.s-marquee[0];
               marquee[3]=(e.clientY-area.top-plan.ty)/plan.s-marquee[1];
               if(Math.min(Math.abs(marquee[2]),Math.abs(marquee[3]))>.2){
-                if(picking==='erase')currentFinish().skip.push(marquee);
-                else{
-                  activeBoxes().push(marquee);
+                currentFinish().edits.push({source:$('region').value,area:marquee,erase:picking==='erase'});
+                if(picking!=='erase'){
                   $('inkScope').value='all';
                   if(picking==='objects')readObjects();
                 }
@@ -1484,7 +1483,15 @@
     lens.hidden=false;
   });
   let maskImage=null, picking='', marquee=null, inkColor=null;
-  function activeBoxes(){return currentFinish().boxes[$('region').value]||[];}
+  // Keep additions and removals in one chronological list per layer.
+  // A change of source never applies old mask erasures to the new artwork.
+  const scopedEdits=(layer,source)=>layer.edits.filter(e=>e.source===source);
+  const additions=(layer,source)=>scopedEdits(layer,source).filter(e=>!e.erase).map(e=>e.area);
+  function activeBoxes(){return additions(currentFinish(),$('region').value);}
+  function canAdd(){
+    return ['auto','pick','objects'].includes($('region').value) ||
+      scopedEdits(currentFinish(),$('region').value).some(e=>e.erase);
+  }
   function boxTool(){return $('region').value==='objects'?'objects':'box';}
   function pick(action) {
     picking=action;
@@ -1493,18 +1500,23 @@
     if (action && mode==='fold') setMode(innerWidth<=980?'flat':'both');
     $('plan').classList.toggle('selecting',!!action);
     const layer=currentFinish(), n=activeBoxes().length;
-    const enabled=!!layer.boxes[$('region').value],adding=action==='box'||action==='objects';
+    const removed=scopedEdits(layer,$('region').value).filter(e=>e.erase).length;
+    const enabled=canAdd() || n>0,adding=action==='box'||action==='objects';
     if(adding || action==='erase')layer.removing=action==='erase';
     $('pickBox').hidden=!enabled;
+    const restore=['text','mask'].includes($('region').value);
+    $('boxToolName').textContent=restore?'框选恢复':'框选添加';
     $('pickBox').setAttribute('aria-pressed',adding);
     $('eraseFinish').setAttribute('aria-pressed',action==='erase');
-    $('undoErase').disabled=!layer.skip.length;
-    $('undoErase').parentElement.hidden=!layer.skip.length;
-    $('finishTip').textContent='本层已移除 '+layer.skip.length+' 处';
+    $('undoErase').disabled=!removed;
+    $('undoErase').parentElement.hidden=!removed;
+    $('finishTip').textContent='移除操作 '+removed+' 次';
     $('boxCount').parentElement.hidden=!enabled;
     $('boxCount').textContent=n?n+' 个选框':'尚未框选';
-    $('undoBox').disabled=$('clearBoxes').disabled=!n;
-    $('pickHint').textContent=action==='erase'?'Ctrl + 左键拖框移除，可连续操作。':
+    $('undoBox').disabled=!n;
+    $('clearBoxes').disabled=!n && !removed;
+    $('pickHint').textContent=adding && restore?'拖框恢复本层被移除的部分。':
+      action==='erase'?'Ctrl + 左键拖框移除，可连续操作。':
       action==='color'?'点击图稿取色，或改用自动框选。':
       adding?'Ctrl + 左键拖框添加，松手选中完整元素。':
       enabled&&!layer.removing?'Ctrl + 左键拖框添加。':'Ctrl + 左键拖框移除。';
@@ -1513,10 +1525,40 @@
   const finishFields=['method','region','words','typeface','emSize','letterX','letterY','roughness','relief','tolerance','inkScope'];
   const initial=Object.fromEntries(finishFields.map(k=>[k,$(k).value]));
   let serial=0;
-  const makeLayer=()=>({id:++serial,values:{...initial},boxes:{auto:[],pick:[],objects:[]},skip:[],hidden:false});
+  const makeLayer=()=>({id:++serial,values:{...initial},tones:new Map(),edits:[],hidden:false});
   const layers=[makeLayer()];
   let active=0, finishFrame=0;
   const currentFinish=()=>layers[active];
+  function selectedTone(kind){
+    return currentFinish().tones.get(B.finishPalettes[kind]) || 0;
+  }
+  function showTones(){
+    const kind=$('method').selectedIndex, palette=B.finishPalettes[kind];
+    if(!palette)return;
+    const group=$('toneChoices'), tone=selectedTone(kind);
+    $('toneLabel').textContent=palette.label;
+    $('toneName').textContent=palette.entries[tone].name;
+    group.classList.toggle('foil',[1,2,6,7].includes(kind));
+    group.replaceChildren();
+    palette.entries.forEach(({name,hex},index)=>{
+      const swatch=document.createElement('button');
+      swatch.title=name;
+      swatch.setAttribute('aria-label',name);
+      swatch.setAttribute('aria-pressed',index===tone);
+      swatch.style.setProperty('--tone',hex);
+      swatch.classList.toggle('clear',!index && !group.classList.contains('foil'));
+      swatch.onclick=()=>{
+        currentFinish().tones.set(palette,index);
+        $('toneName').textContent=name;
+        for(const button of group.children)button.setAttribute('aria-pressed',button===swatch);
+        updateFinish();
+      };
+      group.append(swatch);
+    });
+  }
+  function toneOf(spec){
+    return B.finishPalettes[spec.kind]?.entries[spec.tone];
+  }
   function storeFinish() {
     const s=currentFinish();
     for(const k of finishFields) s.values[k]=$(k).value;
@@ -1527,7 +1569,7 @@
   }
   function finishSpecs() {
     storeFinish();
-    return layers.map(s=>({...s.spec,hidden:s.hidden,skip:s.skip,
+    return layers.map(s=>({...s.spec,hidden:s.hidden,
       image:s.spec.source==='objects'?objectImage(s):s.spec.image}));
   }
   function layerList() {
@@ -1544,9 +1586,11 @@
       row.className='finishLayer'+(active===i?' current':'')+(s.hidden?' muted':'');
       const sel=document.createElement('button'), dot=document.createElement('i'), label=document.createElement('span');
       sel.setAttribute('aria-pressed',active===i);
-      const src=s.values.region==='auto'?'自动框选 · '+s.boxes.auto.length:s.values.region==='text'?s.values.words:s.values.region==='pick'?'取色':s.values.region==='objects'?'AI 对象':s.file||'蒙版';
-      label.textContent=s.id+' · '+name+'　'+src;
-      dot.style.setProperty('--finish',['#d2d8df','#cf9731','#abc0d1','#656c83','#aca3bb','#60abbe','#aa782c'][s.spec.kind]);
+      const src=s.values.region==='auto'?'自动框选 · '+additions(s,'auto').length:s.values.region==='text'?s.values.words:s.values.region==='pick'?'取色':s.values.region==='objects'?'AI 对象':s.file||'蒙版';
+      const tone=toneOf(s.spec);
+      label.textContent=s.id+' · '+name+(tone?' · '+tone.name:'')+'　'+src;
+      sel.title=label.textContent;
+      dot.style.setProperty('--finish',tone?.hex||'#d2d8df');
       sel.append(dot,label);
       sel.onclick=()=>{storeFinish();selectFinish(i);};
       const mute=document.createElement('button');
@@ -1574,6 +1618,7 @@
   }
   function controls() {
     $('process').hidden=!$('method').selectedIndex;
+    showTones();
     $('roughRow').hidden=[3,4].includes($('method').selectedIndex);
     $('lettering').hidden=$('region').value!=='text';
     $('maskControls').hidden=$('region').value!=='mask';
@@ -1581,7 +1626,7 @@
     showObjectStatus();
     $('pickControls').hidden=$('region').value!=='pick';
     const src=$('region').value;
-    pick($('process').hidden?'':src==='pick'&&!inkColor?'color':currentFinish().boxes[src]?boxTool():'');
+    pick($('process').hidden?'':src==='pick'&&!inkColor?'color':['auto','objects','pick'].includes(src)?boxTool():'');
     updateFinish();
   }
   function selectFinish(i) {
@@ -1622,16 +1667,28 @@
     selectFinish(dest);
   };
   $('eraseFinish').onclick=()=>pick(picking==='erase'?'':'erase');
-  $('undoErase').onclick=()=>{currentFinish().skip.pop();pick(picking);updateFinish();};
+  function undoEdit(erase){
+    const edits=currentFinish().edits;
+    for(let i=edits.length-1;i>=0;i--){
+      if(edits[i].source===$('region').value && edits[i].erase===erase){
+        edits.splice(i,1);
+        break;
+      }
+    }
+  }
+  function clearEdits(){
+    const layer=currentFinish();
+    layer.edits=layer.edits.filter(e=>e.source!==$('region').value);
+  }
+  $('undoErase').onclick=()=>{undoEdit(true);pick(picking);updateFinish();};
   function changeBoxes(clear){
-    const boxes=activeBoxes();
-    if(clear)boxes.length=0;
-    else boxes.pop();
+    if(clear)clearEdits();
+    else undoEdit(false);
     if(clear && $('region').value==='pick'){
       inkColor=null;inkPoint=null;showInk();
     }
     if($('region').value==='objects')readObjects();
-    pick($('region').value==='pick'&&!inkColor?'color':boxTool());updateFinish();
+    pick($('region').value==='pick'&&!inkColor?'color':canAdd()?boxTool():'');updateFinish();
   }
   $('undoBox').onclick=()=>changeBoxes(false);
   $('clearBoxes').onclick=()=>changeBoxes(true);
@@ -1652,11 +1709,13 @@
     }else pick(boxTool());
   };
   $('pickInk').onclick=()=>pick('color');
-  $('allInk').onclick=()=>{activeBoxes().length=0;pick(inkColor?'':'color');updateFinish();};
+  $('allInk').onclick=()=>{clearEdits();pick(inkColor?'':'color');updateFinish();};
   function processSpec() {
-    return {kind:$('method').selectedIndex, source:$('region').value,
+    const kind=$('method').selectedIndex;
+    return {kind,tone:selectedTone(kind),source:$('region').value,
       id:currentFinish().id,point:inkPoint,single:$('inkScope').value==='one',tolerance:$('region').value==='auto'?24:Number($('tolerance').value),
-      color:inkColor,areas:activeBoxes().slice(),image:$('region').value==='objects'?objectImage(currentFinish()):maskImage,skip:currentFinish().skip,
+      color:inkColor,areas:activeBoxes(),edits:scopedEdits(currentFinish(),$('region').value),
+      image:$('region').value==='objects'?objectImage(currentFinish()):maskImage,
       roughness:Number($('roughness').value)/100,relief:Number($('relief').value)/100, text:$('words').value, font:$('typeface').value,
       size:Math.max(.5,Math.min(300,Number($('emSize').value))), x:Number($('letterX').value),
       y:Number($('letterY').value)};
@@ -1676,11 +1735,12 @@
     const layer=currentFinish(),registration=B.registration(m);
     if(layer.registration && layer.registration!==registration){
       layer.objects=null;
-      layer.boxes.objects=layer.boxes.objects.slice(-1);
+      const latest=scopedEdits(layer,'objects').filter(e=>!e.erase).pop();
+      layer.edits=layer.edits.filter(e=>e.source!=='objects' || e===latest);
     }
     layer.registration=registration;
     layer.revision=(layer.revision||0)+1;
-    if(!layer.boxes.objects.length){
+    if(!additions(layer,'objects').length){
       layer.objects=null;
       showObjectStatus();
       return;
@@ -1689,8 +1749,8 @@
     if(layer.reading)return;
     layer.reading=true;
     try{
-      while(layers.includes(layer)&&layer.boxes.objects.length){
-        const revision=layer.revision,boxes=layer.boxes.objects.slice(),source=layer.sourceSheet;
+      while(layers.includes(layer)&&additions(layer,'objects').length){
+        const revision=layer.revision,boxes=additions(layer,'objects'),source=layer.sourceSheet;
         if(layer===currentFinish())$('objectTip').textContent='正在读取 AI 对象…';
         try{
           const image=new Image();
@@ -1743,8 +1803,9 @@
     if(!m || !B.printable(processSpec()) || problem) return;
     try {
       const sheet={...exportSheet()};
-      B.finishPlate(sheet,processSpec());
-      await host.save(B.blackPlate(sheet),$('method').value+'_层'+currentFinish().id+'_'+B.fmt(m.w)+'x'+B.fmt(m.h)+'mm.png');
+      const spec=processSpec();
+      B.finishPlate(sheet,spec);
+      await host.save(B.blackPlate(sheet),$('method').value+'_层'+spec.id+'_'+toneOf(spec).name+'_'+B.fmt(m.w)+'x'+B.fmt(m.h)+'mm.png');
     } catch(e) { notice(e.message); }
   };
   let loadingID = 0;
