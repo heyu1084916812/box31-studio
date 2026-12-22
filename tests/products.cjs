@@ -188,6 +188,35 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     await page.selectOption('#quality', '3000');
     await page.selectOption('#opt-hzkc', '0');
     await page.selectOption('#method', { index: 6 });
+    assert.equal(await page.inputValue('#region'),'auto');
+    assert.equal(await page.getAttribute('#pickBox','aria-pressed'),'true');
+    const boxDrag=async(x1,y1,x2,y2)=>{
+      const rect=await page.locator('#plan').boundingBox();
+      await page.mouse.move(rect.x+rect.width*x1,rect.y+rect.height*y1);
+      await page.mouse.down();
+      await page.mouse.move(rect.x+rect.width*x2,rect.y+rect.height*y2,{steps:3});
+      await page.mouse.up();
+      await wait();
+    };
+    await boxDrag(.128,.375,.37,.483);
+    const count=()=>page.evaluate(()=>sheet.effect?.selections.values().next().value?.count||0);
+    const selected=await count();
+    assert(selected>0,'front logo not detected');
+    await boxDrag(.51,.445,.40,.395);
+    assert(await count()>selected,'second area replaced the first');
+    assert.match(await page.innerText('#boxCount'),/^2 /);
+    assert.equal(await page.getAttribute('#pickBox','aria-pressed'),'true');
+    assert(await page.evaluate(()=>sheet.effect?.fields.width>0));
+    await page.click('[data-section="finishing"]');
+    await snap('finish-auto');
+    await page.click('#undoBox');
+    assert.match(await page.innerText('#boxCount'),/^1 /);
+    await wait();assert.equal(await count(),selected);
+    await page.click('#clearBoxes');await wait();
+    assert(await page.evaluate(()=>!sheet.effect));
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getAttribute('#pickBox','aria-pressed'),'false');
+    await page.selectOption('#region','text');
     await page.fill('#words', '春日限定');
     await page.fill('#letterY', '10');
     await snap('foil');
@@ -242,9 +271,16 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       const a=alpha.getContext('2d');
       a.fillStyle='white';a.fillRect(40,10,18,20);
       a.fillStyle='black';a.fillRect(70,10,18,20);
-      return [sample({source:'objects',image:alpha}),sample({area:[5,0,73,40]}),sample({area:[78,40,-73,-40]}),
+      c.fillStyle='#cb3231';c.fillRect(40,10,18,20);
+      const auto=areas=>sample({source:'auto',areas,color:null});
+      const boxes=[[4,5,74,29],[118,35,-55,-30]];
+      const measured=[auto([boxes[0]]),auto(boxes),auto([boxes[0],boxes[0]]),
+        auto([boxes[0],[77,5,41,29]])];
+      c.fillStyle='#245fff';c.fillRect(40,10,18,20);
+      return [...measured,sample({source:'objects',image:alpha}),sample({area:[5,0,73,40]}),sample({area:[78,40,-73,-40]}),
         sample({point:[45,15],single:true}),sample({tolerance:1}),sample({skip:[[5,0,73,40]]})];
-    }),[[0,255,255,0],[255,255,0,0],[255,255,0,0],[0,255,0,0],[255,255,255,255],[0,0,255,0]]);
+    }),[[255,255,0,0],[255,255,255,255],[255,255,0,0],[255,255,0,255],
+      [0,255,255,0],[255,255,0,0],[255,255,0,0],[0,255,0,0],[255,255,255,255],[0,0,255,0]]);
     await snap('picked');
     await page.selectOption('#region', 'mask');
     await page.setInputFiles('#mask', {

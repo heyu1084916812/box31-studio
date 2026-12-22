@@ -25,7 +25,7 @@ var Box31Host = (function () {
         try{
             var margin=data.margin||15,w=data.w+2*margin,h=data.h+2*margin;
             if(!(w>0 && h>0 && w<5500 && h<5500))throw Error('展开尺寸超出可用范围。');
-            var art,rect,entry,idx;
+            var art,rect,entry,idx,follow=false;
             if(previous){
                 doc=previous.doc;
                 if(doc.artboards.length!==1)throw Error('画板数量已改变，请结束同步。');
@@ -38,6 +38,7 @@ var Box31Host = (function () {
                     if(!entry.layer.locked||entry.layer.name!==entry.name||entry.layer.layers.length||
                        entry.layer.pageItems.length!==entry.count)throw Error('专用图层已更改，保留当前内容。');
                     if(art===entry.layer)art=previous.art;
+                    if(entry.name===cutName&&link&&link.doc===doc&&link.layer===entry.layer)follow=true;
                 }
                 // Anchor the cut, including when changing bleed or dimensions.
                 var offset=(previous.margin-margin)*mm;
@@ -99,6 +100,7 @@ var Box31Host = (function () {
                 board.artboardRect=rect;
                 doc.activeLayer=art;
                 committed=true;
+                if(follow)link.layer=layers.cut;
                 for(idx=0;idx<previous.items.length;idx++)removeLayer(previous.items[idx].layer);
             }else{
                 doc.activeLayer=art;doc.selection=null;
@@ -106,6 +108,7 @@ var Box31Host = (function () {
             }
             if(id)session={id:id,doc:doc,items:items,margin:margin,rect:rect,art:art};
             app.redraw();
+            if(follow)return 'OK:linked';
             return previous?'OK:已同步':'OK:已新建刀模文档，请在「图稿」层设计。';
         }catch(e){
             if(previous){
@@ -130,9 +133,12 @@ var Box31Host = (function () {
             if(path.note===registration){valid=true;break;}
         }
         if(!valid)throw Error('刀模与当前工作台不匹配。');
-        var l=bounds[0]+Math.min(box[0],box[0]+box[2])*mm;
-        var t=bounds[1]-Math.min(box[1],box[1]+box[3])*mm;
-        var r=l+Math.abs(box[2])*mm,b=t-Math.abs(box[3])*mm;
+        var boxes=box[0] instanceof Array?box:[box],areas=[];
+        for(i=0;i<boxes.length;i++){
+            var q=boxes[i],l=bounds[0]+Math.min(q[0],q[0]+q[2])*mm;
+            var t=bounds[1]-Math.min(q[1],q[1]+q[3])*mm;
+            areas.push([l,t,l+Math.abs(q[2])*mm,t-Math.abs(q[3])*mm]);
+        }
         var picked=[],scratch=null;
         function visit(layer){
             if(!layer.visible)return;
@@ -142,8 +148,15 @@ var Box31Host = (function () {
                 var item=layer.pageItems[j];
                 if(item.hidden||item.guides||item.opacity<=0)continue;
                 var rect=item.visibleBounds;
-                if(rect[0]>=l-.001&&rect[1]<=t+.001&&rect[2]<=r+.001&&rect[3]>=b-.001)
-                    picked.push([item,rect[0],rect[1]]);
+                // Require containment in one box. Overlapping marquees must
+                // neither clip an object nor duplicate its opacity.
+                for(var k=0;k<areas.length;k++){
+                    var a=areas[k];
+                    if(rect[0]>=a[0]-.001&&rect[1]<=a[1]+.001&&rect[2]<=a[2]+.001&&rect[3]>=a[3]-.001){
+                        picked.push([item,rect[0],rect[1]]);
+                        break;
+                    }
+                }
             }
             for(j=0;j<layer.layers.length;j++)visit(layer.layers[j]);
         }

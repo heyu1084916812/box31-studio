@@ -13,9 +13,18 @@ $test=@'
    d=app.activeDocument;
    var art=d.activeLayer,shape=art.pathItems.rectangle(50,50,20,20),original=shape.left;
    var ref=d.artboards[0].artboardRect[0]+data[0].margin*72/25.4;
+   function checkCapture(action,v){
+     var capture=Box31Host.capture('auto',v.w,v.h,action,'image-test');
+     ok(capture);
+     var file=new File(capture.substring(3));
+     if(file.parent.fsName!==Folder.temp.fsName||!/^box31_[0-9]+_[0-9]+[.]png$/.test(file.name))throw Error('temp path');
+     if(action==='bind')file.remove();
+     else return file.fsName;
+   }
+   checkCapture('bind',data[0]);
    for(var i=1;i<data.length;i++){
      var start=+new Date();
-     ok(Box31Host.update(data[i],'sync-test'));
+     if(Box31Host.update(data[i],'sync-test')!=='OK:linked')throw Error('capture link lost');
      log.push((+new Date()-start)+' ms');
      var b=d.artboards[0].artboardRect,cut=d.layers.getByName('盒型工作台 · 刀线');
      if(!cut.locked||Math.abs(b[0]+data[i].margin*72/25.4-ref)>.01||
@@ -28,14 +37,17 @@ $test=@'
    function block(parent,x,w){
      var obj=parent.pathItems.rectangle(top-130*unit,ref+x*unit,w*unit,8*unit);
      obj.stroked=false;obj.filled=true;
-     var c=new RGBColor();c.red=188;c.green=0;c.blue=0;obj.fillColor=c;
+     var c=new RGBColor();c.red=188;c.green=0;c.blue=0;obj.fillColor=c;return obj;
    }
-   block(art,70,10);block(art,80,14);
+   block(art,70,10);block(art,80,14);var moved=block(art,120,8);
+   moved.translate(-14*unit,0);
    var pair=art.groupItems.add();
    block(pair,58,5);block(pair,95,5);
-   var v=data[3],png=Box31Host.capture('objects',v.w,v.h,'','',[88,160,-33,-40],v.registration);
+   var artwork=checkCapture('refresh',data[3]);
+   Box31Host.unlink();
+   var v=data[3],png=Box31Host.capture('objects',v.w,v.h,'','',[[88,160,-33,-40],[82,120,35,40],[69,129,12,10]],v.registration);
    ok(png);
-   if(d!==app.activeDocument||art.pageItems.length!==4||!cut.locked)throw Error('object capture changed source');
+   if(d!==app.activeDocument||art.pageItems.length!==5||!cut.locked)throw Error('object capture changed source');
    other=app.documents.add();
    if(Box31Host.update(data[0],'sync-test').indexOf('ERROR:')!==0||other.pathItems.length)throw Error('switch');
    other.close(SaveOptions.DONOTSAVECHANGES);other=null;d.activate();
@@ -43,7 +55,7 @@ $test=@'
    if(Box31Host.update(data[0],'sync-test').indexOf('ERROR:')!==0)throw Error('unlocked');
    ok(Box31Host.release('sync-test'));
    if(d.layers.getByName('盒型工作台 · 开窗').locked)throw Error('release');
-   return 'OK '+log.join(', ')+'|'+png.substring(3)+'|'+v.w+'|'+v.h;
+   return 'OK '+log.join(', ')+'|'+png.substring(3)+'|'+v.w+'|'+v.h+'|'+artwork;
  }catch(e){return 'FAIL '+e+' '+e.line+' '+log.join(',');}
  finally{
    if(other)other.close(SaveOptions.DONOTSAVECHANGES);
@@ -57,14 +69,18 @@ $result=$ai.DoJavaScript("(function(){`n"+$src+"`nreturn "+$test.Replace('DATA',
 $after=$ai.DoJavaScript('String(app.documents.length);')
 [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($ai)
 if($before -ne $after -or $result -notmatch '^OK '){throw $result}
-$times,$path,$w,$h=$result.Split('|')
-if((Split-Path -Parent $path) -ne $env:TEMP -or $path -notmatch '\\box31_\d+_\d+\.png$'){throw 'Unexpected capture path'}
+$times,$path,$w,$h,$artwork=$result.Split('|')
 Add-Type -AssemblyName System.Drawing
-$img=[System.Drawing.Bitmap]::FromFile($path)
-try{
-    foreach($x in 60,74,84){
-        $alpha=$img.GetPixel([int]($x*$img.Width/[double]$w),[int](134*$img.Height/[double]$h)).A
-        if($alpha -ne $(if($x -eq 74){255}else{0})){throw "Unexpected alpha at $x mm, got $alpha"}
-    }
-}finally{$img.Dispose();Remove-Item -LiteralPath $path}
-"$times, intact objects only"
+function Test-CaptureAlpha([string]$FileName,[int[]]$Opaque){
+    if((Split-Path -Parent $FileName) -ne $env:TEMP -or $FileName -notmatch '\\box31_\d+_\d+\.png$'){throw 'Unexpected capture path'}
+    $img=[System.Drawing.Bitmap]::FromFile($FileName)
+    try{
+        foreach($x in 60,74,84,98,110,124){
+            $alpha=$img.GetPixel([int]($x*$img.Width/[double]$w),[int](134*$img.Height/[double]$h)).A
+            if($alpha -ne $(if($Opaque -contains $x){255}else{0})){throw "Unexpected alpha at $x mm, got $alpha"}
+        }
+    }finally{$img.Dispose();Remove-Item -LiteralPath $FileName}
+}
+Test-CaptureAlpha $path @(74,110)
+Test-CaptureAlpha $artwork @(60,74,84,98,110)
+"$times, linked artwork additions and moves, intact objects only"

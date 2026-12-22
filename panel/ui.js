@@ -48,9 +48,8 @@
     art = { patches: {}, enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' },
     progress = 1;
   const plan = { x: 0, y: 0, z: 1, lines: true, dims: true, bleed: 0 },
-    view = { ...B.preset('product'), grid:true,axes:true,position:[0,0,0],pivot:false, objectYaw:0, objectPitch:0, panX:0,panY:0, wide: false, z: 1, x: 0, y: 0 };
-  let orbit = null,
-    fitKey = null;
+    view = { ...B.preset('product'), parallel:true,grid:true,axes:true,position:[0,0,0],pivot:false, objectYaw:0, objectPitch:0, panX:0,panY:0, wide: false, z: 1, x: 0, y: 0 };
+  let fitKey = null;
   const history = [],
     future = [];
   let toastTimer,
@@ -837,12 +836,20 @@
     }
     c.setLineDash([]);
     if (mark) B.highlight(c, m, mark, s);
-    const area=marquee||(!picking && !$('process').hidden && !$('pickControls').hidden && inkArea);
-    if (area) {
-      c.lineWidth=1.5/s;
-      c.strokeStyle='#205bff';
+    if(!$('process').hidden && picking) {
+      c.lineWidth=1.25/s;
       c.setLineDash([5/s,3/s]);
-      c.strokeRect(...area);
+      c.strokeStyle='#2459dc';
+      for(const box of activeBoxes()) c.strokeRect(...box);
+      if(picking==='erase'){
+        c.strokeStyle='#ba4236';
+        for(const box of currentFinish().skip)c.strokeRect(...box);
+      }
+      if(marquee){
+        c.fillStyle=picking==='erase'?'#ba42361c':'#2459dc18';
+        c.fillRect(...marquee);
+        c.strokeRect(...marquee);
+      }
     }
     c.restore();
     $('scale').textContent = Math.round(plan.z * 100) + '%';
@@ -939,14 +946,19 @@
   $('minus').onclick = () => zoom(plan, 1 / 1.2);
   // New input cancels unattended motion, never the user's chosen orientation.
   function takeOrbit() {
-    orbit = null;
-    delete $('model').dataset.orbit;
+    $('orbitReadout').hidden=true;
     if (spinning) {
       spinning = false;
       $('spin').setAttribute('aria-pressed', 'false');
     }
   }
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  $('lens').onclick=()=>{
+    view.parallel=!view.parallel;
+    $('lens').textContent=view.parallel?'正交':'透视';
+    $('lens').setAttribute('aria-pressed',view.parallel);
+    if(view.wide&&fitKey)fitKey={};
+    schedule();
+  };
   let objectMode = false,
     space = false;
   function syncObjectTool() {
@@ -1043,22 +1055,23 @@
       view.objectYaw += dx * step;
       view.objectPitch -= dy * step;
     } else {
-      // Match the sensitivity in both directions and on different panel sizes.
-      const step = (2 * Math.PI) / Math.max(560, $('model').clientHeight);
-      const target = orbit || { yaw: view.yaw, pitch: view.pitch };
-      target.yaw -= dx * step;
-      // Always allow the complete bottom-to-top arc without flipping the horizon.
-      target.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, target.pitch + dy * step));
-      $('angle').value = 'custom';
-      if (reducedMotion.matches) {
-        takeOrbit();
-        Object.assign(view, target);
-      } else {
-        orbit = target;
-        $('model').dataset.orbit = 'moving';
-        run();
-      }
+      turnCamera(view.yaw,view.pitch,dx,dy);
     }
+    schedule();
+  }
+  function turnCamera(yaw,pitch,dx,dy) {
+    const step=Math.PI/Math.max(480,$('model').clientHeight);
+    view.yaw=yaw-dx*step;
+    view.pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch+dy*step));
+    $('angle').value='custom';
+  }
+  function orbitFromStart(drag,e){
+    fitKey=null;
+    const a=drag.anchor;
+    turnCamera(a.yaw,a.pitch,e.clientX-a.x,e.clientY-a.y);
+    const degrees=r=>Math.round(r*180/Math.PI)+'°';
+    $('orbitReadout').textContent='水平 '+degrees(view.yaw-a.yaw)+'　俯仰 '+degrees(view.pitch-a.pitch);
+    $('orbitReadout').hidden=false;
     schedule();
   }
   for (const id of ['plan', 'model']) {
@@ -1080,6 +1093,8 @@
         y: e.clientY,
         pan: e.button === 1 || e.shiftKey || id === 'plan',
       };
+      if(id==='model'&&!dolly&&!drag.pan&&!space&&!objectMode)
+        drag.anchor={yaw:view.yaw,pitch:view.pitch,x:e.clientX,y:e.clientY};
       if (id==='plan' && picking && !problem && m?.ready && !e.button && !e.shiftKey) {
         const x=(e.clientX-area.left-plan.tx)/plan.s, y=(e.clientY-area.top-plan.ty)/plan.s;
         if(picking==='color') {
@@ -1093,7 +1108,7 @@
           inkPoint=[x,y];
           inkColor=m.atlas.getContext('2d').getImageData(x*m.atlas.width/m.w,y*m.atlas.height/m.h,1,1).data;
           showInk();
-          pick('');
+          pick(activeBoxes().length?'box':'');
           updateFinish();
           return;
         }
@@ -1129,7 +1144,8 @@
           $('opt-'+key).value=B.fmt(val);
           refresh();
         }
-      } else if (drag.dolly)
+      } else if(drag.anchor) orbitFromStart(drag,e);
+      else if (drag.dolly)
         zoom(view, Math.exp((e.clientX - drag.x + drag.y - e.clientY) * 0.008), drag.ax, drag.ay);
       else move(id, e.clientX - drag.x, e.clientY - drag.y, drag.pan);
       drag.x = e.clientX;
@@ -1140,19 +1156,26 @@
       el.onpointercancel =
         (e) => {
           if (drag?.pointer !== e.pointerId) return;
+          if(drag.anchor){
+            if(e.type==='pointerup' && (e.clientX!==drag.x||e.clientY!==drag.y)) orbitFromStart(drag,e);
+            $('orbitReadout').hidden=true;
+          }
           if(id==='plan' && marquee) {
-            const valid=e.type==='pointerup' && Math.min(Math.abs(marquee[2]),Math.abs(marquee[3]))>.2;
-            if (picking==='objects') {
-              if(valid)readObjects(marquee.slice());
-              pick('');
-            } else if (picking==='erase') {
-              if (valid) currentFinish().skip.push(marquee.slice());
-              pick('');
-            } else {
-              if (valid) {inkArea=marquee; $('inkScope').value='all';}
-              pick(inkColor?'':'color');
+            if(e.type==='pointerup'){
+              const area=el.getBoundingClientRect();
+              marquee[2]=(e.clientX-area.left-plan.tx)/plan.s-marquee[0];
+              marquee[3]=(e.clientY-area.top-plan.ty)/plan.s-marquee[1];
+              if(Math.min(Math.abs(marquee[2]),Math.abs(marquee[3]))>.2){
+                if(picking==='erase')currentFinish().skip.push(marquee);
+                else{
+                  activeBoxes().push(marquee);
+                  $('inkScope').value='all';
+                  if(picking==='objects')readObjects();
+                }
+                updateFinish();
+              }
             }
-            updateFinish();
+            pick(picking);
           }
           drag = null;
           el.style.cursor = '';
@@ -1245,23 +1268,12 @@
         scrub(progress + dt / (detailed ? 7400 : 4800));
         if (progress >= 1) pause();
       }
-      if (orbit) {
-        const k = 1 - Math.exp(-dt / 38);
-        view.yaw += (orbit.yaw - view.yaw) * k;
-        view.pitch += (orbit.pitch - view.pitch) * k;
-        if (Math.hypot(orbit.pitch - view.pitch, orbit.yaw - view.yaw) < 0.0003) {
-          Object.assign(view, orbit);
-          orbit = null;
-          delete $('model').dataset.orbit;
-        }
-        schedule();
-      }
       if (spinning) {
         view.yaw += dt * 0.00055;
         $('angle').value = 'custom';
         schedule();
       }
-      anim = playing || spinning || orbit ? requestAnimationFrame(tick) : 0;
+      anim = playing || spinning ? requestAnimationFrame(tick) : 0;
     }
     anim = requestAnimationFrame(tick);
   }
@@ -1278,7 +1290,6 @@
     run();
   };
   $('spin').onclick = () => {
-    if (orbit) takeOrbit();
     $('spin').setAttribute('aria-pressed', (spinning = !spinning));
     run();
   };
@@ -1408,27 +1419,36 @@
     lens.style.top=Math.max(0,Math.min(area.height-136,v-65))+'px';
     lens.hidden=false;
   });
-  let maskImage=null, picking='', marquee=null, inkArea=null, inkColor=null;
+  let maskImage=null, picking='', marquee=null, inkColor=null;
+  function activeBoxes(){return currentFinish().boxes[$('region').value]||[];}
+  function boxTool(){return $('region').value==='objects'?'objects':'box';}
   function pick(action) {
     picking=action;
     $('loupe').hidden=true;
     marquee=null;
     if (action && mode==='fold') setMode(innerWidth<=980?'flat':'both');
     $('plan').classList.toggle('selecting',!!action);
+    const layer=currentFinish(), n=activeBoxes().length;
+    const enabled=!!layer.boxes[$('region').value],adding=action==='box'||action==='objects';
+    $('pickBox').hidden=!enabled;
+    $('pickBox').setAttribute('aria-pressed',adding);
     $('eraseFinish').setAttribute('aria-pressed',action==='erase');
-    $('undoErase').disabled=!currentFinish().skip.length;
-    $('finishTip').textContent=action==='erase'?'在展开图上拖出矩形，取消本层范围内的工艺。Esc 退出。':
-      currentFinish().skip.length?'本层已排除 '+currentFinish().skip.length+' 处，导出的黑版同步留空。':
-      '预览以最上方可见工艺为准。黑版逐层导出，原图稿保持不变。';
-    $('pickHint').textContent=action==='color'?'点击展开图内的文字或图案取色。':
-      action==='box'?'完整框住色块，碰到框外的色块会跳过。':
-      inkArea?'仅保留框内完整色块。点「整张」取消范围。':'容限 0 精确匹配。框选时只保留完整色块。';
+    $('undoErase').disabled=!layer.skip.length;
+    $('undoErase').parentElement.hidden=!layer.skip.length;
+    $('finishTip').textContent='本层已移除 '+layer.skip.length+' 处';
+    $('boxCount').parentElement.hidden=!enabled;
+    $('boxCount').textContent=n?n+' 个选框':'尚未框选';
+    $('undoBox').disabled=$('clearBoxes').disabled=!n;
+    $('pickHint').textContent=action==='erase'?'连续框选移除，Esc 退出。':
+      action==='color'?'点击图稿取色，或改用自动框选。':
+      adding?'连续拖框，松手追加完整元素。Esc 退出。':
+      enabled?'点「框选添加」继续选择。':'';
     schedule();
   }
   const finishFields=['method','region','words','typeface','emSize','letterX','letterY','roughness','relief','tolerance','inkScope'];
   const initial=Object.fromEntries(finishFields.map(k=>[k,$(k).value]));
   let serial=0;
-  const makeLayer=()=>({id:++serial,values:{...initial},skip:[],hidden:false});
+  const makeLayer=()=>({id:++serial,values:{...initial},boxes:{auto:[],pick:[],objects:[]},skip:[],hidden:false});
   const layers=[makeLayer()];
   let active=0, finishFrame=0;
   const currentFinish=()=>layers[active];
@@ -1438,7 +1458,7 @@
     s.spec=processSpec();
   }
   function objectImage(layer) {
-    return layer.objects && m && layer.registration===B.registration(m) ? layer.objects : null;
+    return layer.captured===layer.revision && layer.objects && m && layer.registration===B.registration(m) ? layer.objects : null;
   }
   function finishSpecs() {
     storeFinish();
@@ -1459,7 +1479,7 @@
       row.className='finishLayer'+(active===i?' current':'')+(s.hidden?' muted':'');
       const sel=document.createElement('button'), dot=document.createElement('i'), label=document.createElement('span');
       sel.setAttribute('aria-pressed',active===i);
-      const src=s.values.region==='text'?s.values.words:s.values.region==='pick'?'取色':s.values.region==='objects'?'AI 对象':s.file||'蒙版';
+      const src=s.values.region==='auto'?'自动框选 · '+s.boxes.auto.length:s.values.region==='text'?s.values.words:s.values.region==='pick'?'取色':s.values.region==='objects'?'AI 对象':s.file||'蒙版';
       label.textContent=s.id+' · '+name+'　'+src;
       dot.style.setProperty('--finish',['#d2d8df','#cf9731','#abc0d1','#656c83','#aca3bb','#60abbe','#aa782c'][s.spec.kind]);
       sel.append(dot,label);
@@ -1495,8 +1515,8 @@
     $('objectsControls').hidden=$('region').value!=='objects';
     showObjectStatus();
     $('pickControls').hidden=$('region').value!=='pick';
-    pick(!$('process').hidden && !$('pickControls').hidden && !inkColor?'color':
-      !$('process').hidden && !$('objectsControls').hidden && !objectImage(currentFinish())?'objects':'');
+    const src=$('region').value;
+    pick($('process').hidden?'':src==='pick'&&!inkColor?'color':currentFinish().boxes[src]?boxTool():'');
     updateFinish();
   }
   function selectFinish(i) {
@@ -1507,7 +1527,7 @@
       $(k+'Value').textContent=s.values[k]+'%';
       view[k]=Number(s.values[k])/100;
     }
-    inkColor=s.spec?.color||null; inkArea=s.spec?.area||null; maskImage=s.mask||null;
+    inkColor=s.spec?.color||null; maskImage=s.mask||null;
     inkPoint=s.spec?.point||null;
     showInk();
     $('loadMask').textContent=s.file||'选择蒙版文件';
@@ -1537,7 +1557,19 @@
     selectFinish(dest);
   };
   $('eraseFinish').onclick=()=>pick(picking==='erase'?'':'erase');
-  $('undoErase').onclick=()=>{currentFinish().skip.pop();pick('');updateFinish();};
+  $('undoErase').onclick=()=>{currentFinish().skip.pop();pick(picking);updateFinish();};
+  function changeBoxes(clear){
+    const boxes=activeBoxes();
+    if(clear)boxes.length=0;
+    else boxes.pop();
+    if(clear && $('region').value==='pick'){
+      inkColor=null;inkPoint=null;showInk();
+    }
+    if($('region').value==='objects')readObjects();
+    pick($('region').value==='pick'&&!inkColor?'color':boxTool());updateFinish();
+  }
+  $('undoBox').onclick=()=>changeBoxes(false);
+  $('clearBoxes').onclick=()=>changeBoxes(true);
   $('inkHex').onchange=()=>{
     const value=$('inkHex').value.trim().replace(/^#/,'');
     if(!/^[a-f0-9]{6}$/i.test(value)){showInk();return notice('请输入 6 位十六进制色值。');}
@@ -1549,13 +1581,17 @@
     updateFinish();
   };
   $('tolerance').oninput=()=>{showInk();updateFinish();};
-  $('pickBox').onclick=()=>pick('box');
+  $('pickBox').onclick=()=>{
+    if($('region').value==='pick'&&!inkColor){
+      $('region').value='auto';controls();
+    }else pick(boxTool());
+  };
   $('pickInk').onclick=()=>pick('color');
-  $('allInk').onclick=()=>{inkArea=null;pick(inkColor?'':'color');updateFinish();};
+  $('allInk').onclick=()=>{activeBoxes().length=0;pick(inkColor?'':'color');updateFinish();};
   function processSpec() {
     return {kind:$('method').selectedIndex, source:$('region').value,
-      id:currentFinish().id,point:inkPoint,single:$('inkScope').value==='one',tolerance:Number($('tolerance').value),
-      color:inkColor,area:inkArea,image:$('region').value==='objects'?objectImage(currentFinish()):maskImage,skip:currentFinish().skip,
+      id:currentFinish().id,point:inkPoint,single:$('inkScope').value==='one',tolerance:$('region').value==='auto'?24:Number($('tolerance').value),
+      color:inkColor,areas:activeBoxes().slice(),image:$('region').value==='objects'?objectImage(currentFinish()):maskImage,skip:currentFinish().skip,
       roughness:Number($('roughness').value)/100,relief:Number($('relief').value)/100, text:$('words').value, font:$('typeface').value,
       size:Math.max(.5,Math.min(300,Number($('emSize').value))), x:Number($('letterX').value),
       y:Number($('letterY').value)};
@@ -1566,28 +1602,50 @@
   };
   for (const id of finishFields.slice(0,7)) $(id).oninput=controls;
   $('pickObjects').onclick=()=>{
+    if(activeBoxes().length){readObjects();updateFinish();}
     pick('objects');
-    $('objectTip').textContent='在展开图上拖出矩形，跨框对象会跳过。Esc 退出。';
   };
-  async function readObjects(box){
-    if ($('pickObjects').disabled) return;
-    const layer=currentFinish(),source=m;
-    $('pickObjects').disabled=true;
-    $('objectTip').textContent='正在从 Illustrator 读取对象…';
+  // Coalesce drags while Illustrator is rendering a mask. Each response
+  // covers the complete set of boxes and belongs to exactly one layer.
+  async function readObjects(){
+    const layer=currentFinish(),registration=B.registration(m);
+    if(layer.registration && layer.registration!==registration){
+      layer.objects=null;
+      layer.boxes.objects=layer.boxes.objects.slice(-1);
+    }
+    layer.registration=registration;
+    layer.revision=(layer.revision||0)+1;
+    if(!layer.boxes.objects.length){
+      layer.objects=null;
+      showObjectStatus();
+      return;
+    }
+    layer.sourceSheet=m;
+    if(layer.reading)return;
+    layer.reading=true;
     try{
-      const image=new Image();
-      image.src=await host.capture('objects',source,'','',box);
-      await image.decode();
-      if(!layers.includes(layer)||layer!==currentFinish()||m!==source||dirty||$('region').value!=='objects')
-        throw Error('图层或刀模已改变，请重新框选。');
-      layer.registration=B.registration(source);
-      layer.objects=image;
-      $('objectTip').textContent='已读取框内完整对象。修改 AI 图稿后请重新框选。';
-      updateFinish();
-    }catch(e){
-      $('objectTip').textContent=e.message;
-      notice(e.message);
-    }finally{$('pickObjects').disabled=false;}
+      while(layers.includes(layer)&&layer.boxes.objects.length){
+        const revision=layer.revision,boxes=layer.boxes.objects.slice(),source=layer.sourceSheet;
+        if(layer===currentFinish())$('objectTip').textContent='正在读取 AI 对象…';
+        try{
+          const image=new Image();
+          image.src=await host.capture('objects',source,'','',boxes.length===1?boxes[0]:boxes);
+          await image.decode();
+          if(layer.revision!==revision)continue;
+          if(!m||dirty||layer.registration!==B.registration(m))throw Error('刀模已改变，请重新框选。');
+          layer.objects=image;
+          layer.captured=revision;
+          if(layer===currentFinish())showObjectStatus();
+        }catch(e){
+          if(layer.revision!==revision)continue;
+          layer.objects=null;
+          if(layer===currentFinish())$('objectTip').textContent=e.message;
+          notice(e.message);
+        }
+        updateFinish();
+        break;
+      }
+    }finally{layer.reading=false;layer.sourceSheet=null;}
   }
   $('loadMask').onclick=()=>$('mask').click();
   $('mask').onchange=async e=>{
@@ -1698,7 +1756,7 @@
   window.onkeydown = (e) => {
     if ($('catalog').open || $('reference').open || $('guide').open) return;
     if (e.key === 'Escape') {
-      if (picking) {pick('');schedule();}
+      if (picking) {pick('');return;}
       menu(false);
       document.body.classList.remove('focus3d');
     }
@@ -2017,12 +2075,17 @@
     epoch++;
     if (token) host.unlink().catch(() => {});
     token = '';
+    if(linkedDie)linkedDie.needsArt=false;
     $('live').checked = false;
     $('syncState').dataset.live = 'false';
     $('syncState').textContent = reason || '识别专用刀线层，也可先选中整套刀线。';
   }
   function changedDie() {
-    if (token) unbind('刀模已调整，确认 AI 稿件一致后重新开启。');
+    if(token && linkedDie){
+      clearTimeout(timer);
+      epoch++;
+      linkedDie.needsArt=true;
+    }else if (token) unbind('刀模已调整，确认 AI 稿件一致后重新开启。');
     else if (busy) epoch++;
   }
   async function grab(action = '') {
@@ -2079,7 +2142,18 @@
     linkedDie=null;
     $('pushDie').checked=false;
     $('pushStatus').textContent=message;
+    if(state && token && (state.needsArt||state.busy))unbind('同步中止，请核对文档后重新取图。');
     if(state) host.release(state.id).catch(e=>notice(e.message));
+  }
+  function refreshLinkedArt(state){
+    if(!token||state!==linkedDie||!state.needsArt)return;
+    clearTimeout(timer);
+    timer=setTimeout(()=>{
+      if(!token||state!==linkedDie||!state.needsArt||problem||document.querySelector('input.invalid'))return;
+      if(busy||dirty||state.busy||state.pending||state.scheduled)return refreshLinkedArt(state);
+      state.needsArt=false;
+      grab('refresh');
+    },350);
   }
   function queueDie() {
     const state=linkedDie;
@@ -2095,15 +2169,23 @@
         if(key===state.key)return;
         state.busy=true;
         $('pushStatus').textContent='正在同步刀模…';
-        await host.update(data,state.id);
+        const bound=token;
+        const result=await host.update(data,state.id);
         if(state!==linkedDie)return;
         state.key=key;
+        if(token && token===bound){
+          if(result==='linked'){
+            epoch++;
+            state.needsArt=true;
+          }else unbind('自动取图未关联这份刀模，请核对后重新开启。');
+        }
         $('pushStatus').textContent='已同步至 AI · 专用层锁定中，取消同步即可编辑。';
       } catch(e){
         if(state===linkedDie)endDie('同步已停止 · '+e.message);
       } finally {
         state.busy=false;
         if(state===linkedDie && state.pending)queueDie();
+        else refreshLinkedArt(state);
       }
     });
   }
@@ -2182,6 +2264,7 @@
       if (!away || !token || busy || document.hidden) return;
       away = false;
       clearTimeout(timer);
+      if(linkedDie?.needsArt)return refreshLinkedArt(linkedDie);
       timer = setTimeout(() => {
         if (token && !busy && !document.hidden) grab('refresh');
       }, 350);

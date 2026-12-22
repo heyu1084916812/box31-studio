@@ -2,12 +2,61 @@
 // R is printable coverage. G/B store the two signed slopes of the die edge.
 (function (B) {
   'use strict';
+  // Estimate the backing colour independently for each marquee, from the
+  // unprinted perimeter. A one-pixel halo detects paths crossing any edge.
+  // Read only original atlas pixels, never the foil preview or die lines.
+  function autoInk(data,w,h,sx,sy,areas,tolerance) {
+    const coverage=new Uint8Array(w*h);
+    let partial=0;
+    for(const [x,y,dx,dy] of areas) {
+      const l=Math.max(0,Math.floor(Math.min(x,x+dx)*sx)),r=Math.min(w,Math.ceil(Math.max(x,x+dx)*sx));
+      const t=Math.max(0,Math.floor(Math.min(y,y+dy)*sy)),b=Math.min(h,Math.ceil(Math.max(y,y+dy)*sy));
+      if(l>=r||t>=b)continue;
+      const colors=new Map();
+      let common=0,bg=-1;
+      function sample(x,y){
+        if(x<0||x>=w||y<0||y>=h)return;
+        const i=(y*w+x)*4;
+        if(data[i+3]<128)return;
+        const key=(data[i]>>3)*1024+(data[i+1]>>3)*32+(data[i+2]>>3);
+        const n=(colors.get(key)||0)+1;
+        colors.set(key,n);
+        if(n>common){bg=i;common=n;}
+      }
+      for(let x=l;x<r;x++){sample(x,t-1);sample(x,b);}
+      for(let y=t;y<b;y++){sample(l-1,y);sample(r,y);}
+      if(bg<0){
+        for(let x=l;x<r;x++){sample(x,t);sample(x,b-1);}
+        for(let y=t;y<b;y++){sample(l,y);sample(r-1,y);}
+      }
+      if(bg<0)continue;
+      const left=Math.max(0,l-1),top=Math.max(0,t-1);
+      const width=Math.min(w,r+1)-left,height=Math.min(h,b+1)-top;
+      const pixels=new Uint8ClampedArray(width*height*4);
+      for(let j=0;j<height;j++)for(let k=0;k<width;k++){
+        const i=((j+top)*w+k+left)*4;
+        if(!data[i+3])continue;
+        const delta=Math.max(Math.abs(data[i]-data[bg]),Math.abs(data[i+1]-data[bg+1]),Math.abs(data[i+2]-data[bg+2]));
+        if(delta>tolerance)pixels[4*(j*width+k)]=data[i+3];
+      }
+      const stats=selectInk(pixels,width,height,1,1,{area:[l-left,t-top,r-l,b-t]});
+      partial+=stats.partial;
+      for(let j=0;j<height;j++)for(let k=0;k<width;k++){
+        const a=pixels[4*(j*width+k)];
+        if(a)coverage[(top+j)*w+k+left]=a;
+      }
+    }
+    for(let i=0;i<coverage.length;i++){
+      data[4*i]=coverage[i];data[4*i+1]=0;data[4*i+3]=255;
+    }
+    return partial;
+  }
   // Find 8-connected ink on the complete sheet BEFORE applying any marquee.
   // G is scratch space until normals are computed. No recursion on large fills.
   function selectInk(data,w,h,sx,sy,spec) {
     const box=([x,y,a,b])=>[Math.floor(Math.min(x,x+a)*sx),Math.floor(Math.min(y,y+b)*sy),
       Math.ceil(Math.max(x,x+a)*sx),Math.ceil(Math.max(y,y+b)*sy)];
-    const bounds=spec.area && box(spec.area);
+    const bounds=(spec.areas || (spec.area ? [spec.area] : [])).map(box);
     const skips=(spec.skip||[]).map(box);
     const seed=spec.point && Math.floor(spec.point[1]*sy)*w+Math.floor(spec.point[0]*sx);
     const single=spec.single && spec.point;
@@ -32,8 +81,8 @@
         }
       }
       const contains=a=>a[0]<=l && a[1]<=t && a[2]>=r && a[3]>=b;
-      const outside=bounds && !contains(bounds);
-      if(outside && r>bounds[0] && l<bounds[2] && b>bounds[1] && t<bounds[3])partial++;
+      const outside=bounds.length && !bounds.some(contains);
+      if(outside && bounds.some(a=>r>a[0] && l<a[2] && b>a[1] && t<a[3]))partial++;
       if(outside || (single&&!hit) || skips.some(contains)){
         for(let j=0;j<n;j++)data[queue[j]*4]=0;
       }else count++;
@@ -44,6 +93,7 @@
     delete m.effect;
     const objects=spec.source==='objects';
     if (!spec.kind || ((spec.source === 'mask'||objects) && !spec.image)) return;
+    const auto=spec.source==='auto';
     const picking = spec.source === 'pick';
     if (picking && !spec.color) return;
     const plate = document.createElement('canvas');
@@ -54,11 +104,11 @@
     const sx = width / m.w,
       sy = height / m.h;
     c.fillStyle = 'white';
-    if (!picking&&!objects) c.fillRect(0, 0, width, height);
+    if (!picking&&!objects&&!auto) c.fillRect(0, 0, width, height);
     c.save();
     c.scale(sx, sy);
     c.clip(m.clip, 'evenodd');
-    if (picking) {
+    if (picking||auto) {
       c.drawImage(m.atlas, 0, 0, m.w, m.h);
     } else if (objects) c.drawImage(spec.image,0,0,m.w,m.h);
     else if (spec.source === 'mask') c.drawImage(spec.image, 0, 0, m.w, m.h);
@@ -74,14 +124,15 @@
     // Knockouts are saved in sheet millimetres, separate from the original art.
     for (const box of spec.skip || []) {
       if (objects) c.clearRect(...box);
-      else if (!picking) { c.fillStyle='white'; c.fillRect(...box); }
+      else if (!picking&&!auto) { c.fillStyle='white'; c.fillRect(...box); }
     }
     c.restore();
     const mask = c.getImageData(0, 0, width, height),
       data = mask.data;
     const tolerance=spec.tolerance??24;
     const dx = Math.max(1,Math.round(sx*.35)), dy = Math.max(1,Math.round(sy*.35));
-    for (let i = 0; i < data.length; i += 4) {
+    const partial=auto ? autoInk(data,width,height,sx,sy,spec.areas,tolerance) : 0;
+    if(!auto)for (let i = 0; i < data.length; i += 4) {
       if (picking) {
         const delta = Math.max(
           Math.abs(data[i] - spec.color[0]),
@@ -97,7 +148,9 @@
       const a = 255 - Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
       data[i] = a;
     }
-    const selection=picking ? selectInk(data,width,height,sx,sy,spec) : null;
+    const selection=auto ? selectInk(data,width,height,sx,sy,{skip:spec.skip}) :
+      picking ? selectInk(data,width,height,sx,sy,spec) : null;
+    if(auto)selection.partial=partial;
     const preview = document.createElement('canvas');
     preview.width = width;
     preview.height = height;
@@ -131,7 +184,7 @@
     m.effect = { plate, preview, kind: k };
     return {mask,layer,selection};
   };
-  B.printable = spec => !!spec.kind && (spec.source==='pick' ? !!spec.color :
+  B.printable = spec => !!spec.kind && (spec.source==='auto' ? !!spec.areas?.length : spec.source==='pick' ? !!spec.color :
     spec.source==='mask'||spec.source==='objects' ? !!spec.image : !!spec.text.trim());
   // Composite uppermost visible material at each point. Source plates remain
   // independent so removing a foil reveals the finish beneath it.

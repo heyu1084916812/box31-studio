@@ -471,7 +471,13 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       await wait();
     };
     assert(Number.isFinite(first.distance));
-    assert.equal(await page.locator('#projection').count(), 0);
+    assert.equal(first.parallel,true);
+    await page.click('#lens');
+    await wait();
+    assert.equal((await read()).parallel,false);
+    await page.click('#lens');
+    await wait();
+    assert.deepEqual(await read(),first);
     for (const t of [0, 12, 38, 58, 82, 90, 95, 100]) {
       await stage(t);
       assert.deepEqual(await read(), first, 'camera/face moved during manual scrub');
@@ -510,7 +516,16 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(pan.pitch, first.pitch);
     await swipe('left', 89, 19);
     const turn = await read();
-    assert.notEqual(turn.yaw, pan.yaw);
+    assert(Math.abs(turn.yaw-pan.yaw+89*Math.PI/Math.max(480,Math.round(box.height)))<1e-6);
+    await page.waitForTimeout(130);
+    assert.deepEqual(await read(),turn,'orbit drifted after release');
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+50,y+Math.ceil(box.height*.75));
+    await page.mouse.move(x,y);
+    await page.mouse.up();
+    await wait();
+    assert.deepEqual(await read(),turn,'drag to pole and back lost origin');
     assert.equal(turn.scale, first.scale);
     const close = (a, b) => Math.abs(a - b) < 0.01;
     assert(
@@ -549,7 +564,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.deepEqual((await read()).orientation, under.orientation, 'fold slider rotated the chosen view');
     await stage(100);
     assert.equal(await page.locator('#freeOrbit').count(), 0);
-    const poleDrag = Math.ceil(Math.max(560, box.height) / 4) + 2;
+    const poleDrag = Math.ceil(Math.max(480, box.height) / 2) + 2;
     await swipe('left', 0, -poleDrag);
     assert(close((await read()).pitch, -Math.PI / 2), 'perspective stopped short of bottom');
     await stage(50);
@@ -639,6 +654,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       window.__adobe_cep__ = {
         evalScript(src, cb) {
           window.calls.push(src);
+          if(src.startsWith('Box31Host.update('))return setTimeout(()=>cb('OK:linked'),15);
           if (src.includes('Box31Host.readWindows')) {
             const loop=(x,y,r,b)=>[[x,y],[r,y],[r,b],[x,b]].map(p=>[p,p,p]);
             return cb('OK:'+JSON.stringify([loop(100,110,165,190),loop(130,130,145,150)]));
@@ -728,10 +744,17 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.check('#pushDie');
     await host.click('#create');
     await host.waitForFunction(()=>document.querySelector('#pushStatus').textContent.includes('已关联'));
+    await host.check('#live');
+    await host.waitForSelector('#syncState[data-live="true"]');
     await host.fill('#opt-hzcd2','152');
     await host.waitForFunction(()=>document.querySelector('#pushStatus').textContent.includes('已同步'));
     await host.click('#dimensions');
     await host.waitForFunction(()=>calls.some(c=>c.startsWith('Box31Host.update(')&&c.includes('"labels":[]')));
+    await host.waitForFunction(()=>{
+      const idx=calls.findLastIndex(c=>c.startsWith('Box31Host.update('));
+      return calls.slice(idx+1).some(c=>c.startsWith('Box31Host.capture(')&&c.includes('refresh'));
+    });
+    assert(await host.isChecked('#live'));
     await host.uncheck('#pushDie');
     await host.waitForFunction(()=>calls.some(c=>c.startsWith('Box31Host.release(')));
     const updates=()=>host.evaluate(()=>calls.filter(c=>c.startsWith('Box31Host.update(')).length);
@@ -755,6 +778,15 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     const args=JSON.parse('['+request.slice('Box31Host.capture('.length,-1)+']');
     assert(args[5][2]<0 && args[5][3]<0 && args[6].startsWith('Box31-'));
     assert(await host.isVisible('#plateSave'));
+    await host.mouse.move(sx+6,sy+8);
+    await host.mouse.down();
+    await host.mouse.move(sx+70,sy+45,{steps:4});
+    await host.mouse.up();
+    await host.waitForFunction(()=>document.querySelector('#objectTip').textContent.includes('已读取'));
+    const multi=await host.evaluate(()=>calls.filter(c=>c.startsWith('Box31Host.capture("objects"')).pop());
+    const boxes=JSON.parse('['+multi.slice('Box31Host.capture('.length,-1)+']')[5];
+    assert.equal(boxes.length,2);
+    assert.deepEqual(boxes[0],args[5]);
     await host.fill('#opt-hzcd2','168');
     await host.waitForSelector('#plateSave',{state:'hidden'});
     assert(!errors.length, errors.join(','));

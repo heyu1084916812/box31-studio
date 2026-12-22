@@ -351,6 +351,11 @@ for (const slian of [0, 1, 2, 3, 4, 5]) {
       assert(near(first.distance * first.s, H / (2 * Math.tan((35 * Math.PI) / 360))), '35 degree gate');
       const at = (z) => first.center.map((x, i) => x + first.cam[i] * z + first.right[i] * 10);
       assert(first.toScreen(at(5))[0] > first.toScreen(at(-5))[0], 'missing perspective divide');
+      const ortho=B.camera(m,W,H,{...v,parallel:true},1);
+      assert(near(ortho.toScreen(at(80))[0],ortho.toScreen(at(-80))[0]),'parallel projection changed size');
+      assert(ortho.depth(at(80))<ortho.depth(at(-80)),'lost orthographic depth');
+      assert.equal(ortho.project(at(80))[2],1);
+      assert.equal(ortho.s,first.s);
     }
     for (let i = 0; i <= 64; i++) {
       const t = i / 64,

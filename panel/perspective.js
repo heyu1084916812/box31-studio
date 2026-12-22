@@ -3,6 +3,7 @@
   'use strict';
   const vertex = `#version 300 es
     layout(location=0) in vec3 clipXYW;
+    layout(location=6) in float cameraDepth;
     layout(location=1) in vec2 sheetMM;
     layout(location=2) in vec2 lighting;
     layout(location=3) in vec2 reflected;
@@ -13,7 +14,7 @@
     out vec2 lightPair;
     out vec2 uv;
     void main() {
-      gl_Position = vec4(clipXYW.xy, .1*(clipXYW.z-1.), clipXYW.z);
+      gl_Position = vec4(clipXYW.xy, .1*(cameraDepth-1.), clipXYW.z);
       uv = sheetMM;
       env=reflected;
       lampRay=localLight;
@@ -222,7 +223,7 @@
     function append(f) {
       const side = frame.facing(f);
       if (Math.abs(side) < 0.0001) return;
-      const first = vertices.length / 15;
+      const first = vertices.length / 16;
       const light = (face) => [
         frame.shade(face, side),
         Math.min(0.95, gloss(m, face, frame, side) * frame.intensity),
@@ -248,7 +249,7 @@
           const v=axis.map((a,i)=>a-t*normal[i]), len=Math.hypot(...v)||1;
           return v.map(a=>a/len);
         };
-        const U=tangent(tu), V=tangent(tv), sight=frame.eye.map((x,i)=>x+frame.center[i]-p[i]);
+        const U=tangent(tu), V=tangent(tv), sight=frame.parallel?frame.eye:frame.eye.map((x,i)=>x+frame.center[i]-p[i]);
         const local=v=>[dot(U,v),dot(V,v),dot(normal,v)];
         vertices.push(
           ((2 * frame.cx) / W - 1) * w + (2 * x) / W,
@@ -258,7 +259,7 @@
           f.uv ? f.uv[j][1] : (dv * uu - du * uv) / det,
           ...(flat || light({ n: f.normals[j] })),
           ...frame.reflection(p, normal),
-          ...local(frame.light), ...local(sight),
+          ...local(frame.light), ...local(sight), frame.parallel ? frame.depth(p) : w,
         );
       }
       calls.push({ f, first, side });
@@ -354,15 +355,17 @@
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 60, 0);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 60, 12);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 60, 20);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 64, 0);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 64, 12);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 64, 20);
     gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 60, 28);
+    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 64, 28);
     gl.enableVertexAttribArray(4);
     gl.enableVertexAttribArray(5);
-    gl.vertexAttribPointer(4,3,gl.FLOAT,false,60,36);
-    gl.vertexAttribPointer(5,3,gl.FLOAT,false,60,48);
+    gl.vertexAttribPointer(4,3,gl.FLOAT,false,64,36);
+    gl.vertexAttribPointer(5,3,gl.FLOAT,false,64,48);
+    gl.enableVertexAttribArray(6);
+    gl.vertexAttribPointer(6,1,gl.FLOAT,false,64,60);
     let lastAtlas, lastMark, lastScale, lastPlate;
     function upload(unit, image) {
       gl.activeTexture(gl.TEXTURE0 + unit);
@@ -506,7 +509,7 @@
           liner = m.stock.back;
         const ghost = index >= n;
         const pts = f.poly.map((_, j) => {
-          const i = (first + j) * 15,
+          const i = (first + j) * 16,
             inv = 1 / vertices[i + 2];
           return [
             ((1 + vertices[i] * inv) * width) / 2,
@@ -519,7 +522,7 @@
             vertices[i + 7] * inv,
             vertices[i + 8] * inv,
             vertices[i+9]*inv, vertices[i+10]*inv, vertices[i+11]*inv,
-            vertices[i+12]*inv, vertices[i+13]*inv, vertices[i+14]*inv,
+            vertices[i+12]*inv, vertices[i+13]*inv, vertices[i+14]*inv, vertices[i+15]*inv,
           ];
         });
         const ys = pts.map((p) => p[1]),
@@ -541,7 +544,7 @@
               mix(a[7], b[7], t),
               mix(a[8], b[8], t),
               mix(a[9], b[9], t),mix(a[10], b[10], t),mix(a[11], b[11], t),
-              mix(a[12], b[12], t),mix(a[13], b[13], t),mix(a[14], b[14], t),
+              mix(a[12], b[12], t),mix(a[13], b[13], t),mix(a[14], b[14], t),mix(a[15], b[15], t),
             ];
             if (!l) l = q;
             else r = q;
@@ -571,8 +574,9 @@
               let alpha = f.solid ? 1 : ink.data[i + 3] / 255;
               if (alpha < 0.015) continue;
               if (zbuf) {
-                if (zbuf[d / 4] && zbuf[d / 4] < w) continue;
-                zbuf[d / 4] = w;
+                const z=frame.parallel ? mix(l[14],r[14],t) : w;
+                if (zbuf[d / 4] && zbuf[d / 4] < z) continue;
+                zbuf[d / 4] = z;
               }
               const dark = mix(l[4], r[4], t) * w;
               let shine = mix(l[5], r[5], t) * w;
