@@ -99,8 +99,10 @@ var Box31Host = (function () {
                 if(label.maxWidth && text.width>label.maxWidth*mm)
                     attr.horizontalScale=100*label.maxWidth*mm/text.width;
                 if(label.vertical)text.rotate(90);
-                var b=text.geometricBounds;
-                text.translate(at[0]-(label.align==='left'?b[0]:(b[0]+b[2])/2),at[1]-(b[1]+b[3])/2);
+                var b=text.geometricBounds,anchorX=(b[0]+b[2])/2;
+                if(label.align==='left')anchorX=b[0];
+                if(label.align==='right')anchorX=b[2];
+                text.translate(at[0]-anchorX,at[1]-(b[1]+b[3])/2);
             }
             var items=[];
             for(var kind in layers){

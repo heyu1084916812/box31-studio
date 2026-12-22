@@ -40,7 +40,7 @@ for (const family of B.families) for (const style of family.styles) {
   assert.equal((svg.match(/<text /g) || []).length, spec.labels.length);
   assert(spec.margin > 18 && spec.pens.cut.width === spec.pens.crease.width);
   assert(!/NaN|undefined|Infinity/.test(svg));
-  assert(spec.topMargin>spec.bottom && spec.labels.filter(l=>l.role==='header').length===4);
+  assert(spec.topMargin>spec.bottom && spec.labels.filter(l=>l.role==='header').length===2);
   for(const {at:[x,y],size,role} of spec.labels){
     assert(x>=-spec.margin+15 && x<=spec.w+spec.margin-15 &&
       y>=-spec.topMargin+15 && y<=spec.h+spec.bottom-15,style.id+' '+role);
@@ -61,7 +61,23 @@ console.log('Drawing: independent paths, labels, sheet margins and exterior offs
   assert(parts.every(l=>l.size>44));
   const svg=B.drawingSVG(example,options);
   assert(svg.includes('测试 &lt;A&amp;B&gt;') && svg.includes('扣底盒') && svg.includes('插孔-矩形'));
-  assert(svg.includes('防尘翼高 135') && svg.includes('出血 3'));
+  assert(!/防尘翼高|出血 3|粘口|压痕线|裁切线|产品名称|____|\d{4}-\d{2}-\d{2}/.test(svg));
+  assert(svg.includes('LAYER_BLEED') && svg.includes('text-anchor="end"'));
+  const header=drawing.labels.filter(l=>l.align);
+  assert.deepEqual(header.map(l=>l.align),['left','left','right']);
+  assert(header.every(l=>l.at[1]===header[0].at[1]));
+  const detail=d=>d.labels.filter(l=>l.role==='detail').map(l=>[l.key,l.text]);
+  assert.deepEqual(detail(drawing),[['zsjg','135'],['cskd','30'],['csgd','17']]);
+  for(const schxin of [0,1,2,3]){
+    const m=B.sketch({slian:1,hegk:2,schxin,zsjg:2,cskd:32,csgd:18});
+    const d=B.drawing(m,{bleed:3});
+    assert.deepEqual(detail(d),[['zsjg','32'],['cskd','32'],['csgd','18']]);
+    const wing=d.labels.find(l=>l.key==='zsjg');
+    assert(wing.at[0]>m.xs[m.lids[0].mate] && wing.at[0]<m.xs[m.lids[0].mate+1]);
+  }
+  const narrow=B.drawing(B.sketch({slian:10}),{productName:'瓶装气泡水'.repeat(5)});
+  assert(narrow.labels.at(-3).at[1]<narrow.labels.at(-1).at[1]);
+  assert(narrow.labels.filter(l=>l.align).every(l=>l.maxWidth>0));
   assert(!B.drawingSVG(example,{...options,dims:false}).includes('产品名称'));
 }
 const fs=require('node:fs');

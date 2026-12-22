@@ -2,7 +2,7 @@ param([ValidateSet('window','cup','label','band','lock','plate','large')][string
 $ErrorActionPreference = 'Stop'
 $ai = [Runtime.InteropServices.Marshal]::GetActiveObject('Illustrator.Application')
 $src = Get-Content -Raw -Encoding UTF8 'panel/host/box.jsx'
-$payload = node -e "for(const k of ['engine','paper','catalog','materials','contour','drafting'])require('./panel/'+k);const layouts={large:{slian:2,hegk3:2,hzcd2:320,hzkd2:270,hzgd2:130},window:{slian:1,hzkc:1,windowX:4,windowY:-20},cup:{slian:9},label:{slian:10},band:{slian:11},lock:{slian:1,schxin:2,hegk:5,csk:0}};console.log(JSON.stringify(Box31.drawing(Box31.sketch(layouts['$Layout']),{dims:true,bleed:3})));"
+$payload = node -e "for(const k of ['engine','paper','catalog','materials','contour','drafting'])require('./panel/'+k);const layouts={large:{slian:2,hegk3:2,hzcd2:320,hzkd2:270,hzgd2:130},window:{slian:1,hzkc:1,windowX:4,windowY:-20},cup:{slian:9},label:{slian:10},band:{slian:11},lock:{slian:1,schxin:2,hegk:5,csk:0}};console.log(JSON.stringify(Box31.drawing(Box31.sketch(layouts['$Layout']),{dims:true,bleed:3,productName:'$Layout'==='large'?'\u67da\u5b50\u6c14\u6ce1\u6c34':''})));"
 if ($Layout -eq 'plate'){
  $payload = node -e "for(const k of ['engine','paper','catalog','materials','contour','drafting','plates'])require('./panel/'+k);const B=Box31,styles=B.installPlates(require('./panel/refs.json').map(B.referenceSheet)).flatMap(f=>f.styles);const p=B.selectStyle(B.defaults,styles.find(s=>s.label.endsWith(' 362080')));B.changeValue(p,'sheetWidth',393.9);console.log(JSON.stringify(B.drawing(B.sketch(p),{dims:true,bleed:3})))"
 }

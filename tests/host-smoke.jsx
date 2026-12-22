@@ -16,6 +16,16 @@ try{
  log.push('labels='+d.textFrames.length,'stroke='+cut.pathItems[0].strokeWidth);
  var board=d.artboards[0].artboardRect,artBounds=d.visibleBounds,pad=15*72/25.4;
  for(var side=0;side<4;side++)if(Math.abs(board[side]-artBounds[side])<pad-.01)throw Error('Insufficient board margin');
+ for(var j=0;j<data.labels.length;j++){
+  var label=data.labels[j];
+  if(!label.align)continue;
+  var frame=null;
+  for(var f=0;f<d.textFrames.length;f++)if(d.textFrames[f].contents===label.text){frame=d.textFrames[f];break;}
+  if(!frame)throw Error('Missing title');
+  var side=label.align==='right'?2:0;
+  var delta=frame.geometricBounds[side]-board[0]-(data.margin+label.at[0])*72/25.4;
+  if(Math.abs(delta)>.05)throw Error('Title alignment '+label.align+' '+delta);
+ }
  if(!windows && data.w>190 && data.h>220){
   var unit=72/25.4,group=win.groupItems.add(),compound=group.compoundPathItems.add();
   function at(x,y){return [board[0]+(data.margin+x)*unit,board[1]-(data.topMargin+y)*unit];}

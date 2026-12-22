@@ -901,11 +901,11 @@
     meta.hidden=!plan.dims;
     notes.hidden=!plan.dims || !!mark || !!picking || clearance<74;
     if(meta.hidden)return;
-    const {name,sizes,product,info,day}=B.sheetInfo(m,plan);
-    const title=(plan.productName?.trim()?product+' · ':'')+name;
+    const {name,sizes,product,info}=B.sheetInfo(m,plan);
+    const title=(product?product+' · ':'')+name;
     if(meta.firstElementChild.textContent!==title)meta.firstElementChild.textContent=title;
     if(meta.lastElementChild.textContent!==sizes)meta.lastElementChild.textContent=sizes;
-    meta.title=title+' · '+sizes+' · '+day;
+    meta.title=title+' · '+sizes;
     if(notes.hidden)return;
     notes.style.maxHeight=clearance>=110?'55px':'26px';
     const signature=JSON.stringify(info);

@@ -164,9 +164,7 @@
       }
     }
     if(bleed)note('bleedMM','出血',bleed);
-    const date=new Date();
-    const day=[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
-    return {name,sizes,info,day,product:productName.replace(/[\u0000-\u001f]/g,' ').trim()||'________'};
+    return {name,sizes,info,product:productName.replace(/[\u0000-\u001f]/g,' ').trim()};
   }
   function dimensions(m,bleed=0,unit,options={}){
     const screen=!!unit;
@@ -178,6 +176,14 @@
     const textWidth=text=>Array.from(text).reduce((n,c)=>n+(c.charCodeAt(0)>255?1.02:.59),0);
     const p=m.p,t=p?.slian, keys=p?B.dimensionKeys(t,p):[];
     const [L,W,H]=keys;
+    function arrows(xy,a,b,key){
+      const tick=Math.min(.25*em,(b-a)*.19);
+      line(xy(a,gap),xy(b,gap),key);
+      for(const d of [1,-1]){
+        const u=d>0?a:b;
+        for(const s of [-1,1])line(xy(u,gap),xy(u+tick*d,gap+s*tick*.55),key);
+      }
+    }
     function chain(vertical,side,segments,total=false){
       const extent=vertical?m.h:m.w;
       const xy=(u,v)=>vertical?[side>0?m.w+v:-v,u]:[u,side>0?m.h+v:-v];
@@ -205,18 +211,13 @@
       const compact=end < -em*1.2;
       const ticks=new Set();
       for(const {a,b,key,mid,text,half,pos} of items){
-        const tick=Math.min(.22*em,(b-a)*.19);
         for(const u of [a,b]){
           if(!ticks.has(u)){
             line(xy(u,bleed+.18*em),xy(u,gap+.34*em),key);
             ticks.add(u);
           }
         }
-        line(xy(a,gap),xy(b,gap),key);
-        for(const d of [1,-1]){
-          const u=d>0?a:b;
-          for(const s of [-1,1])line(xy(u,gap),xy(u+tick*d,gap+s*tick*.55),key);
-        }
+        arrows(xy,a,b,key);
         if(compact && !total && b-a<2*half)continue;
         const center=compact?mid:pos;
         if(Math.abs(center-mid)>.01)line(xy(mid,gap),xy(center,gap+.45*em),key);
@@ -254,39 +255,77 @@
         chain(true,1,[[ys[0],ys[1],W]]);
       }
     }
+    // Use the open space opposite the lid for one set of local dimensions.
+    // Leave printed faces clear, including on mirrored and reverse-tuck layouts.
+    if(t===1 || t===2){
+      const measured=new Set();
+      for(const lid of m.lids||[]){
+        if(lid.header || lid.catches)continue;
+        const {sign,mate,lock,dust}=lid;
+        const left=xs[mate],right=xs[mate+1],toward=mate===2?1:-1;
+        const depth=sign<0?lid.root:m.h-lid.root;
+        const clearance=gap+1.85*em;
+        const away=mate===2?left:right;
+        function detail(key,vertical,edge,side,a,b){
+          const lo=Math.min(a,b),hi=Math.max(a,b),text=B.fmt(hi-lo);
+          const half=(textWidth(text)/2+.2)*em;
+          if(measured.has(key) || hi-lo<.1 || depth<2*half+em)return;
+          const xy=(u,v)=>vertical?[edge+side*v,u]:[u,edge+side*v];
+          const center=vertical ? b+sign*Math.max((hi-lo)/2,half) : (lo+hi)/2;
+          for(const u of [lo,hi])line(xy(u,bleed+.18*em),xy(u,gap+.3*em),key);
+          arrows(xy,lo,hi,key);
+          labels.push({at:xy(center,gap+em),text,vertical,size,key,role:'detail'});
+          measured.add(key);
+        }
+        const root=dust[1];
+        if(Number.isFinite(root) && (lock?Math.min(lock.l-left,right-lock.r):right-left)>clearance){
+          // Measure the actual flap from its score, including the caliper offset.
+          const flap=m.list.find(it=>{
+            if(it.type!=='cut' || it.ps.length<4)return false;
+            const [l,a,r,b]=B.bounds([it]);
+            return l>=xs[1]-.01 && r<=xs[2]+.01 && r-l>(xs[2]-xs[1])*.5 &&
+              Math.abs((sign<0?b:a)-root)<.01;
+          });
+          if(flap){
+            const [,top,,bottom]=B.bounds([flap]),tip=sign<0?top:bottom;
+            if(Math.abs(tip-root)<depth-.3*em)detail('zsjg',true,away,toward,tip,root);
+          }
+        }
+        if(lock){
+          const {l,r,rim,anchor}=lock,tip=2*rim-anchor;
+          const room=Math.min(l-left,right-r);
+          if(room>clearance && Math.abs(anchor-rim)+clearance<depth){
+            detail('cskd',false,tip,sign,l,r);
+            detail('csgd',true,toward>0?r:l,toward,tip,rim);
+          }
+        }
+      }
+    }
     if(screen)return {list,labels};
-    const {name,sizes,info,day,product}=sheetInfo(m,{...options,bleed});
+    const {name,sizes,product}=sheetInfo(m,options);
     const bottom=16+bleed+3.15*em;
     const margin=Math.max(bottom,(44*em-m.w)/2+16);
-    const left=16-margin, available=m.w-2*left;
-    const col=available*.33, head=1.29*em;
-    const title=(at,text,height,maxWidth,role='header',color='#18243a')=>
-      labels.push({at,text,role,align:'left',size:height/pt,maxWidth,color});
-    const lines=[];
-    let row='';
-    for(const {text} of info){
-      if(row && textWidth(row+'   '+text)*em>available){lines.push(row);row='';}
-      row+=(row?'   ':'')+text;
+    // Align the title and finished size to the drawing. Long names may use
+    // a second baseline instead of compressing the whole title block.
+    const left=Math.min(0,(m.w-44*em)/2), available=m.w-2*left;
+    const main=product||name;
+    const primary=1.12*em, secondary=.94*em;
+    const mainWidth=textWidth(main)*primary;
+    const styleWidth=product?textWidth(name)*secondary+1.25*em:0;
+    const sizeWidth=textWidth(sizes)*em;
+    const wrap=mainWidth+styleWidth+sizeWidth+2*em>available;
+    const topMargin=bottom+(wrap?4.2:2.55)*em;
+    const y=-topMargin+16+primary;
+    function title(x,y,text,height,maxWidth,align='left',role='header'){
+      labels.push({at:[x,y],text,role,align,size:height/pt,maxWidth,
+        color:role==='header'?'#152a44':'#52657c'});
     }
-    if(row)lines.push(row);
-    const topMargin=bottom+em*(6.4+lines.length*1.45);
-    let y=-topMargin+16+head;
-    title([left,y],'产品名称  '+product,head,col-em);
-    title([left+col,y],'盒型  '+name,head,available-col);
-    y+=1.72*em;
-    title([left,y],day,head,col-em);
-    title([left+col,y],sizes,head,available-col);
-    for(const text of lines)title([left,y+=1.5*em],text,em,available,'spec');
-    y+=1.55*em;
-    const types=new Set(m.list.map(item=>item.type));
-    if(bleed)types.add('bleed');
-    types.add('dimension');
-    const legend={cut:'裁切线',crease:'压痕线',halfcut:'半穿线',perf:'齿刀线',seal:'热封线',bleed:'出血线',dimension:'尺寸 · mm'};
-    let x=left;
-    for(const type of Object.keys(legend))if(types.has(type)){
-      title([x,y],legend[type],em,5.8*em,'legend',pens[type].color);
-      x+=5.45*em;
+    title(left,y,main,primary,wrap?available:available-styleWidth-sizeWidth-2*em);
+    if(product){
+      const offset=wrap?0:mainWidth+1.25*em;
+      title(left+offset,wrap?y+1.65*em:y,name,secondary,available-offset-sizeWidth-2*em,'left','style');
     }
+    title(m.w-left,wrap?y+1.65*em:y,sizes,em,available,'right');
     return {list,labels,margin,topMargin,bottom};
   }
   // Local, fixed-size reference plates contain numeric geometry only.
@@ -336,7 +375,7 @@
       if (type==='dimension') for (const {at,text,size,vertical,align,color,maxWidth,role} of labels) {
         const estimated=Array.from(text).reduce((n,c)=>n+(c.charCodeAt(0)>255?1.02:.59),0)*size*pt;
         const fit=maxWidth && estimated>maxWidth ? ' textLength="'+fmt(maxWidth)+'" lengthAdjust="spacingAndGlyphs"' : '';
-        lines.push(`<text xml:space="preserve" transform="translate(${at.map(fmt).join(' ')}) rotate(${vertical?-90:0})" text-anchor="${align?'start':'middle'}" dy="0.35em" font-family="Microsoft YaHei,Arial,sans-serif" font-weight="${role==='header'?700:500}" font-size="${size*pt}" stroke="none" fill="${color||pen.color}"${fit}>${escape(text)}</text>`);
+        lines.push(`<text xml:space="preserve" transform="translate(${at.map(fmt).join(' ')}) rotate(${vertical?-90:0})" text-anchor="${align==='right'?'end':align?'start':'middle'}" dy="0.35em" font-family="Microsoft YaHei,Arial,sans-serif" font-weight="${role==='header'?700:500}" font-size="${size*pt}" stroke="none" fill="${color||pen.color}"${fit}>${escape(text)}</text>`);
       }
       return `<g id="LAYER_${type.toUpperCase()}" stroke="${pen.color}" stroke-width="${pen.width * pt}"${dash}>\n${lines.join('\n')}\n</g>`;
     });
