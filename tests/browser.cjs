@@ -204,6 +204,16 @@ const { pathToFileURL } = require('url');
         }else assert(await page.isHidden('#checkBottom'));
         await page.click('#library');
       }
+      if(animated){
+        await page.fill('#query','36018006');
+        await page.click('#templates [data-plate]');
+        for(const [t,phase] of [[28,'折入包边'],[49,'围框合拢'],[58,'包合粘口'],[70,'套入底托'],[95,'合上盒盖'],[100,'折叠示意']]){
+          await page.locator('#progress').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'));},t);
+          await wait();
+          assert.equal(await page.innerText('#foldPhase'),phase);
+        }
+        await page.click('#library');
+      }
       await page.fill('#query','卡纸反插盒');
       await page.click('#templates [data-plate]');
       await wait();

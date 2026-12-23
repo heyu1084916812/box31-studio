@@ -21,8 +21,13 @@
   // The clickable bottom indicator has a separate camera action. These labels are passive.
   function foldPhase(m, t) {
     if (m.rig) {
-      const {steps,setup}=m.rig;
-      return !t?'展开':t===1?(m.plate.rig[4]===2?'预折 · 尚未装配':'折叠示意'):t<=setup?'纸片定位':'阶段 '+Math.ceil((t-setup)/(1-setup)*steps)+' / '+steps;
+      const {steps,setup,phases}=m.rig;
+      if(!t)return '展开';
+      if(t===1)return m.plate.rig[4]===2?'预折 · 尚未装配':'折叠示意';
+      if(t<=setup)return '纸片定位';
+      const progress=(t-setup)/(1-setup);
+      const phase=phases?.find(([end])=>progress<=end);
+      return phase ? phase[1] : '阶段 '+Math.ceil(progress*steps)+' / '+steps;
     }
     if(m.flex)return !t?'展开':t<.54?'折合膜片':t<.72?'收拢封边':'充盈成型';
     if(m.bandForm)return !t?'展开':t<.68?'卷合围条':m.bandForm==='loose'?'分件示意':'盖面就位';

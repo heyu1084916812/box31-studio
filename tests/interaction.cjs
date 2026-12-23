@@ -417,6 +417,31 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
             if(t>=.95 && !tube)for(const x of [4,9,13])for(let y=75;y<=175;y+=10)sample([x,y,0],false);
           }
         }
+        // Side ears are already flush during the wall swing. Verify the
+        // printed wall from outside while the tray is down and after seating.
+        const gift=sheets.find(s=>s.spec.rigKey==='Box31-d0048777');
+        if(gift){
+          const box=B.prepare(B.sketch(B.selectStyle(B.defaults,gift)),{enabled:false});
+          const ink=box.atlas.getContext('2d'),view=B.preset('side');
+          ink.fillStyle='#06d250';
+          ink.fillRect(0,0,box.w,box.h);
+          ink.fillStyle='#f000e0';
+          for(const i of [12,13,19,20])ink.fillRect(...box.rig.panels[i].rect);
+          for(const t of [.57,.59,.6,.8,1]){
+            c.clearRect(0,0,N,N);
+            B.folded(c,box,box.atlas,N,N,view,t,.5);
+            const camera=B.camera(box,N,N,view,t,.5);
+            const f=camera.faces.find(q=>q.rigFace===4);
+            const [x,y,,h]=box.rig.panels[4].rect;
+            for(const dx of [8,12,16,20])for(const dy of [6,10,h-6,h-10]){
+              const p=f.o.map((v,j)=>v+f.u[j]*(x+dx)+f.v[j]*(y+dy));
+              const [u,v]=camera.toScreen(p).map(Math.round);
+              const [r,g,b,a]=c.getImageData(u,v,1,1).data;
+              if(a<240 || g<=r || g<=b)throw Error(`gift ear overlap ${backend} at ${t} ${dx},${dy}`);
+              checks++;
+            }
+          }
+        }
         Box31.hasWebGL = hardware;
         return checks;
       }, backend);

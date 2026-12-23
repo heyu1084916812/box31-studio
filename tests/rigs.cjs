@@ -271,6 +271,73 @@ function checkCovers(m){
     }
   }
 }
+// Tray and collar corners bend at the same material point. Check the
+// joint all along the shared edge, including poses between the track keys.
+function checkCollar(m,gap){
+  const {panels,s,sx,sy}=m.rig, tol=.001*s;
+  const rims=[8,15,29,36,46,52];
+  const original=panels.map((_,i)=>m.plate.rig[2][i][4].reduce((sum,q)=>sum+area(q),0)*sx*sy);
+  const offsets=[0,.2,...Array.from({length:50},(_,i)=>.2+(i+1)*.008),.7,.8,.9,1];
+  for(const t of offsets){
+    const fs=B.rigPieces(m,t),parts=panels.map(()=>[]);
+    for(const f of fs)parts[f.rigFace].push(f);
+    const face=i=>parts[i][0];
+    for(const [i,{parent,hinge:[x,y,dx,dy]}] of panels.entries()){
+      if(parent<0)continue;
+      for(const [u,v] of [[x,y],[x+dx,y+dy]])
+        assert(dist(point(face(i),u,v),point(face(parent),u,v))<tol,'disconnected hinge '+i);
+      if(!rims.includes(i) && !rims.includes(i-1))continue;
+      const seen=new Map();
+      let covered=0;
+      for(const f of parts[i]){
+        const {poly,uv,rigBand}=f;
+        covered+=area(uv);
+        for(const [k,[u,v]] of uv.entries()){
+          const j=(k+1)%poly.length,key=u.toFixed(5)+','+v.toFixed(5);
+          assert(Math.abs(dist(poly[k],poly[j])-dist(uv[k],uv[j]))<tol,'corner stretch');
+          if(seen.has(key))assert(dist(poly[k],seen.get(key))<tol,'open corner '+i);
+          seen.set(key,poly[k]);
+          if(Math.abs(y-v)<tol){
+            const support=parts[parent].find(q=>q.rigBand===rigBand)||face(parent);
+            // Rounded cut samples can sit a fraction of a micron off the hinge.
+            assert(dist(point(f,u,y),point(support,u,y))<tol,'detached rim '+i);
+          }
+        }
+      }
+      assert(Math.abs(covered-original[i])<tol*s,'changed rim area '+i);
+    }
+    if(t<.6)continue;
+    for(const i of rims){
+      assert(Math.abs(angle(face(i),face(i+1))-90)<.001);
+      for(const band of [1,3]){
+        const end=j=>parts[j].find(f=>f.rigBand===band);
+        assert(angle(face(i),end(i))>179.99,'rim corner did not tuck under');
+        assert(Math.abs(angle(face(i+1),end(i+1))-90)<.001,'liner corner not seated');
+      }
+    }
+    // Both glue tabs must actually reach the mating wall.
+    for(const [ear,wall] of [[43,51],[45,50]]){
+      const mate=face(wall);
+      assert(angle(face(ear),mate)<.001);
+      for(const f of parts[ear])for(const p of f.poly)
+        assert(Math.abs(p.reduce((sum,v,k)=>sum+(v-mate.o[k])*mate.n[k],0))<tol,'open collar joint');
+    }
+    if(t!==1)continue;
+    const box=ids=>[0,1,2].map(k=>{
+      const vs=ids.flatMap(i=>parts[i].flatMap(f=>f.poly.map(p=>p[k])));
+      return [Math.min(...vs),Math.max(...vs)];
+    });
+    const bottom=box([0,1,4,7,14]),lid=box([21,22,25,28,35]),insert=box([42,44,50,51]);
+    for(const k of [0,2]){
+      assert(dist(bottom[k],lid[k])<tol,'lid shifted');
+      assert(insert[k][0]>bottom[k][0] && insert[k][1]<bottom[k][1],'collar protrudes');
+    }
+    assert(Math.abs(bottom[1][0]-lid[1][1]-gap*s)<tol,'wrong exposed collar height');
+    assert(insert[1][0]>lid[1][0] && insert[1][0]<lid[1][1] &&
+      insert[1][1]>bottom[1][0] && insert[1][1]<bottom[1][1],'collar missed one tray');
+  }
+}
+const collarGaps={360180:11.55,36018003:.15,36018004:11.55,36018005:.15,36018006:.6};
 let frames=0,panels=0;
 for(const s of styles){
   const p=B.selectStyle(B.defaults,s),m=B.sketch(p);
@@ -279,12 +346,14 @@ for(const s of styles){
   assert.deepEqual(m.list,s.sheet.list);
   const cover=/ (1500110[34]|603663|603668|603652)$/.test(m.title);
   const slit=slits[m.title];
-  if(cover || slit || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const collarGap=collarGaps[m.title.split(' ').at(-1)];
+  if(cover || slit || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(cover)checkCovers(model);
+      if(collarGap)checkCollar(model,collarGap);
+      else if(cover)checkCovers(model);
       else if(m.title==='卡纸一体成型盒')checkTurnIns(model);
       else checkTuck(model,slit?.[0]);
       if(['微坑自动锁底盒','卡纸自动锁底盒'].includes(m.title))checkAutomatic(model);

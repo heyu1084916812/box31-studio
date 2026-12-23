@@ -96,7 +96,8 @@
   // A cut registration survives resizing and relabelling. Check the relevant
   // hinges too: a different local partition can number the same blank differently.
   // Replace tracks on the bound panels only. The optional pack is shared.
-  function fitAssembly({panels:p,steps,sx,sy},key,lines) {
+  function fitAssembly(rig,key,lines) {
+    const {panels:p,steps,sx,sy}=rig;
     const matches=(n,parents)=>p.length===n && Object.entries(parents).every(([i,parent])=>
       p[i].parent===parent && p[i].hinge.length===4 && p[i].track.length>=2);
     const last=i=>p[i].track[p[i].track.length-1][1];
@@ -111,6 +112,13 @@
       });
     }
     switch(key) {
+      case 'Box31-a2b2ad69': // 360180
+      case 'Box31-5b618d81': // 36018003
+      case 'Box31-1e72d6ab': // 36018004
+      case 'Box31-34cc29d5': // 36018005
+      case 'Box31-d0048777': // 36018006
+        fitCollar(rig);
+        break;
       case 'Box31-cee43260': // 卡纸一体成型盒
         if(matches(19,{7:0,8:7,9:8,10:0,11:10,12:11}))fitTurnIns(p,lines,sx);
         break;
@@ -306,6 +314,81 @@
         turn(5,.5,1,Math.PI/3-Math.atan2(rise,run));
         break;
       }
+    }
+  }
+
+  // Four blanks: two trays and two L-shaped halves of a collar. Only
+  // apply the schedule to this partition, including the narrow rim folds.
+  function fitCollar(rig){
+    const {panels:p,groups:g,sx,sy,steps}=rig;
+    if(steps!==4 || p.length!==56 || g.length!==4 || Math.abs(sx-sy)>1e-5)return;
+    const parents=[-1,0,1,2,0,4,5,0,7,8,7,10,7,12,0,14,15,14,17,14,19];
+    const expected=parents.concat(parents.map(i=>i<0?i:i+21),[-1,42,42,44,42,46,44,48,-1,50,50,52,51,54]);
+    if(p.some(({parent,hinge,rigid,moves,g},i)=>parent!==expected[i] ||
+      g!==(i<21?0:i<42?1:i<50?2:3) || rigid?.length ||
+      (parent>=0 && hinge.length!==4) || moves.length!==(i===0||i===21?1:0)))return;
+    const Q=Math.PI/2,near=(a,b)=>Math.abs(a-b)<1e-4;
+    const rims=[8,15,29,36,46,52];
+    for(const i of rims){
+      const [x,,w,h]=p[i].rect,[u,v,dx,dy]=p[i].hinge;
+      if(!near(Math.abs(dx),w) || dy || !near(u,dx>0?x:x+w) ||
+        !near((v-p[i+1].hinge[1])*Math.sign(dx),h) || h<=0 || w<=2*h)return;
+    }
+    // Align the ends where the two glue ears land. Work on local
+    // group transforms only, leaving the shared sheet and tracks intact.
+    const right=g[2][1]-(p[42].rect[0]/sx-g[2][0]);
+    const x=right-((p[50].rect[0]+p[50].rect[2])/sx-g[3][0]);
+    const gap=g[3][3]-g[2][3]-p[44].rect[2]/sx;
+    if(!near(g[3][1]-x,.03) || !near(gap,.15) ||
+      !near(p[44].rect[2],p[51].rect[2]) || !near(g[2][6],Math.PI) || !near(g[3][4],Math.PI))return;
+    rig.groups=g.map(row=>row.slice());
+    rig.groups[2][6]=rig.groups[3][4]=Math.PI;
+    rig.groups[3][1]=x;
+    const turn=(i,a,b,angle=Q)=>{p[i].track=[[a,0],[b,angle]];};
+    for(const base of [0,21]){
+      // Raise the short walls first. The long walls carry the already
+      // folded ears along the inside of the walls as the rims meet.
+      for(const i of [1,4])turn(base+i,.1,.24);
+      for(const i of [2,3,5,6])turn(base+i,.18,.43);
+      for(const i of [7,14])turn(base+i,.26,.5);
+      for(const i of [8,9,10,12,15,16,17,19])turn(base+i,0,.25);
+      for(const i of [11,13,18,20])turn(base+i,0,.25,Math.PI);
+      // The doubled tips face the opposite way from the side ears.
+      for(const i of [2,5])p[base+i].stack={start:.5,depth:2};
+      for(const i of [10,12,17,19])p[base+i].stack={start:.25,depth:1};
+      for(const i of [11,13,18,20])p[base+i].stack={start:.25,depth:-2};
+    }
+    // The short returns sweep just past the opposite wall. Close the
+    // remaining gap after both bends, then wrap the outer glue tabs.
+    for(const i of [46,47,48,49,52,53,54,55])turn(i,0,.2);
+    for(const i of [44,51])turn(i,.2,.37);
+    p[50].moves=[[.37,.4,gap,0,0,1,0]];
+    for(const i of [43,45])turn(i,.4,.5);
+    for(const i of [50,51])p[i].stack={start:.5,depth:1};
+    for(const i of [48,54])p[i].stack={start:.37,depth:2};
+    for(const i of rims)miter(p[i],p[i+1]);
+    rig.phases=[[.2,'折入包边'],[.4,'围框合拢'],[.5,'包合粘口'],[.75,'套入底托'],[1,'合上盒盖']];
+  }
+
+  // Fold the existing surplus under each corner. A diagonal on the
+  // rim meets a vertical bend on the lining at the original score.
+  // The sheet is split for the preview only, without adding any cuts.
+  function miter(rim,liner){
+    const [lo,,w]=rim.rect,hi=lo+w;
+    const y=rim.hinge[1],dir=-Math.sign(rim.hinge[2]);
+    const width=dir*(liner.hinge[1]-y);
+    rim.miter=[];
+    liner.miter=[];
+    for(const side of [1,-1]){
+      const x=side===1?lo:hi,edge=x+side*width;
+      const shear=(polys,k)=>polys.map(poly=>poly.map(([u,v])=>[u+k*side*dir*(v-y),v]));
+      const across=splitAt(shear(rim.fragments,-1),0,x);
+      const along=splitAt(liner.fragments,0,edge);
+      const j=side===1?0:1;
+      rim.fragments=shear(across[1-j],1);
+      liner.fragments=along[1-j];
+      rim.miter.push({side,x,y,dir,polys:shear(across[j],1),track:liner.track});
+      liner.miter.push({side,x:edge,y:liner.hinge[1],polys:along[j],track:liner.track});
     }
   }
 
@@ -713,6 +796,21 @@
       // The side seam and both diagonal glue corners are now bonded
       // to coplanar receivers. Preserve all material on both sides.
       if(linked && (i===4 || i===6 || i===13))return emit({...f,innerGlue:true},panel.fragments);
+      if(panel.miter){
+        emit(f,panel.fragments);
+        for(const {side,x,y,dir,polys,track} of panel.miter){
+          const b=sample(track,t);
+          // The two rotations must agree on the common edge for every
+          // liner angle b. Half-angle tangents are √2 tan(b) and sin(b).
+          const a=dir ? -dir*side*2*Math.atan2(Math.SQRT2*Math.sin(b),Math.cos(b))
+            : -side*2*Math.atan(Math.sin(b));
+          const swung=turn(f,at(f,[x,y]),dir?axis(f,side,dir):f.v,a);
+          // The tucked pieces face backwards when seated.
+          if(b===Math.PI/2)swung.innerLayer=-1;
+          emit(swung,polys,b?side+2:0);
+        }
+        return;
+      }
       if(panel.stack && t>=panel.stack.start)return emit({...f,innerLayer:panel.stack.depth},panel.fragments);
       if(panel.tuck && t>panel.tuck.begin && t<1)return curlShoulders(panel.tuck,f,t,sx,emit);
       if(panel.corner && linked && t>5/12 && t<.5){
