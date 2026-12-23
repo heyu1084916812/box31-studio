@@ -389,6 +389,34 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
             }
           }
         }
+        // Both film wings are visible before closure and under the cover
+        // afterwards. Probe the same locations from above and obliquely.
+        const sheets=B.families.filter(f=>f.plates).flatMap(f=>f.styles);
+        for(const [key,wing] of [['Box31-38745d',7],['Box31-8415effc',6],['Box31-69f38e06',10]]){
+          const style=sheets.find(s=>s.spec.rigKey===key);
+          if(!style)continue;
+          const box=B.prepare(B.sketch(B.selectStyle(B.defaults,style)),{enabled:false});
+          const ink=box.atlas.getContext('2d'),tube=wing===10;
+          ink.fillStyle='#06d250';
+          ink.fillRect(0,0,box.w,box.h);
+          ink.fillStyle='#f000e0';
+          for(const i of [wing,12,4])ink.fillRect(...box.rig.panels[i].rect);
+          for(const [t,view] of [[.62,{yaw:0,pitch:Math.PI/2}],[.95,B.preset('iso')],[1,B.preset('product')]]){
+            c.clearRect(0,0,N,N);
+            B.folded(c,box,box.atlas,N,N,view,t);
+            const camera=B.camera(box,N,N,view,t);
+            function sample(p,inside){
+              const [u,v]=camera.toScreen(p).map(Math.round);
+              const [r,g,b,a]=c.getImageData(u,v,1,1).data;
+              if(a<240 || (inside ? r<=g || b<=g : g<=r || g<=b))
+                throw Error(`film overlap ${key} ${backend} t=${t} at ${p} rgba=${[r,g,b,a]}`);
+              checks++;
+            }
+            for(const x of [15,22,29,36])for(const d of [9,18,62,71])
+              sample(tube?[49.825+d,64.35,x-49.825]:[x,64.35,-d],t<.95);
+            if(t>=.95 && !tube)for(const x of [4,9,13])for(let y=75;y<=175;y+=10)sample([x,y,0],false);
+          }
+        }
         Box31.hasWebGL = hardware;
         return checks;
       }, backend);

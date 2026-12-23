@@ -6,6 +6,7 @@ window.Box31.ui.playback = function (app) {
     const a = $('angle').value;
     app.viewport.takeOrbit();
     Object.assign(view, B.preset(a));
+    if (a === 'tuck') view.yaw += session.model?.rig?.tuckYaw || 0;
     if (view.wide) session.fitKey = {};
     app.render.schedule();
   };

@@ -166,29 +166,32 @@ const { pathToFileURL } = require('url');
       assert.equal(await page.inputValue('#opt-sheetWidth'),'787.8');
       await page.click('#reset');
       await page.click('#library');
-      if(animated)for(const title of ['微坑自动锁底盒','卡纸自动锁底盒']){
+      const bottoms=['微坑自动锁底盒','卡纸自动锁底盒'];
+      if(animated)for(const title of [...bottoms,'胶片自动锁底盒','胶片扣底盒','卡纸扣底盒','胶片管式组合盒']){
         await page.fill('#query', title);
         await page.click('#templates [data-plate]');
         await wait();
-        assert.match(await page.innerText('#netHint'),/42%–58% 底舌弯曲后回落/);
         const scrub=async t=>{
           await page.locator('#progress').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'));},t);
           await wait();
         };
-        await scrub(46);
-        assert.equal(await page.innerText('#checkBottom'),'查看锁底');
-        await page.click('#checkBottom');
-        assert.equal(await page.inputValue('#angle'),'under');
-        assert.equal(await page.inputValue('#progress'),'46');
-        await page.click('#checkBottom');
-        assert.equal(await page.inputValue('#angle'),'product');
-        await scrub(58);
-        assert.equal(await page.innerText('#checkBottom'),'查看锁底');
-        await scrub(59);
-        assert(await page.isHidden('#checkBottom'));
-        assert.match(await page.innerText('#foldPhase'),/阶段/);
+        if(bottoms.includes(title)){
+          assert.match(await page.innerText('#netHint'),/42%–58% 底舌弯曲后回落/);
+          await scrub(46);
+          assert.equal(await page.innerText('#checkBottom'),'查看锁底');
+          await page.click('#checkBottom');
+          assert.equal(await page.inputValue('#angle'),'under');
+          assert.equal(await page.inputValue('#progress'),'46');
+          await page.click('#checkBottom');
+          assert.equal(await page.inputValue('#angle'),'product');
+          await scrub(58);
+          assert.equal(await page.innerText('#checkBottom'),'查看锁底');
+          await scrub(59);
+          assert(await page.isHidden('#checkBottom'));
+          assert.match(await page.innerText('#foldPhase'),/阶段/);
+        }
         await scrub(85);
-        if(title==='卡纸自动锁底盒'){
+        if(title!=='微坑自动锁底盒'){
           assert.equal(await page.innerText('#checkBottom'),'查看插舌');
           await page.click('#checkBottom');
           assert.equal(await page.inputValue('#angle'),'tuck');

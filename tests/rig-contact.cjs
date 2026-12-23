@@ -81,8 +81,9 @@ function scan(m,t,e){
 // distinguishes broad crossings for triage. Neither is a penetration depth.
 const fmt=x=>+(100*x).toFixed(2)+'%';
 const rows=[],problems=[];
+const tucks=['胶片自动锁底盒','胶片扣底盒','卡纸扣底盒','胶片管式组合盒','卡纸自动锁底盒'];
 const adjusted=['12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
-  '微坑扣底盒','微坑自动锁底盒','卡纸自动锁底盒','卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
+  '微坑扣底盒','微坑自动锁底盒',...tucks,'卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
 let count=0, detailCount=0,detailStyles=0;
 for(const style of styles){
   if(process.argv[2])delete style.spec.rigKey; // Compare the supplied pack as recorded.
@@ -102,8 +103,11 @@ for(const style of styles){
     }
     // The two lips break into narrow strips as the box squares up.
     // Check adjacent strips and the opposite flap with a finer probe.
-    // Include the two card shoulders during insertion and release.
-    if(automatic)for(const [start,n] of (card?[[.33,540],[.78,440]]:[[.33,540]]))
+    // Include both shoulders during insertion and release.
+    const windows=[];
+    if(automatic)windows.push([.33,540]);
+    if(tucks.includes(m.title))windows.push([.74,520]);
+    for(const [start,n] of windows)
       for(let i=0;i<=n;i++){
         const t=start+i/2000,hit=scan(m,t,.01);
         if(hit.length)problems.push([m.title,fmt(t),hit[0],'0.01 mm']);

@@ -79,9 +79,13 @@
     });
     m.rig.setup=groups.length ? Math.min(.25,1/(steps+1)) : 0;
     fitAssembly(m.rig,m.plate.rigKey,m.list);
+    const tuck=m.rig.panels.find(q=>q.tuck)?.tuck;
+    if(tuck){
+      m.rig.tuckMotion=[Math.round(100*tuck.begin),Math.round(100*tuck.stop)-1];
+      m.rig.tuckYaw=tuck.yaw;
+    }
     // Retain the review hint when using an unrecognised local partition.
     if(steps===6 && panels.length===16 && panels[5][1]===3 && panels[12][1]===1){
-      if(m.rig.panels[11].tuck)m.rig.tuckMotion=[79,94];
       if(m.rig.panels[5].curl)m.rig.bottomMotion=[42,58];
       else if(m.plate.rigKey==='Box31-849e0f36')m.rig.bottomReview=[44,49];
       else if(m.plate.rigKey==='Box31-bee84db8')m.rig.bottomReview=[44.5,49];
@@ -98,9 +102,42 @@
     const last=i=>p[i].track[p[i].track.length-1][1];
     const turn=(i,from,to,angle=last(i))=>{p[i].track=[[from,0],[to,angle]];};
     const w=i=>p[i].rect[2], h=i=>p[i].rect[3], Q=Math.PI/2;
+    // Only break coplanar depth ties once the folds meet. Layers are
+    // listed from the outside in. Keep the actual geometry and UV intact.
+    function stack(seated,...inside){
+      const start=p[seated].track.slice(-1)[0][0];
+      inside.forEach((group,k)=>{
+        for(const i of group)p[i].stack={start,depth:k+1};
+      });
+    }
     switch(key) {
       case 'Box31-cee43260': // 卡纸一体成型盒
         if(matches(19,{7:0,8:7,9:8,10:0,11:10,12:11}))fitTurnIns(p,lines,sx);
+        break;
+      case 'Box31-38745d': // 胶片自动锁底盒
+      case 'Box31-8415effc': { // 胶片扣底盒
+        const auto=key==='Box31-38745d',wing=auto?7:6;
+        if(steps===5 && matches(13,{1:0,2:1,3:2,4:3,5:3,6:2,7:2,8:1,9:1,10:9,11:0,12:0}) &&
+          fitSlitTuck(p,lines,sx,sy,9)){
+          stack(3,[4]);
+          stack(9,[wing,12]);
+          if(auto)stack(8,[5],[6,11]);
+          else stack(7,[7,11],[8]);
+        }
+        break;
+      }
+      case 'Box31-f816ac5d': // 卡纸扣底盒
+        if(steps===7 && matches(14,{1:0,2:1,3:2,5:3,6:2,7:2,9:1,10:9,11:1,12:0,13:0}) &&
+          fitSlitTuck(p,lines,sx,sy,9,.46))stack(5,[5],[6,12]);
+        break;
+      case 'Box31-69f38e06': // 胶片管式组合盒
+        if(steps===1 && matches(13,{1:0,2:0,3:2,4:3,5:0,6:5,7:3,8:7,9:1,10:2,11:2,12:1}) &&
+          fitSlitTuck(p,lines,sx,sy,5)){
+          fitTubeCorners(p);
+          stack(2,[4]);
+          stack(5,[10,12]);
+          stack(7,[9,11]);
+        }
         break;
       case 'Box31-e2e24de0': // 微坑扣底盒
       case 'Box31-bee84db8': // 卡纸自动锁底盒
@@ -112,7 +149,7 @@
           fitGluedBottom(p,sx,sy,card);
         }
         if(card){
-          if(p[5].curl && matches(16,{8:2,15:0}))fitCardTuck(p,lines,sx,sy);
+          if(p[5].curl && matches(16,{8:2,15:0}))fitSlitTuck(p,lines,sx,sy,10,.35);
           return;
         }
         // Aim at the mouth before the tip descends. For a remaining lid angle
@@ -272,17 +309,37 @@
     }
   }
 
+  // Three tiny returns in the tube blank were split diagonally between
+  // the lid and wall. Keep the original polygons on their side of each
+  // vertical cut, then split the two side walls at the wing hinges.
+  function fitTubeCorners(p){
+    const [left,top]=p[1].hinge, right=p[2].hinge[0],back=p[3].hinge[0];
+    const bottom=p[11].hinge[1];
+    const [a,rest]=splitAt(p[5].fragments,0,left);
+    const [upper,b]=splitAt(rest,0,right);
+    const [c,lower]=splitAt(p[7].fragments,0,back);
+    if([a,b,c,upper,lower].some(part=>!part.length))return;
+    const [near,wall]=splitAt(p[1].fragments.concat(p[12].fragments,a),1,top);
+    const [far,side]=splitAt(p[2].fragments.concat(p[10].fragments,b),1,top);
+    const [other,under]=splitAt(side.concat(p[11].fragments,c),1,bottom);
+    if([near,wall,far,other,under].some(part=>!part.length))return;
+    for(const [i,polys] of [[1,wall],[2,other],[5,upper],[7,lower],[10,far],[11,under],[12,near]])
+      p[i].fragments=polys;
+  }
+
   // Follow the two short cuts from the ends of the original tuck score.
   // Only the material below the slit belongs to the lid. The rounded ends
   // remain on the springing shoulders. Each band uses the original sheet UV.
-  function fitCardTuck(p,lines,s,sy){
-    const rim=p[9],lid=p[10],tab=p[11], y=tab.hinge[1];
+  function fitSlitTuck(p,lines,s,sy,index,rimWidth=0){
+    const lid=p[index],tab=p[index+1],rim=rimWidth?p[index-1]:null;
+    const [x0,y,w]=tab.hinge, width=(8+2*rimWidth)*s;
     const near=(a,b)=>Math.abs(a-b)<.0001*s;
-    if([rim,lid,tab].some(q=>q.moves.length || q.rigid?.length) ||
-      rim.parent!==1 || rim.hinge.length || !near(rim.rect[3],.35*sy) ||
-      !near(rim.rect[1],lid.hinge[1]) || !near(y,15*sy))return;
+    if([rim,lid,tab].some(q=>q && (q.moves.length || q.rigid?.length)) ||
+      !near(y,(rim?15:15.35)*sy))return;
+    if(rim && (rim.parent!==lid.parent || rim.hinge.length || !near(rim.rect[3],rimWidth*sy) ||
+      !near(rim.rect[1],lid.hinge[1])))return;
     const score=lines.find(({type,ps})=>type==='crease' && ps.length===2 &&
-      ps.every(q=>near(q[0][1],y)) && near(ps[1][0][0]-ps[0][0][0],82.95*s));
+      ps.every(q=>near(q[0][1],y)) && near(ps[0][0][0],x0+width) && near(ps[1][0][0],x0+w-width));
     if(!score)return;
     const [l,r]=score.ps.map(q=>q[0][0]);
     const [left,rest]=splitAt(tab.fragments,0,l),[middle,right]=splitAt(rest,0,r);
@@ -290,16 +347,19 @@
     const ending=([a,b])=>cuts.find(({ps})=>near(ps[1][0][0],a)&&near(ps[1][0][1],b));
     const stay=[],ears=[];
     for(const [x,side,polys] of [[l,-1,left],[r,1,right]]){
-      const slit=ending([x,y+.7*sy]);
+      const slit=ending([x,y+(rim?2*rimWidth:1)*sy]);
       if(!slit || !near(slit.ps[0][0][0],x))return;
+      // Card shoulders have a radiused notch. Film has a straight slit
+      // continuing across the score and no extra strip behind the lid.
       const second=ending(slit.ps[0][0]),first=second && ending(second.ps[0][0]);
-      if(!first || !near(first.ps[0][0][1],y-.525*sy))return;
+      if(!first || !near(first.ps[0][0][1],y-(rim?1.5*rimWidth:.35)*sy))return;
+      if(!rim && (!near(second.ps[0][0][0],x) || !near(first.ps[1][0][1],first.ps[0][0][1])))return;
       const edge=polys.flat().find(q=>near(q[1],first.ps[0][0][1]));
       if(!edge)return;
       const [ear,overhang]=splitAt(polys,1,edge[1]);
       // Clip the narrow return against both chords of the rounded slit.
       let corner=overhang;
-      for(const {ps} of [first,second]){
+      for(const {ps} of rim?[first,second]:[]){
         const [[a,b],[u,v]]=ps.map(q=>q[0]);
         if(near(a,u))return;
         const shift=(q,k)=>[q[0],q[1]+k*(q[0]-a)*(v-b)/(u-a)];
@@ -308,7 +368,8 @@
         stay.push(...map(lip,1));
         corner=map(inset,1);
       }
-      let tail=ear.concat(corner);
+      if(!rim)stay.push(...overhang);
+      let tail=rim?ear.concat(corner):ear;
       const bands=[];
       for(const d of shoulderOffsets.slice(1)){
         const parts=splitAt(tail,0,x+side*d*s);
@@ -320,16 +381,23 @@
       if(bands.some(b=>!b.length))return;
       ears.push({x,side,bands});
     }
-    // Bend the existing 0.35 mm connecting strip as the lid comes down.
-    // Close the shoulders before aiming, release them only below the wings.
-    const start=lid.track[0][0],stop=.95,Q=Math.PI/2;
+    // The tube pre-folds the tongue before its lid. Begin at the earlier
+    // key and wait for the shoulders to clear the mouth before release.
+    const start=Math.min(lid.track[0][0],tab.track[0][0]),stop=.95,Q=Math.PI/2;
     const phase=u=>start+(stop-start)*u;
-    rim.wrap={top:rim.rect[1]+rim.rect[3],fraction:65/90};
+    const bend=rim?65*Math.PI/180:0;
+    if(rim){
+      rim.wrap={top:rim.rect[1]+rim.rect[3],track:[[start,0],[stop,bend]]};
+      lid.parent=index-1;
+    }
     lid.fragments.push(...stay);
-    lid.track=[[start,0],[stop,Q]];
-    tab.track=[[start,0],[phase(5/9),Q],[phase(.625),Q],[phase(.75),Q*1.135],[stop,Q]];
-    tab.tuck={ears,middle,begin:phase(.43),ready:phase(.625),stop};
+    lid.track=[[start,0],[stop,Q-bend]];
+    // Straight slits have less room between the shoulder and lid.
+    const lead=rim ? .25 : .22;
+    tab.track=[[start,0],[phase(5/9),Q],[phase(.625),Q],[phase(1-lead),Q*(1+.54*lead)],[stop,Q]];
+    tab.tuck={ears,middle,begin:phase(.43),ready:phase(.625),stop,yaw:index===5?-Q:0};
     tab.fragments=middle.concat(...ears.map(e=>e.bands.flat()));
+    return true;
   }
 
   // Distances from the short slit, in mm on the source blank.
@@ -610,17 +678,10 @@
       if(frames[i])return frames[i];
       const {g,parent,hinge:h,track,moves,rigid,margin}=panels[i];
       let f=parent<0?(bases[g]||rest):pose(parent);
-      if(i===9 && panels[9].wrap){
-        const angle=sample(panels[10].track,t)*panels[9].wrap.fraction;
-        f=turn(f,at(f,[0,panels[9].wrap.top]),f.u,angle);
-      }
+      const wrap=panels[i].wrap;
+      if(wrap)f=turn(f,at(f,[0,wrap.top]),f.u,sample(wrap.track,t));
       if(h.length){
-        const n=axis(f,h[2],h[3]);
-        let angle=linked?.[i] ?? sample(track,t);
-        if(i===10 && panels[9].wrap){
-          f=pose(9);
-          angle*=1-panels[9].wrap.fraction;
-        }
+        const n=axis(f,h[2],h[3]), angle=linked?.[i] ?? sample(track,t);
         f=turn(f,at(f,h.slice(0,2)),n,margin?angle/2:angle);
         if(margin){
           margins[i]=f;
@@ -652,6 +713,7 @@
       // The side seam and both diagonal glue corners are now bonded
       // to coplanar receivers. Preserve all material on both sides.
       if(linked && (i===4 || i===6 || i===13))return emit({...f,innerGlue:true},panel.fragments);
+      if(panel.stack && t>=panel.stack.start)return emit({...f,innerLayer:panel.stack.depth},panel.fragments);
       if(panel.tuck && t>panel.tuck.begin && t<1)return curlShoulders(panel.tuck,f,t,sx,emit);
       if(panel.corner && linked && t>5/12 && t<.5){
         // At full deflection the free edge is level with its hinge.
