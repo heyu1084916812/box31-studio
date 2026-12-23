@@ -78,11 +78,201 @@
       return {mid,lift:(rank.indexOf(i)-(groups.length-1)/2)*m.h*spacing};
     });
     m.rig.setup=groups.length ? Math.min(.25,1/(steps+1)) : 0;
+    fitAssembly(m.rig,m.plate.rigKey,m.list);
     m.flatPlate=false;
   };
+
+  // A cut registration survives resizing and relabelling. Check the relevant
+  // hinges too: a different local partition can number the same blank differently.
+  // Replace tracks on the bound panels only. The optional pack is shared.
+  function fitAssembly({panels:p,steps,sx,sy},key,lines) {
+    const matches=(n,parents)=>p.length===n && Object.entries(parents).every(([i,parent])=>
+      p[i].parent===parent && p[i].hinge.length===4 && p[i].track.length>=2);
+    const last=i=>p[i].track[p[i].track.length-1][1];
+    const turn=(i,from,to,angle=last(i))=>{p[i].track=[[from,0],[to,angle]];};
+    const w=i=>p[i].rect[2], h=i=>p[i].rect[3], Q=Math.PI/2;
+    switch(key) {
+      case 'Box31-cee43260': // 卡纸一体成型盒
+        if(matches(19,{7:0,8:7,9:8,10:0,11:10,12:11}))fitTurnIns(p,lines,sx);
+        break;
+      case 'Box31-e2e24de0': // 微坑扣底盒
+      case 'Box31-849e0f36': { // 微坑自动锁底盒
+        const manual=key==='Box31-e2e24de0', lid=manual?9:10, tab=lid+1;
+        if(steps!==(manual?7:6)||!matches(manual?14:16,{[lid]:1,[tab]:lid}))return;
+        // Aim at the mouth before the tip descends. For a remaining lid angle
+        // beta, the chord from the moving score to its seat tilts by beta/2.
+        const start=p[lid].track[0][0], remaining=40*Math.PI/180;
+        const aim=start+(1-start)*(1-remaining/Q);
+        turn(lid,start,1,Q);
+        p[tab].track=[[start,0],[aim,Q+remaining/2],[1,Q]];
+        break;
+      }
+      case 'Box31-1e918823': { // 112090
+        if(!matches(13,{3:1,5:4,6:4,9:7,12:10}))return;
+        // Keep the original pressing angles. Release the tongue first while
+        // the two ears and the notched flap still hold the opening apart.
+        for(const i of [3,6,9,12]){
+          const track=p[i].track, peak=track[track.length-2][1];
+          const tail=i===9?[[4.6/7,Q]]:[[4.4/7,peak],[5/7,Q]];
+          p[i].track=track.slice(0,-1).concat(tail);
+        }
+        turn(5,5/7,5.5/7,Q);
+        break;
+      }
+      case 'Box31-bea22bd7': // 12802001
+        if(!matches(34,{18:19,20:19}))return;
+        // Let the diagonal corners start folding before lifting both sides.
+        for(const i of [18,20])turn(i,1/24,1/6);
+        break;
+      case 'Box31-f6c519f1': // 615311
+        if(!matches(13,{2:1,6:5,10:9,12:11}))return;
+        turn(10,.62,.76);
+        turn(12,.76,.90);
+        for(const i of [2,6])turn(i,.90,1);
+        break;
+      case 'Box31-2a3c480b': { // 605360
+        const moves=p[8]?.moves;
+        if(!matches(57,{7:5}) || p[8].parent!==-1 || moves.length!==3 || !p[5].moves.length)return;
+        // Lift the rolled bottle above the erected tray, move across, then
+        // lower it before the tray slides. Move distances use unscaled mm.
+        const lift=w(7)/sx+p[5].moves[0][2]+2-moves[0][2];
+        p[8].moves=moves.map(row=>row.slice());
+        p[8].moves[0][2]+=lift;
+        p[8].moves[1][1]=.45;
+        p[8].moves.push([.45,.52,lift,0,0,-1,0]);
+        break;
+      }
+      case 'Box31-6f50f1ab': { // 16016001
+        if(!matches(42,{1:0,2:1,7:6,13:11,14:12,15:13,16:14,21:0,22:21,23:22,28:27,
+          34:32,35:33,36:34,37:35}) || p[21].moves.length!==1)return;
+        // The ear starts half a millimetre back from the rim. Allow the
+        // return to wrap that margin, leaving the ear on the inside.
+        const allowance=.5;
+        for(const i of [2,7,23,28]){
+          const panel=p[i], dir=Math.sign(panel.hinge[2]);
+          const y=panel.hinge[1]-dir*allowance*sy;
+          const halves=splitAt(panel.fragments,1,y);
+          panel.margin={y,polys:halves[dir>0?1:0]};
+          panel.fragments=halves[dir>0?0:1];
+        }
+        // Turn the side linings in before the back and front wrap the ears.
+        for(const i of [13,14,15,16,34,35,36,37])turn(i,.375,.5);
+        // This lid is a separate blank. Finish the half-turn above the rim,
+        // then descend parallel to the tray without swinging a corner into it.
+        const lift=h(1)/sy+3, seat=p[21].moves[0].slice();
+        seat[2]-=allowance;
+        turn(21,.875,.96);
+        p[21].moves=[seat,[.92,.96,lift,0,0,-1,0],[.96,1,lift,0,0,1,0]];
+        break;
+      }
+      // These are plain covers, without insert locks. Where the opposing
+      // rim is taller, stop at contact instead of forcing a right angle.
+      case 'Box31-2931ee87': // 603675
+        if(matches(4,{1:0,2:0,3:2}))turn(3,.48,1,-Q+Math.atan2(h(1)-h(2),h(0)));
+        break;
+      case 'Box31-82a81fce': // 603674
+        if(!matches(5,{1:0,2:0,3:2,4:0}))return;
+        turn(1,0,.38,-Q+Math.atan2(p[0].rect[0]-p[3].rect[0],h(2)));
+        turn(3,.65,1,Q-Math.atan2(h(4)-h(2),h(0)));
+        break;
+      case 'Box31-a8dcd73a': // 615309
+      case 'Box31-86ebbc9b': // 603673
+        if(matches(10,{1:0,3:1,4:0,8:0,9:8})){
+          if(key==='Box31-86ebbc9b')turn(3,0,.235);
+          turn(9,.62,1,-Q+Math.atan2(Math.max(w(1),w(4))-h(8),h(0)));
+        }
+        break;
+      case 'Box31-1625bcdb': { // 615313
+        if(!matches(13,{1:0,2:1,3:0,4:3,5:4}))return;
+        // The six sides are unequal. Rest the seam flap on the opposite
+        // free edge. The adjacent four facets each turn by 60 degrees.
+        const rise=(w(1)+w(2)-w(3)-w(4))*Math.sin(Math.PI/3);
+        const run=w(0)+(w(1)-w(2)+w(3)-w(4))/2;
+        turn(5,.5,1,Math.PI/3-Math.atan2(rise,run));
+        break;
+      }
+    }
+  }
+
+  // Split convex UV fragments for animation only. Both halves keep the exact
+  // intersection vertices. No path or score is added to the drawing.
+  function splitAt(polys,dim,value) {
+    const low=[],high=[];
+    for(const poly of polys){
+      let a=poly[poly.length-1],d=a[dim]-value;
+      const l=[],r=[];
+      for(const b of poly){
+        const e=b[dim]-value;
+        if(d*e<0){
+          const q=add(a,sub(b,a),d/(d-e));
+          q[dim]=value;
+          l.push(q);r.push(q);
+        }
+        if(e<=0)l.push(b);
+        if(e>=0)r.push(b);
+        a=b;d=e;
+      }
+      if(l.length>=3)low.push(l);
+      if(r.length>=3)high.push(r);
+    }
+    return [low,high];
+  }
+  function fitTurnIns(p,lines,s) {
+    // At the four U cuts the small bridge belongs to the rising wall. The
+    // original flat outline alone cannot describe that change of ownership.
+    const sides=[7,10].map(i=>{
+      const x=p[i].hinge[0], sign=i===7?1:-1;
+      const slots=[];
+      for(const line of lines){
+        if(line.type!=='cut'||line.ps.length!==2)continue;
+        const [[u,a],[v,b]]=line.ps.map(q=>q[0]);
+        const depth=(u-x)*sign;
+        if(Math.abs(u-v)<1e-6 && depth>0 && depth<2*s && Math.abs(b-a)>10*s)
+          slots.push({u,lo:Math.min(a,b),hi:Math.max(a,b),depth});
+      }
+      return {i,x,sign,slots};
+    });
+    if(sides.some(({i,slots})=>slots.length!==2 || p[i+2].rect[2]<=6*s ||
+      Math.abs(p[i+2].rect[2]-p[i].rect[2]-1.32*s)>1e-4*s))return;
+    for(const {i,x,sign,slots} of sides){
+      const wall=p[i],rim=p[i+1],liner=p[i+2];
+      for(const {u,lo,hi} of slots){
+        const [left,rest]=splitAt(p[0].fragments,0,Math.min(x,u));
+        const [strip,right]=splitAt(rest,0,Math.max(x,u));
+        const [above,lower]=splitAt(strip,1,lo);
+        const [bridge,below]=splitAt(lower,1,hi);
+        p[0].fragments=left.concat(above,below,right);
+        wall.fragments.push(...bridge);
+      }
+      // The liner is longer than the wall. Bow it while the rim rolls over,
+      // aim both tips into the openings, then release at the original score.
+      const width=rim.rect[2], height=wall.rect[2], reach=liner.rect[2];
+      // The rear reinforcing ear covers the wall-side half of the slot.
+      // Aim between the seated liner and the inside edge of the U cut.
+      const aim=Math.atan2((width-slots[0].depth)/2,height);
+      const rightAngle=sign*Math.PI/2;
+      wall.track=[[3/9,0],[4/9,rightAngle]];
+      rim.track=[[5/9,0],[.64,rightAngle]];
+      liner.track=[[4/9,0],[5/9,rightAngle],[.64,rightAngle+sign*aim],[6/9,rightAngle]];
+      // Preserve straight contact regions at the score and the tips. A
+      // sinusoidal tangent gives zero net rotation and equal arc lengths.
+      const straight=3*s, span=reach-2*straight;
+      const peak=Math.acos(1-2*(reach-height+.5*s)/span);
+      const bands=[],n=12;
+      let rest=liner.fragments;
+      for(let j=0;j<=n;j++){
+        const x=liner.hinge[0]-sign*(straight+span*j/n);
+        const halves=splitAt(rest,0,x);
+        bands.push({polys:halves[sign>0?1:0],x,angle:-sign*peak*Math.sin(2*Math.PI*j/n)});
+        rest=halves[sign>0?0:1];
+      }
+      bands.push({polys:rest,angle:0});
+      liner.bands=bands;
+    }
+  }
   B.rigPieces=(m,t)=>{
     const {groups,s,sx,sy,panels,starts,steps}=m.rig, out=[], rest={o:zero,u:X,v:Y,n:Z};
-    const frames=[];
+    const frames=[],margins=[];
     // Use the original flat layout as the start. Move each component about
     // its own datum into the common assembly coordinate system.
     const setup=m.rig.setup;
@@ -114,9 +304,16 @@
     t=ramp(t,setup,1);
     function pose(i) {
       if(frames[i])return frames[i];
-      const {g,parent,hinge:h,track,moves,rigid}=panels[i];
+      const {g,parent,hinge:h,track,moves,rigid,margin}=panels[i];
       let f=parent<0?(bases[g]||rest):pose(parent);
-      if(h.length) f=turn(f,at(f,h.slice(0,2)),axis(f,h[2],h[3]),sample(track,t));
+      if(h.length){
+        const n=axis(f,h[2],h[3]), angle=sample(track,t);
+        f=turn(f,at(f,h.slice(0,2)),n,margin?angle/2:angle);
+        if(margin){
+          margins[i]=f;
+          f=turn(f,at(f,[h[0],margin.y]),n,angle/2);
+        }
+      }
       if(rigid?.length) {
         const [x,y,z,a,b,c,k,dx,dy,dz]=Array.from({length:10},(_,j)=>sample(rigid,t,j+1));
         f=turn(f,[x*sx,y*sy,z*s],unit([a,b,c]),k);
@@ -135,6 +332,26 @@
     }
     panels.forEach((panel,i)=>{
       const f=pose(i);
+      function emit(frame,polys,band=0,vertex=pt=>at(frame,pt)){
+        for(const uv of polys)out.push({...frame,uv,poly:uv.map(vertex),rect:panel.rect,
+          boundary:[0,0,m.w,m.h],rigFace:i,rigBand:band,name:'折片 '+(i+1)});
+      }
+      if(panel.margin){
+        const edge=margins[i];
+        emit(edge,panel.margin.polys,f===edge?0:1);
+      }
+      if(panel.bands){
+        const bow=ramp(t,5/9,.62)*(1-ramp(t,.64,6/9));
+        let part=f;
+        for(const [j,band] of panel.bands.entries()){
+          if(j){
+            const prev=panel.bands[j-1];
+            part=turn(part,at(part,[prev.x,0]),f.v,(prev.angle-band.angle)*bow);
+          }
+          emit(part,band.polys,bow?j:0);
+        }
+        return;
+      }
       let vertex=pt=>at(f,pt);
       if(panel.shoulders){
         const [x,width,enter,exit]=panel.shoulders;
@@ -162,8 +379,7 @@
           return add(q,wall.u,-Math.sign(across)*squeeze*near*reach);
         };
       }
-      for(const uv of panel.fragments) out.push({...f,uv,poly:uv.map(vertex),
-        rect:panel.rect,boundary:[0,0,m.w,m.h],rigFace:i,name:'折片 '+(i+1)});
+      emit(f,panel.fragments,0,vertex);
     });
     return out;
   };

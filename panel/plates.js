@@ -81,9 +81,11 @@
         groups.set(name,family);
       }
       const {key,t,styles}=groups.get(name), j=styles.length, spec=profile(sheet);
-      const rig=rigs?.[B.registration(sheet)];
+      const rigKey=rigs && B.registration(sheet);
+      const rig=rigs?.[rigKey];
       if (rig && B.validRig(rig) && !spec.xs && spec.bag===undefined) {
         spec.rig=rig;
+        spec.rigKey=rigKey;
         spec.mode=rig[4]===2?'分步折叠 · 仅预折':rig[4]?'分步折叠 · 按刀线推演':'分步折叠';
       }
       const fields=spec.xs?['plateL','plateW','plateH']:spec.bag!==undefined?['plateL','plateH']:['sheetWidth','sheetHeight'];

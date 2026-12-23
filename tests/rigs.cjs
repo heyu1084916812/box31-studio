@@ -27,12 +27,80 @@ const span=(faces,k)=>{
   const v=faces.flatMap(f=>f.poly.map(p=>p[k]));
   return Math.max(...v)-Math.min(...v);
 };
+const point=(f,x,y)=>f.o.map((v,i)=>v+f.u[i]*x+f.v[i]*y);
+const angle=(a,b)=>Math.acos(Math.min(1,Math.max(-1,a.n.reduce((s,x,k)=>s+x*b.n[k],0))))*180/Math.PI;
+
+// The side tongues must physically pass through the original four U cuts.
+// Verify both sides of every crossing edge, not only the tip at 100%.
+function checkTurnIns(m){
+  const {sx,sy,panels}=m.rig;
+  const seated=new Set();
+  let first=1, peak=0;
+  for(let j=0;j<=200;j++){
+    const t=.57+j*.0005;
+    const faces=B.rigPieces(m,t);
+    for(const [side,wall,x] of [[1,7,102.02],[-1,10,282.02]]){
+      const rim=faces.find(f=>f.rigFace===wall+1);
+      const strips=faces.filter(f=>f.rigFace===wall+2);
+      const [u,v]=panels[wall+2].hinge;
+      assert(dist(point(rim,u,v),point(strips[0],u,v))<1e-6,'detached liner');
+      const seen=new Map();
+      for(const f of strips)for(const [k,p] of f.poly.entries()){
+        const uv=f.uv[k].join(','),q=f.poly[(k+1)%f.poly.length];
+        if(seen.has(uv))assert(dist(p,seen.get(uv))<1e-6,'split in flexed liner');
+        seen.set(uv,p);
+        assert(Math.abs(dist(p,q)-dist(f.uv[k],f.uv[(k+1)%f.uv.length]))<1e-6,'stretched liner');
+        if((p[2]>0)===(q[2]>0))continue;
+        const ratio=p[2]/(p[2]-q[2]),at=k=>p[k]+ratio*(q[k]-p[k]);
+        const across=side*(at(0)/sx-x),y=at(1)/sy;
+        const slot=[240.56,300.56].find(y0=>y>y0 && y<y0+20);
+        assert(across>0 && across<.92 && slot,'tip missed slot at '+t);
+        first=Math.min(t,first);
+        if(t>=2/3)seated.add(wall+'-'+slot);
+      }
+      const degrees=angle(rim,strips[0]);
+      peak=Math.max(peak,Math.abs(degrees-90));
+      if(t>=2/3){
+        assert(Math.abs(degrees-90)<1e-6,'liner did not seat');
+        assert(Math.abs(angle(rim,faces.find(f=>f.rigFace===wall))-90)<1e-6,'rim tilted');
+      }
+    }
+  }
+  assert(first>.64 && first<.65 && seated.size===4 && peak>.05,'expected four springing tabs');
+}
+function checkTuck(m) {
+  const tab=m.rig.steps===7?10:11;
+  const [u,v]=m.rig.panels[tab].hinge;
+  const [start]=m.rig.panels[tab-1].track[0];
+  let peak=0;
+  for(let i=0;i<=140;i++){
+    const faces=B.rigPieces(m,start+(1-start)*i/140);
+    const lid=faces.find(f=>f.rigFace===tab-1), tongue=faces.find(f=>f.rigFace===tab);
+    const front=faces.find(f=>f.rigFace===3);
+    assert(dist(point(lid,u,v),point(tongue,u,v))<1e-6,'detached tuck');
+    for(const f of faces)if(f.rigFace===tab)
+      for(const pt of f.poly)assert(pt[0]>=front.poly[0][0]-1e-4,'tuck swept through front');
+    peak=Math.max(peak,angle(lid,tongue));
+    if(i===140)assert(Math.abs(angle(lid,tongue)-90)<1e-6,'tuck did not seat');
+  }
+  assert(peak>100,'tuck missing lead-in');
+}
 let frames=0,panels=0;
 for(const s of styles){
   const p=B.selectStyle(B.defaults,s),m=B.sketch(p);
   assert(m.rig&&!m.flatPlate,s.label);
   assert(B.sketch({...p,keepRatio:0}).flatPlate);
   assert.deepEqual(m.list,s.sheet.list);
+  if(['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+    const original=JSON.stringify(s.spec.rig);
+    for(const scale of [.75,1,1.5]){
+      const params=B.changeValue({...p},'sheetWidth',m.w*scale);
+      const model=B.sketch(params);
+      if(m.title==='卡纸一体成型盒')checkTurnIns(model);
+      else checkTuck(model);
+    }
+    assert.equal(JSON.stringify(s.spec.rig),original,'mutated shared track');
+  }
   assert.equal(B.drawing(m).labels.filter(l=>l.role==='total').length,2);
   const {rings,blanks}=B.outline(m);
   const material=rings.reduce((n,q,i)=>n+(i<blanks?1:-1)*area(q),0);

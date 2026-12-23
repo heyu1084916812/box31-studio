@@ -14,15 +14,18 @@ const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
 // Test the actual folded material polygons rather than overlapping UV boxes.
 // The one flexible tab is checked against its slit separately in rigs.cjs.
 function group(m,t){
- const bins=[];
+ const bins=new Map();
  for(const f of B.rigPieces(m,t)){
   const i=f.rigFace;
   if(m.rig.panels[i].slot)continue;
-  if(!bins[i])bins[i]={i,n:f.n,o:f.poly[0],polys:[],lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity]};
-  const b=bins[i];b.polys.push(f.poly);
+  // Each bent strip has its own plane. Test all of them, keeping the face
+  // number of the original liner in diagnostics and rejoining it when flat.
+  const key=f.rigBand ? i+':'+f.rigBand : i;
+  if(!bins.has(key))bins.set(key,{i,n:f.n,o:f.poly[0],polys:[],lo:[Infinity,Infinity,Infinity],hi:[-Infinity,-Infinity,-Infinity]});
+  const b=bins.get(key);b.polys.push(f.poly);
   for(const v of f.poly)for(let k=0;k<3;k++){b.lo[k]=Math.min(b.lo[k],v[k]);b.hi[k]=Math.max(b.hi[k],v[k]);}
  }
- return bins.filter(Boolean);
+ return [...bins.values()];
 }
 // A panel can be concave or have holes. Merge only touching convex fragments
 // along the line of intersection. A gap must remain a gap in this test.
@@ -78,9 +81,26 @@ function scan(m,t,e){
 // distinguishes broad crossings for triage. Neither is a penetration depth.
 const fmt=x=>+(100*x).toFixed(2)+'%';
 const rows=[],problems=[];
-let count=0;
+const adjusted=['12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
+  '微坑扣底盒','微坑自动锁底盒','卡纸一体成型盒'];
+let count=0, detailCount=0,detailStyles=0;
 for(const style of styles){
+  if(process.argv[2])delete style.spec.rigKey; // Compare the supplied pack as recorded.
   const m=B.sketch(B.selectStyle(B.defaults,style));
+  const tuned=adjusted.includes(m.title.split(' ').at(-1));
+  const automatic=m.title==='微坑自动锁底盒';
+  const liner=m.title==='卡纸一体成型盒';
+  if(tuned&&!process.argv[2]){
+    // Extra checks in the changed part of the motion. Keep the original
+    // full sweep below for comparability, including the automatic bottom.
+    const begin=automatic?.5:0,end=liner?2/3:1;
+    detailStyles++;
+    for(let i=0;i<=700;i++){
+      const t=begin+(end-begin)*i/700, hit=scan(m,t,.1);
+      detailCount++;
+      if(hit.length)problems.push([m.title,fmt(t),hit[0],'0.1 mm']);
+    }
+  }
   const lid=/ 360010(02|03)?$/.test(m.title);
   const collar=/ 360180(0[3-6])?$/.test(m.title);
   const magnetic=/ 361011(02|05)?$/.test(m.title);
@@ -97,7 +117,8 @@ for(const style of styles){
     if(large.length)wide.push([t,large]);
     if(process.argv[2])continue; // Optional historical pack for comparison only.
     const groups=m.rig.panels.map(p=>p.g);
-    const bad=small.find(([a,b])=>lid || / (188300|188310|112030|112031)$/.test(m.title) ||
+    const bad=small.find(([a,b])=>(tuned && (!automatic || t>=.5)) ||
+      lid || / (188300|188310|112030|112031)$/.test(m.title) ||
       (drawer && a<29 && b>=29) ||
       (collar && groups[a]<2 && groups[b]>=2) ||
       (magnetic && (groups[a]===2 || groups[b]===2 || groups[a]===3 && groups[b]===3)));
@@ -124,6 +145,7 @@ const small=rows.filter(r=>r.hits).length,large=rows.filter(r=>r.wide).length;
 console.log(rows.length,'rigs,',count,'poses,',large,'flagged at 3 mm,',small,'at 0.5 mm including wide cases');
 assert(rows.length>0);
 if(!process.argv[2]){
+  console.log('Additional 0.1 mm checks:',detailStyles,'styles,',detailCount,'poses');
   const dir=path.join(__dirname,'results');
   fs.mkdirSync(dir,{recursive:true});
   fs.writeFileSync(path.join(dir,'折叠交叉复查.md'),[
