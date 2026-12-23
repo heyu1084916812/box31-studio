@@ -68,23 +68,25 @@ window.Box31.ui.fields = function (app) {
       }
     }
     const model = session.problem ? null : session.model;
-    const review = model?.rig?.bottomReview || model?.rig?.bottomMotion;
-    const check = review && session.progress >= review[0]/100 && session.progress <= review[1]/100;
-    const phase = check ? (model.rig.bottomMotion ? '查看锁底' : '检查盒底')
+    const rig = model?.rig, angle = $('angle').value;
+    const during = range => range && session.progress >= range[0]/100 && session.progress <= range[1]/100;
+    const check = during(rig?.bottomReview || rig?.bottomMotion);
+    const tuck = during(rig?.tuckMotion) || (rig?.tuckMotion && angle === 'tuck' && !check);
+    const phase = tuck ? '查看插舌' : check ? (rig.bottomMotion ? '查看锁底' : '检查盒底')
       : model ? B.stage(model, session.progress) : '';
-    const label = model && !check ? B.foldPhase(model, session.progress) : '';
-    const bottomView = ['under', 'bottom'].includes($('angle').value);
+    const label = model && !check && !tuck ? B.foldPhase(model, session.progress) : '';
+    const bottomView = ['under', 'bottom'].includes(angle);
     const showLabel = !!label && (!phase || (!bottomView && session.progress >= 0.48));
     $('foldPhase').hidden = !showLabel;
     $('foldPhase').textContent = label;
-    $('checkBottom').hidden = !phase;
-    $('checkBottom').textContent = check && $('angle').value==='under' ? '返回' : showLabel && phase ? '看盒底' : phase;
-    $('checkBottom').setAttribute(
-      'aria-label',
-      ($('angle').value === 'under' ? '返回产品视角' : '斜看盒底') + ' · ' + phase,
-    );
-    $('checkBottom').setAttribute('aria-pressed', $('angle').value === 'under');
-    $('checkBottom').title = $('angle').value === 'under' ? '返回产品视角' : '斜看盒底 · ' + phase;
+    const button = $('checkBottom'), target = tuck ? 'tuck' : 'under';
+    const pressed = angle === target;
+    button.hidden = !phase;
+    button.dataset.angle = pressed ? 'product' : target;
+    button.textContent = (check || tuck) && pressed ? '返回' : showLabel && phase ? '看盒底' : phase;
+    button.title = pressed ? '返回产品视角' : tuck ? '从开口侧查看插舌' : '斜看盒底 · ' + phase;
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', pressed);
   }
   B.options.ygbr=['关闭','自动避让'];
   B.tips.zsjg='防尘翼以盒宽的一半为基准，正数加长，负数缩短。';

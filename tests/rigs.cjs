@@ -71,7 +71,8 @@ function checkTurnIns(m){
 // Follow the two glued corners in the receiving flaps' local coordinates.
 // Check the entire sheet during the curl, including the transition triangles.
 function checkAutomatic(m){
-  const {s,panels}=m.rig, joints=new Map();
+  const {s,sx,panels}=m.rig, joints=new Map();
+  const card=m.title==='卡纸自动锁底盒';
   const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
   const tol=.0001*s;
   assert.deepEqual(m.rig.bottomMotion,[42,58]);
@@ -87,8 +88,20 @@ function checkAutomatic(m){
     const t=(160+j)/480, pieces=B.rigPieces(m,t);
     const face=i=>pieces.find(f=>f.rigFace===i);
     const limits=[];
+    // The 0.35 mm difference in wall widths rotates with the tube.
+    const seamZ=card?-.35*sx*face(1).n[0]:0;
     for(const f of pieces)if(f.rigFace===4){
-      assert(f.innerGlue && f.poly.every(p=>Math.abs(p[2])<tol),'detached seam');
+      assert(f.innerGlue && f.poly.every(p=>Math.abs(p[2]-seamZ)<tol),'detached seam');
+    }
+    if(card){
+      const wing=pieces.filter(f=>f.rigFace===14),a=panels[14];
+      const covered=wing.reduce((n,f)=>n+area(f.uv),0);
+      assert(Math.abs(covered-a.fragments.reduce((n,q)=>n+area(q),0))<tol*s,'lost wing corner');
+      for(const f of wing)for(const [k,p] of f.poly.entries()){
+        const [x,y]=f.uv[k];
+        if(Math.abs(y-x-a.hinge[1])<tol)
+          assert(dist(p,point(face(14),x,y))<tol,'split wing corner');
+      }
     }
     for(const i of [5,12]){
       const wing=face(i+2),corner=face(i+1);
@@ -116,7 +129,7 @@ function checkAutomatic(m){
       if(t>=.5){
         assert(Math.abs(angle(face(parent),face(i))-90)<.001,'tilted bottom');
         const lift=Math.max(...vertices.map(p=>Math.abs(p[1]-y)));
-        if(t===.5)assert(lift>14*s,'bottom released too early');
+        if(t===.5)assert(lift>(card?10:14)*s,'bottom released too early');
         if(t>=7/12)assert(lift<tol,'bottom failed to seat');
       }
     }
@@ -139,6 +152,56 @@ function checkTuck(m) {
     if(i===140)assert(Math.abs(angle(lid,tongue)-90)<1e-6,'tuck did not seat');
   }
   assert(peak>100,'tuck missing lead-in');
+}
+// The card has two real slits at the ends of a short tuck score. Check
+// both sides of the crossing and the return, including between track keys.
+function checkCardLid(m){
+  const {panels,s,sx,sy}=m.rig;
+  const tol=.0001*s;
+  assert(panels[11].tuck,'missing slit registration');
+  const entries=new Set();
+  const width=100.35*sx,level=64.825*sy;
+  const original=[10,11].flatMap(i=>m.plate.rig[2][i][4]).reduce((n,q)=>n+area(q),0)*sx*sy;
+  for(let j=0;j<=300;j++){
+    const t=.7+j/1000,fs=B.rigPieces(m,t);
+    const face=i=>fs.find(f=>f.rigFace===i);
+    const lid=face(10),tab=face(11),rim=face(9);
+    for(const x of [50.35*sx,150.7*sx]){
+      assert(dist(point(face(1),x,level),point(rim,x,level))<tol,'detached back strip');
+      const y=panels[10].hinge[1];
+      assert(dist(point(rim,x,y),point(lid,x,y))<tol,'detached lid');
+    }
+    for(const x of [59.05*sx,142*sx])
+      assert(dist(point(lid,x,15*sy),point(tab,x,15*sy))<tol,'tuck left score');
+    const tongues=fs.filter(f=>f.rigFace===11),seen=new Map();
+    const covered=fs.filter(f=>f.rigFace===10||f.rigFace===11).reduce((n,f)=>n+area(f.uv),0);
+    assert(Math.abs(original-covered)<tol*s,'lost slit material');
+    for(const {uv,poly} of tongues)for(const [k,p] of poly.entries()){
+      const next=(k+1)%poly.length,q=poly[next];
+      const key=uv[k].map(v=>v.toFixed(6)).join(',');
+      if(seen.has(key))assert(dist(p,seen.get(key))<tol,'tear in tuck');
+      seen.set(key,p);
+      assert(Math.abs(dist(p,q)-dist(uv[k],uv[next]))<tol,'stretched shoulder');
+      if((p[1]>level)===(q[1]>level))continue;
+      const r=(level-p[1])/(q[1]-p[1]),x=p[0]+r*(q[0]-p[0]),z=p[2]+r*(q[2]-p[2]);
+      const d=Math.min(-z,width+z);
+      // Front corners of the two dust flaps run from (0,8) to (3,11).
+      if(x<=3*sx)assert(d>8*sy+x,'missed dust flap cutout at '+t);
+      if(d<10*s && t<.95)entries.add(-z<width/2?'left':'right');
+    }
+    const points=tongues.flatMap(f=>f.poly);
+    if(t>=.92 && t<=.95)assert(span(tongues,2)<84*s,'shoulders released early');
+    if(j===300){
+      assert(Math.abs(angle(lid,tab)-90)<.001 && Math.abs(angle(lid,face(1))-90)<.001);
+      assert(span(tongues,2)>99*s && span(tongues,0)<tol,'shoulders failed to spring back');
+      assert(points.every(p=>p[0]>0 && p[0]<.7*s),'tuck missed the front wall');
+      for(const [a,b] of [[50.7,59.05],[142,150.35]]){
+        const edge=tongues.flatMap(f=>f.poly.filter((_,k)=>f.uv[k][0]>(a+.01)*sx && f.uv[k][0]<(b-.01)*sx));
+        assert(edge.length && edge.every(p=>p[1]>level),'shoulder stayed above dust flap');
+      }
+    }
+  }
+  assert.equal(entries.size,2,'insertion at both slits');
 }
 function checkCovers(m){
   const {panels,s}=m.rig;
@@ -195,7 +258,7 @@ for(const s of styles){
   assert(B.sketch({...p,keepRatio:0}).flatPlate);
   assert.deepEqual(m.list,s.sheet.list);
   const cover=/ (1500110[34]|603663|603668|603652)$/.test(m.title);
-  if(cover || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  if(cover || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒','卡纸自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
@@ -203,7 +266,8 @@ for(const s of styles){
       if(cover)checkCovers(model);
       else if(m.title==='卡纸一体成型盒')checkTurnIns(model);
       else checkTuck(model);
-      if(m.title==='微坑自动锁底盒')checkAutomatic(model);
+      if(['微坑自动锁底盒','卡纸自动锁底盒'].includes(m.title))checkAutomatic(model);
+      if(m.title==='卡纸自动锁底盒')checkCardLid(model);
     }
     assert.equal(JSON.stringify(s.spec.rig),original,'mutated shared track');
   }

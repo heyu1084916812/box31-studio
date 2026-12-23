@@ -170,26 +170,35 @@ const { pathToFileURL } = require('url');
         await page.fill('#query', title);
         await page.click('#templates [data-plate]');
         await wait();
-        const micro=title==='微坑自动锁底盒';
-        assert.match(await page.innerText('#netHint'),micro?/42%–58% 底舌弯曲后回落/:/底片可能交叉/);
+        assert.match(await page.innerText('#netHint'),/42%–58% 底舌弯曲后回落/);
         const scrub=async t=>{
           await page.locator('#progress').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'));},t);
           await wait();
         };
         await scrub(46);
-        assert.equal(await page.innerText('#checkBottom'),micro?'查看锁底':'检查盒底');
+        assert.equal(await page.innerText('#checkBottom'),'查看锁底');
         await page.click('#checkBottom');
         assert.equal(await page.inputValue('#angle'),'under');
         assert.equal(await page.inputValue('#progress'),'46');
         await page.click('#checkBottom');
         assert.equal(await page.inputValue('#angle'),'product');
-        if(micro){
-          await scrub(58);
-          assert.equal(await page.innerText('#checkBottom'),'查看锁底');
-        }
-        await scrub(micro?59:51);
+        await scrub(58);
+        assert.equal(await page.innerText('#checkBottom'),'查看锁底');
+        await scrub(59);
         assert(await page.isHidden('#checkBottom'));
         assert.match(await page.innerText('#foldPhase'),/阶段/);
+        await scrub(85);
+        if(title==='卡纸自动锁底盒'){
+          assert.equal(await page.innerText('#checkBottom'),'查看插舌');
+          await page.click('#checkBottom');
+          assert.equal(await page.inputValue('#angle'),'tuck');
+          assert.equal(await page.inputValue('#progress'),'85');
+          await scrub(100);
+          assert.equal(await page.innerText('#checkBottom'),'返回');
+          await page.click('#checkBottom');
+          assert.equal(await page.inputValue('#angle'),'product');
+          assert.equal(await page.inputValue('#progress'),'100');
+        }else assert(await page.isHidden('#checkBottom'));
         await page.click('#library');
       }
       await page.fill('#query','卡纸反插盒');

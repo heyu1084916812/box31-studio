@@ -81,11 +81,10 @@
     fitAssembly(m.rig,m.plate.rigKey,m.list);
     // Retain the review hint when using an unrecognised local partition.
     if(steps===6 && panels.length===16 && panels[5][1]===3 && panels[12][1]===1){
-      if(m.plate.rigKey==='Box31-849e0f36'){
-        if(m.rig.panels[5].curl)m.rig.bottomMotion=[42,58];
-        else m.rig.bottomReview=[44,49];
-      }
-      if(m.plate.rigKey==='Box31-bee84db8')m.rig.bottomReview=[44.5,49];
+      if(m.rig.panels[11].tuck)m.rig.tuckMotion=[79,94];
+      if(m.rig.panels[5].curl)m.rig.bottomMotion=[42,58];
+      else if(m.plate.rigKey==='Box31-849e0f36')m.rig.bottomReview=[44,49];
+      else if(m.plate.rigKey==='Box31-bee84db8')m.rig.bottomReview=[44.5,49];
     }
     m.flatPlate=false;
   };
@@ -104,18 +103,24 @@
         if(matches(19,{7:0,8:7,9:8,10:0,11:10,12:11}))fitTurnIns(p,lines,sx);
         break;
       case 'Box31-e2e24de0': // 微坑扣底盒
+      case 'Box31-bee84db8': // 卡纸自动锁底盒
       case 'Box31-849e0f36': { // 微坑自动锁底盒
+        const card=key==='Box31-bee84db8';
         const manual=key==='Box31-e2e24de0', lid=manual?9:10, tab=lid+1;
         if(steps!==(manual?7:6)||!matches(manual?14:16,{[lid]:1,[tab]:lid}))return;
+        if(!manual && matches(16,{1:0,2:1,3:2,4:3,5:3,6:5,7:2,12:1,13:12,14:0})){
+          fitGluedBottom(p,sx,sy,card);
+        }
+        if(card){
+          if(p[5].curl && matches(16,{8:2,15:0}))fitCardTuck(p,lines,sx,sy);
+          return;
+        }
         // Aim at the mouth before the tip descends. For a remaining lid angle
         // beta, the chord from the moving score to its seat tilts by beta/2.
         const start=p[lid].track[0][0], remaining=40*Math.PI/180;
         const aim=start+(1-start)*(1-remaining/Q);
         turn(lid,start,1,Q);
         p[tab].track=[[start,0],[aim,Q+remaining/2],[1,Q]];
-        if(!manual && matches(16,{1:0,2:1,3:2,4:3,5:3,6:5,7:2,12:1,13:12,14:0})){
-          fitGluedBottom(p,sx,sy);
-        }
         break;
       }
       case 'Box31-1e918823': { // 112090
@@ -267,26 +272,112 @@
     }
   }
 
+  // Follow the two short cuts from the ends of the original tuck score.
+  // Only the material below the slit belongs to the lid. The rounded ends
+  // remain on the springing shoulders. Each band uses the original sheet UV.
+  function fitCardTuck(p,lines,s,sy){
+    const rim=p[9],lid=p[10],tab=p[11], y=tab.hinge[1];
+    const near=(a,b)=>Math.abs(a-b)<.0001*s;
+    if([rim,lid,tab].some(q=>q.moves.length || q.rigid?.length) ||
+      rim.parent!==1 || rim.hinge.length || !near(rim.rect[3],.35*sy) ||
+      !near(rim.rect[1],lid.hinge[1]) || !near(y,15*sy))return;
+    const score=lines.find(({type,ps})=>type==='crease' && ps.length===2 &&
+      ps.every(q=>near(q[0][1],y)) && near(ps[1][0][0]-ps[0][0][0],82.95*s));
+    if(!score)return;
+    const [l,r]=score.ps.map(q=>q[0][0]);
+    const [left,rest]=splitAt(tab.fragments,0,l),[middle,right]=splitAt(rest,0,r);
+    const cuts=lines.filter(q=>q.type==='cut' && q.ps.length===2);
+    const ending=([a,b])=>cuts.find(({ps})=>near(ps[1][0][0],a)&&near(ps[1][0][1],b));
+    const stay=[],ears=[];
+    for(const [x,side,polys] of [[l,-1,left],[r,1,right]]){
+      const slit=ending([x,y+.7*sy]);
+      if(!slit || !near(slit.ps[0][0][0],x))return;
+      const second=ending(slit.ps[0][0]),first=second && ending(second.ps[0][0]);
+      if(!first || !near(first.ps[0][0][1],y-.525*sy))return;
+      const edge=polys.flat().find(q=>near(q[1],first.ps[0][0][1]));
+      if(!edge)return;
+      const [ear,overhang]=splitAt(polys,1,edge[1]);
+      // Clip the narrow return against both chords of the rounded slit.
+      let corner=overhang;
+      for(const {ps} of [first,second]){
+        const [[a,b],[u,v]]=ps.map(q=>q[0]);
+        if(near(a,u))return;
+        const shift=(q,k)=>[q[0],q[1]+k*(q[0]-a)*(v-b)/(u-a)];
+        const map=(group,k)=>group.map(poly=>poly.map(q=>shift(q,k)));
+        const [inset,lip]=splitAt(map(corner,-1),1,b);
+        stay.push(...map(lip,1));
+        corner=map(inset,1);
+      }
+      let tail=ear.concat(corner);
+      const bands=[];
+      for(const d of shoulderOffsets.slice(1)){
+        const parts=splitAt(tail,0,x+side*d*s);
+        if(side<0)parts.reverse();
+        bands.push(parts[0]);
+        tail=parts[1];
+      }
+      bands.push(tail);
+      if(bands.some(b=>!b.length))return;
+      ears.push({x,side,bands});
+    }
+    // Bend the existing 0.35 mm connecting strip as the lid comes down.
+    // Close the shoulders before aiming, release them only below the wings.
+    const start=lid.track[0][0],stop=.95,Q=Math.PI/2;
+    const phase=u=>start+(stop-start)*u;
+    rim.wrap={top:rim.rect[1]+rim.rect[3],fraction:65/90};
+    lid.fragments.push(...stay);
+    lid.track=[[start,0],[stop,Q]];
+    tab.track=[[start,0],[phase(5/9),Q],[phase(.625),Q],[phase(.75),Q*1.135],[stop,Q]];
+    tab.tuck={ears,middle,begin:phase(.43),ready:phase(.625),stop};
+    tab.fragments=middle.concat(...ears.map(e=>e.bands.flat()));
+  }
+
+  // Distances from the short slit, in mm on the source blank.
+  const shoulderOffsets=[0,.175,.7,2,4];
+  function curlShoulders({ears,middle,begin,ready,stop},f,t,s,emit){
+    emit(f,middle);
+    const amount=ramp(t,begin,ready)*(1-ramp(t,stop,1));
+    const turns=[120,143,158,169,175];
+    for(const [i,{x,side,bands}] of ears.entries()){
+      let frame=f;
+      for(const [j,polys] of bands.entries()){
+        const atX=x+side*shoulderOffsets[j]*s;
+        const angle=(turns[j]-(turns[j-1]||0))*Math.PI/180;
+        frame=turn(frame,at(frame,[atX,0]),f.v,side*amount*angle);
+        emit(frame,polys,1+i*bands.length+j);
+      }
+    }
+  }
+
   // The two free lips clear each other at the centre of the automatic
   // bottom. Leave the diagonal glue joint and the whole root rigid.
-  function fitGluedBottom(p,sx,sy){
+  function fitGluedBottom(p,sx,sy,card){
     if(Math.abs(sx-sy)>1e-5 || Math.abs(sample(p[5].track,1/3))>1e-4 ||
        Math.abs(sample(p[5].track,.5)+Math.PI/2)>1e-4 ||
        Math.abs(sample(p[3].track,1/3)+Math.PI)>1e-4 ||
        [0,1,2,3,4,5,6,7,12,13,14].some(i=>p[i].moves.length || p[i].rigid?.length))return;
+    // The card blank is 0.35 mm wider on the back. Centre the roll on
+    // the actual depth, keeping the two notch cuts on their own panels.
+    const halfDepth=(p[3].hinge[0]-p[2].hinge[0])/2;
+    if(card && (Math.abs(halfDepth/sx-25.175)>1e-4 || Math.abs(p[14].hinge[0])>1e-4))return;
     const sides=[5,12].map(i=>{
       const [x,y,dx,dy]=p[i+1].hinge;
-      const start=x+dx, end=start+p[2].rect[2]/2;
+      const start=x+dx, end=start+halfDepth;
       const depth=y+dy-p[i].hinge[1];
-      if(Math.abs(dx/sx-dy/sy)>1e-4 || Math.abs(depth/sy-30)>1e-4 ||
-        Math.abs(end-p[p[i].parent].hinge[0]-60*sx)>.001*sx)return;
+      if(Math.abs(dx/sx-dy/sy)>1e-4 || Math.abs(depth/sy-(card?25:30))>1e-4)return;
+      const base=card?p[i].hinge[1]+halfDepth:y+dy-2.5*sy, step=.5*sy;
+      const bands=polys=>partition(polys,1,base,step,7);
+      const [root,rest]=splitAt(p[i].fragments,1,base);
+      if(card){
+        const notch=p[p[i].parent].hinge[0]+(i===5?50:50.175)*sx;
+        if(rest.some(poly=>poly.some(([x])=>x<notch-.001*sx)))return;
+        return {root,base,step,bands:bands(rest),triangles:[],notch};
+      }
+      if(Math.abs(end-p[p[i].parent].hinge[0]-60*sx)>.001*sx)return;
       // Only triangulate the short transition from the glued end to the
       // notch. The full-width lip rotates in parallel strips across the bend.
-      const base=y+dy-2.5*sy, step=.5*sy;
-      const [root,rest]=splitAt(p[i].fragments,1,base);
       const [fixed,free]=splitAt(rest,0,start);
       const [patch,lip]=splitAt(free,0,end);
-      const bands=polys=>partition(polys,1,base,step,7);
       const triangles=[];
       for(const row of bands(patch)){
         for(const cell of partition(row,0,start,(end-start)/6,6)){
@@ -299,7 +390,15 @@
       }
       return {start,end,base,step,root:root.concat(fixed),bands:bands(lip),triangles};
     });
-    if(sides.every(c=>c && c.triangles.length && c.bands.every(b=>b.length))){
+    if(sides.every(c=>c && (card || c.triangles.length) && c.bands.every(b=>b.length))){
+      if(card){
+        // Only the free corner of the short wing extends beyond the
+        // diagonal. Its bonded patch and its hinge stay on the rigid side.
+        const wing=p[14], y=wing.hinge[1];
+        const parts=splitAt(wing.fragments.map(q=>q.map(([u,v])=>[u,v-u])),1,y);
+        if(parts.some(part=>!part.length))return;
+        wing.corner=parts.map(part=>part.map(q=>q.map(([u,v])=>[u,v+u])));
+      }
       // Close the wall carrying the seam first so its tab approaches
       // the receiving wall from inside, even before the tube opens.
       p[3].track=p[3].track.map(([t,a])=>[t,t<1/3?a*(2+a/Math.PI):a]);
@@ -327,13 +426,15 @@
     return {1:opposite,2:side,3:opposite,4:side,5:fold,6:diagonal,7:fold,
       12:fold,13:diagonal,14:fold};
   }
-  function curvedLip(c,f,angle,emit){
+  function curvedLip(c,f,angle,emit,spread=1){
     const {start,end,base,step,bands,triangles}=c;
-    const increment=angle/bands.length;
+    // As the card notches meet, concentrate the turn at half depth.
+    // Spread it back over the lip during release. Strip lengths stay fixed.
+    const increment=angle*spread/bands.length;
     emit(f,c.root);
     let frame=f;
     for(const [j,polys] of bands.entries()){
-      frame=turn(frame,at(frame,[0,base+step*j]),f.u,increment);
+      frame=turn(frame,at(frame,[0,base+step*j]),f.u,increment+(j?0:angle*(1-spread)));
       emit(frame,polys,j+1);
     }
     // Integrate along the sheet, retaining the length of each strip.
@@ -509,8 +610,17 @@
       if(frames[i])return frames[i];
       const {g,parent,hinge:h,track,moves,rigid,margin}=panels[i];
       let f=parent<0?(bases[g]||rest):pose(parent);
+      if(i===9 && panels[9].wrap){
+        const angle=sample(panels[10].track,t)*panels[9].wrap.fraction;
+        f=turn(f,at(f,[0,panels[9].wrap.top]),f.u,angle);
+      }
       if(h.length){
-        const n=axis(f,h[2],h[3]), angle=linked?.[i] ?? sample(track,t);
+        const n=axis(f,h[2],h[3]);
+        let angle=linked?.[i] ?? sample(track,t);
+        if(i===10 && panels[9].wrap){
+          f=pose(9);
+          angle*=1-panels[9].wrap.fraction;
+        }
         f=turn(f,at(f,h.slice(0,2)),n,margin?angle/2:angle);
         if(margin){
           margins[i]=f;
@@ -542,12 +652,23 @@
       // The side seam and both diagonal glue corners are now bonded
       // to coplanar receivers. Preserve all material on both sides.
       if(linked && (i===4 || i===6 || i===13))return emit({...f,innerGlue:true},panel.fragments);
+      if(panel.tuck && t>panel.tuck.begin && t<1)return curlShoulders(panel.tuck,f,t,sx,emit);
+      if(panel.corner && linked && t>5/12 && t<.5){
+        // At full deflection the free edge is level with its hinge.
+        // This clears the narrow front panel and the inside glue seam.
+        const fold=-linked[i], edge=-2*Math.atan2(Math.cos(fold),Math.SQRT2*Math.sin(fold));
+        const swung=turn(f,at(f,[0,panel.hinge[1]]),axis(f,1,1),edge*ramp(t,5/12,.475));
+        emit(f,panel.corner[0]);
+        return emit(swung,panel.corner[1],1);
+      }
       if(panel.curl && linked && t>5/12 && t<7/12){
         // Roll each lip away from the other, then relax it only after the
         // four walls have squared up. The flat pose uses the original UVs.
         const ease=r=>r*r*(3-2*r);
-        const curl=-linked[i]*ease(ramp(t,5/12,.49))*(1-ease(ramp(t,.5,7/12)));
-        return curvedLip(panel.curl,f,curl,emit);
+        const release=ease(ramp(t,.5,7/12));
+        const curl=-linked[i]*ease(ramp(t,5/12,.49))*(1-release);
+        const spread=panel.curl.notch ? (t<.5?Math.cos(linked[i])**2:release) : 1;
+        return curvedLip(panel.curl,f,curl,emit,spread);
       }
       if(panel.margin){
         const edge=margins[i];

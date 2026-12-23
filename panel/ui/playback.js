@@ -25,7 +25,7 @@ window.Box31.ui.playback = function (app) {
     app.fields.identify('csk', true);
   };
   $('checkBottom').onclick = () => {
-    $('angle').value = $('angle').value === 'under' ? 'product' : 'under';
+    $('angle').value = $('checkBottom').dataset.angle;
     $('angle').onchange();
   };
   function scrub(v) {

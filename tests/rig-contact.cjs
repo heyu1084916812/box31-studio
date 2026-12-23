@@ -82,13 +82,13 @@ function scan(m,t,e){
 const fmt=x=>+(100*x).toFixed(2)+'%';
 const rows=[],problems=[];
 const adjusted=['12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
-  '微坑扣底盒','微坑自动锁底盒','卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
+  '微坑扣底盒','微坑自动锁底盒','卡纸自动锁底盒','卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
 let count=0, detailCount=0,detailStyles=0;
 for(const style of styles){
   if(process.argv[2])delete style.spec.rigKey; // Compare the supplied pack as recorded.
   const m=B.sketch(B.selectStyle(B.defaults,style));
   const tuned=adjusted.includes(m.title.split(' ').at(-1));
-  const automatic=m.title==='微坑自动锁底盒';
+  const card=m.title==='卡纸自动锁底盒',automatic=card||m.title==='微坑自动锁底盒';
   const liner=m.title==='卡纸一体成型盒';
   if(tuned&&!process.argv[2]){
     // Extra checks in the changed part of the motion. Keep the original
@@ -102,10 +102,12 @@ for(const style of styles){
     }
     // The two lips break into narrow strips as the box squares up.
     // Check adjacent strips and the opposite flap with a finer probe.
-    if(automatic)for(let i=0;i<=540;i++){
-      const t=.33+i/2000,hit=scan(m,t,.01);
-      if(hit.length)problems.push([m.title,fmt(t),hit[0],'0.01 mm']);
-    }
+    // Include the two card shoulders during insertion and release.
+    if(automatic)for(const [start,n] of (card?[[.33,540],[.78,440]]:[[.33,540]]))
+      for(let i=0;i<=n;i++){
+        const t=start+i/2000,hit=scan(m,t,.01);
+        if(hit.length)problems.push([m.title,fmt(t),hit[0],'0.01 mm']);
+      }
   }
   const lid=/ 360010(02|03)?$/.test(m.title);
   const collar=/ 360180(0[3-6])?$/.test(m.title);

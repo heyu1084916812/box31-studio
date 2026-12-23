@@ -8,6 +8,7 @@
     product: [pi / 6, pi / 8],
     iso: [productYaw, productPitch],
     under: [productYaw, -productPitch],
+    tuck: [-.35 * pi, .11 * pi],
     front: [0, 0],
     side: [Q, 0],
     back: [pi, 0],
