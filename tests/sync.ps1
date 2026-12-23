@@ -15,7 +15,7 @@ $test=@'
    var ref=d.artboards[0].artboardRect[0]+data[0].margin*72/25.4;
    var refTop=d.artboards[0].artboardRect[1]-data[0].topMargin*72/25.4;
    function checkCapture(action,v){
-     var capture=Box31Host.capture('auto',v.w,v.h,action,'image-test');
+     var capture=Box31Host.capture('auto',v.w,v.h,action,'image-test',null,v.registration);
      ok(capture);
      var file=new File(capture.substring(3));
      if(file.parent.fsName!==Folder.temp.fsName||!/^box31_[0-9]+_[0-9]+[.]png$/.test(file.name))throw Error('temp path');

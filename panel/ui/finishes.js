@@ -109,7 +109,8 @@ window.Box31.ui.finishes = function (app) {
     s.spec=processSpec();
   }
   function objectImage(layer) {
-    return layer.captured===layer.revision && layer.objects && session.model && layer.registration===B.registration(session.model) ? layer.objects : null;
+    return layer.captured===layer.revision && layer.objects && layer.documentId===art.documentId &&
+      session.model && layer.registration===B.registration(session.model) ? layer.objects : null;
   }
   function finishSpecs() {
     storeFinish();
@@ -158,8 +159,9 @@ window.Box31.ui.finishes = function (app) {
     });
   }
   function showObjectStatus() {
-    $('objectTip').textContent=objectImage(currentFinish())?'已读取框内完整对象。修改 AI 图稿后请重新框选。':
-      currentFinish().objects?'刀线已变化。请在对应 AI 文档中重新框选。':'在展开图上框住完整文字、路径或编组。按 AI 图层原位置读取。';
+    const layer=currentFinish();
+    $('objectTip').textContent=objectImage(layer)?'已读取 '+layer.documentName+' 的完整对象。修改图稿后请重新读取。':
+      layer.objects?'刀线或文档已变化，请核对后重新读取。':'在展开图上框住完整文字、路径或编组。按 AI 图层原位置读取。';
   }
   function controls() {
     $('process').hidden=!$('method').selectedIndex;
@@ -282,11 +284,17 @@ window.Box31.ui.finishes = function (app) {
         const revision=layer.revision,boxes=additions(layer,'objects'),source=layer.sourceSheet;
         if(layer===currentFinish())$('objectTip').textContent='正在读取 AI 对象…';
         try{
-          const image=new Image();
-          image.src=await host.capture('objects',source,'','',boxes.length===1?boxes[0]:boxes);
+          const image=new Image(), expected=art.documentId, artwork=art.image;
+          const result=await host.capture('objects',source,'',app.sync.token,boxes.length===1?boxes[0]:boxes,expected);
+          image.src=result.url;
           await image.decode();
+          if(!layers.includes(layer))return;
           if(layer.revision!==revision)continue;
           if(!session.model||session.dirty||layer.registration!==B.registration(session.model))throw Error('刀模已改变，请重新框选。');
+          if((art.documentId!==expected || art.image!==artwork) && art.documentId!==result.id)
+            throw Error('取图来源已变化，请重新框选。');
+          art.documentId=layer.documentId=result.id;
+          layer.documentName=result.name;
           layer.objects=image;
           layer.captured=revision;
           if(layer===currentFinish())showObjectStatus();
@@ -329,12 +337,17 @@ window.Box31.ui.finishes = function (app) {
   }
   $('plateSave').onclick=async ()=>{
     if(session.dirty) app.render.paint();
-    if(!session.model || !B.printable(processSpec()) || session.problem) return;
+    if(!session.model?.ready || !B.printable(processSpec()) || session.problem || $('export').disabled) return;
     try {
       const sheet={...exportSheet()};
       const spec=processSpec();
-      B.finishPlate(sheet,spec);
-      await host.save(B.blackPlate(sheet),$('method').value+'_层'+spec.id+'_'+toneOf(spec).name+'_'+B.fmt(session.model.w)+'x'+B.fmt(session.model.h)+'mm.png');
+      const {mask}=B.finishPlate(sheet,spec);
+      // The print channel is red. Neither the preview slopes nor alpha are coverage.
+      let ink=0;
+      while(ink<mask.data.length && !mask.data[ink])ink+=4;
+      if(ink===mask.data.length)return notice('本层没有可加工区域，请检查选框、位置或蒙版。');
+      const kind=$('method').value+'_层'+spec.id+'_'+toneOf(spec).name+'_'+B.fmt(sheet.w)+'x'+B.fmt(sheet.h)+'mm';
+      await host.save(B.blackPlate(sheet),B.exportName(sheet,kind,plan)+'.png');
     } catch(e) { notice(e.message); }
   };
   // Return true for a point sample. A drag continues through pointer capture.

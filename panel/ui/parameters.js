@@ -1,11 +1,46 @@
 window.Box31.ui.parameters = function (app) {
   'use strict';
   const { $, B, host, session } = app;
+  let lastFamily;
+  function updateSummaries() {
+    const p=session.params;
+    for (const [id,summary] of [['basicGroup','basicSummary'],['extra','extraSummary']]) {
+      const group=$(id), out=$(summary);
+      if(group.hidden)continue;
+      const fields=Array.from(group.querySelectorAll('[id^="opt-"]')).filter(el=>!el.parentElement.hidden);
+      const manual=fields.filter(el=>el.parentElement.classList.contains('pinned'));
+      const value=el=>el.tagName==='SELECT' ? el.selectedOptions[0]?.textContent :
+        B.fmt(p[el.id.slice(4)])+(el.id==='opt-fillLevel'?'%':'');
+      let caption;
+      if (id==='extra') {
+        caption=$('dust').hidden ? fields.length+' 项' : $('dustHeight').textContent;
+      } else if (fields.length) {
+        const first=fields[0];
+        if (p.slian<6) caption=fields.slice(0,2).map(value).join(' / ')+' mm';
+        else if (first.tagName==='SELECT') caption=value(first);
+        else caption=first.parentElement.firstChild.nodeValue.replace(/ [%A-Z0-9]+$/,'')+' '+value(first);
+      }
+      const describe=el=>el.parentElement.firstChild.nodeValue.trim()+' '+value(el);
+      if (manual.length) caption=manual.length===1?'手动 · '+describe(manual[0]):'手动 '+manual.length+' 项';
+      out.textContent=caption || '';
+      out.title=manual.length?'手动保留：'+manual.map(describe).join('、'):out.textContent;
+      out.classList.toggle('manual',!!manual.length);
+    }
+  }
   function groupParameters(t) {
     $('basicGroup').hidden=!$('basic').childElementCount;
     $('windowGroup').hidden=!$('opening').childElementCount;
-    $('basicHeading').textContent=$('basic').classList.contains('one') && t<6?'粘口':['背脊与齿扣','粘口与盖舌','粘口与盖舌','粘口与提手','粘口与内盖','粘口与箱盖',
-      '箱体与摇盖','热封与袋型','装配尺寸','杯身搭接','标签定位','封套粘口'][t] || '结构细节';
+    if(lastFamily!==t){
+      // Keep adjustment rows immediately reachable on sheets, bags and kits.
+      $('basicGroup').open=t>=6;
+      lastFamily=t;
+    }
+    const single=$('basic').childElementCount===1;
+    $('basic').classList.toggle('one',single);
+    const headings=['背脊与齿扣','粘口与盖舌','粘口与盖舌','粘口与提手','粘口与内盖','粘口与箱盖',
+      '箱体与摇盖','热封与袋型','装配尺寸','杯身搭接','标签定位','封套粘口'];
+    $('basicHeading').textContent=single && t<6?'粘口':headings[t] || '结构细节';
+    $('extraHeading').textContent=$('dust').hidden?'更多参数':$('lockTools').hidden?'防尘翼与细节':'防尘翼与锁孔';
     const sections=[
       ['插舌与锁孔','cskd csgd csbj csjg ckkdd ckgd cskk4 skkd skgd scsjj csjj4 tskk tsbjj bxbk bxcj'],
       ['扣底与搭接','tssl tsys tsbg zddx overlap'],
@@ -48,11 +83,16 @@ window.Box31.ui.parameters = function (app) {
     $('clearOpening').hidden = !p.customWindow;
     $('openingStatus').textContent = p.customWindow
       ? '已导入 '+p.customWindow.paths.length+' 条闭合轮廓。再次读取可更新。'
-      : '在 AI 的「开窗」层绘制闭合路径，支持复合路径和跨面开窗。';
+      : '在 AI 的「开窗」层绘制闭合路径。';
     if (p.customWindow || B.currentStyle(p).spec?.opening) {
       $('moveHint').hidden = true;
       app.fields.field('opening','windowFilm',null,true);
-    } else if (open) app.fields.field('opening', open, null, true);
+    } else if (open) {
+      app.fields.field('opening', open, '开窗', true);
+      $('opt-'+open).options[0].textContent='无';
+      $('opt-'+open).parentElement.classList.add('inlineChoice');
+    }
+    $('windowHeading').hidden=!!$('opening').querySelector('.inlineChoice');
     if (!p.customWindow && (fixed || (open && p[open]))) {
       app.fields.field('opening', 'windowShape', null, true);
       if (t !== 1 && t !== 2) {
@@ -84,6 +124,8 @@ window.Box31.ui.parameters = function (app) {
     app.fields.syncStockFields();
     const plate=B.currentStyle(p).sheet;
     const spec=B.currentStyle(p).spec;
+    $('sizeHeading').textContent=plate && !spec.xs && spec.bag===undefined ? '展开尺寸' :
+      (t===7 || spec?.bag!==undefined) ? '袋身尺寸' : (t===1 || t===2) ? '盒身尺寸' : '结构尺寸';
     $('dims').classList.toggle('pouch', B.dimensionKeys(t,p).length===2);
     $('sealKey').hidden = plate ? !plate.list.some(it=>it.type==='seal') : t !== 7;
     $('creaseKey').hidden = plate ? !plate.list.some(it=>it.type==='crease') : (t === 7 && p.pouchStyle%3===0) || t===9 || t===10;
@@ -97,8 +139,6 @@ window.Box31.ui.parameters = function (app) {
       $('extra').hidden=!advanced.length;
       basic.forEach((k) => app.fields.field('basic', k, k==='seal' && p.pouchStyle===5 ? '上下封宽 K1' : null));
       advanced.forEach((k) => app.fields.field('advanced', k, null, !!B.options[k]));
-      $('basic').classList.toggle('three', basic.length === 3);
-      $('basic').classList.toggle('one', basic.length === 1);
       groupParameters(t);
       app.fields.syncSizing();
       return;
@@ -113,8 +153,6 @@ window.Box31.ui.parameters = function (app) {
     ][t];
     if (t===0 && [6,16].includes(j)) basic.pop();
     if ((t===2 && j>=5) || (t===3 && j>=7)) basic.splice(1);
-    $('basic').classList.toggle('three',basic.length===3);
-    $('basic').classList.toggle('one',basic.length===1);
     basic.forEach((k) => app.fields.field('basic', k));
     const adv = [
       [
@@ -262,5 +300,6 @@ window.Box31.ui.parameters = function (app) {
   }
   return {
     form,
+    updateSummaries,
   };
 };

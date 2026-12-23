@@ -109,15 +109,41 @@
 
   // Sheet coordinates are millimetres. Shared measurements feed the canvas,
   // Illustrator point text and SVG, including the actual trimmed last panel.
-  function sheetInfo(m,{productName='',bleed=0}={}){
+  function sheetHeading(m){
     const p=m.p, t=p?.slian, style=p && B.currentStyle(p);
     const lock=t===1 && [2,5,6].includes(p.hegk) || t===2 && p.hegk3===2;
     const name=(style ? B.families[t].name+' · '+style.label : m.title) +
       (lock?' · '+B.options.csk[p.csk]:'');
-    const dims=m.printDims || m.dims;
-    const caption=m.product==='reference' || m.flatPlate || m.rig ? '展开尺寸' :
-      t===7?'袋宽 × 袋高':t===9?'口径 × 底径 × 高':t===10?'瓶径 × 瓶高 × 标高':'成盒尺寸';
+    // Motion can be enabled or disabled without changing what the two inputs
+    // measure. Use the actual sheet extents, just like the total dimension lines.
+    const sheet=m.product==='reference' || style?.fields?.includes('sheetWidth');
+    const dims=sheet ? [m.w,m.h] : m.printDims || m.dims;
+    const caption=sheet ? '展开尺寸' : m.pouch?'袋宽 × 袋高':
+      t===9?'口径 × 底径 × 高':t===10?'瓶径 × 瓶高 × 标高':'成盒尺寸';
     const sizes=caption+'  '+dims.map(B.fmt).join(' × ')+' mm';
+    return {name,sizes,dims,lock};
+  }
+  function exportName(m,kind,{productName=''}={}){
+    const {name,dims}=sheetHeading(m), p=m.p, t=p?.slian;
+    const direction=t===6 && !m.wrap ? 'seamSide' : [null,'schxin','kdhxin','sthxin'][t];
+    const orientation=direction && B.options[direction][p[direction]];
+    const windowKey=t===0?'hzkc2':t===7?'bagWindow':'hzkc';
+    const opening=p?.customWindow ? '自定义开窗' : m.windowCut && !m.plate ?
+      (t===8?'':B.options[windowKey][p[windowKey]]+'-')+B.options.windowShape[p.windowShape]+'窗' : '';
+    // Keep plate numbers and foil dimensions at the end of long labels.
+    function shorten(text,half){
+      const chars=Array.from(text.trim());
+      return chars.length<=2*half ? chars.join('') : chars.slice(0,half).join('')+'…'+chars.slice(-half).join('');
+    }
+    // The CEP destination is a File path, so also avoid URI escape sequences.
+    return [shorten(productName,14),shorten(name.replaceAll(' · ','_'),22),orientation,opening,
+      dims.map(B.fmt).join('x'),shorten(kind,26)].filter(Boolean).join('_')
+      .replace(/[<>:"/\\|?*%\x00-\x1f]+/g,'-').replace(/^[. ]+|[. ]+$/g,'')
+      .replace(/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *\./i,'_$&');
+  }
+  function sheetInfo(m,{productName='',bleed=0}={}){
+    const {name,sizes,lock}=sheetHeading(m);
+    const p=m.p, t=p?.slian;
     const info=[];
     const note=(key,title,n=p[key])=>info.push({key,text:title+' '+B.fmt(n)});
     if(p){
@@ -365,6 +391,7 @@
   }
   function drawingSVG(m, options) {
     const { w,h,margin,topMargin,bottom,list,labels } = drawing(m, options);
+    const {name,sizes}=sheetHeading(m);
     const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
     const fmt = B.fmt, width = fmt(w + 2 * margin), height = fmt(h + topMargin + bottom);
     const groups = Object.entries({...pens,window:pens.cut}).map(([type, pen]) => {
@@ -381,11 +408,11 @@
     });
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="${fmt(-margin)} ${fmt(-topMargin)} ${width} ${height}" fill="none" overflow="visible">
-<title>${escape(m.title || B.options.slian[m.p.slian])} ${(m.printDims || m.dims).join(' × ')} mm</title>
+<title>${escape(name)} ${sizes}</title>
 <metadata>DESIGN_TEMPLATE · REQUIRES_MANUFACTURER_REVIEW</metadata>
 ${groups.join('\n')}
 <g id="LAYER_ARTWORK"/>
 </svg>`;
   }
-  Object.assign(B, { pens, bleeds, dimensions, sheetInfo, drawing, drawingSVG });
+  Object.assign(B, { pens, bleeds, dimensions, sheetInfo, drawing, drawingSVG, exportName });
 })(globalThis.Box31);

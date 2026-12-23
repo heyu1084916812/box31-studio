@@ -87,7 +87,7 @@ window.Box31.ui.fields = function (app) {
   B.tips.ygbr='防尘翼伸入插锁范围时，按舌宽和舌高让出缺口。';
   function syncSizing(){
     $('sizing').hidden=!B.canSize(session.params);
-    if($('sizing').hidden)return;
+    if($('sizing').hidden)return app.parameters.updateSummaries();
     $('autoSize').checked=session.params.autoSize!==false;
     for(const el of $('sizes').querySelectorAll('[id^="opt-"]')){
       const key=el.id.slice(4);
@@ -96,7 +96,7 @@ window.Box31.ui.fields = function (app) {
       el.parentElement.classList.toggle('pinned',pinned);
       el.title=pinned?'手动设置，改尺寸时保留。点「重新推荐」可恢复自动计算。':'';
     }
-    if($('dust').hidden)return;
+    if($('dust').hidden)return app.parameters.updateSummaries();
     for(const key of ['zbss','hbss','zbbg','hbbg']){
       const el=$('opt-'+key);
       if(el)el.parentElement.hidden=session.params.hzkd2<31;
@@ -108,6 +108,7 @@ window.Box31.ui.fields = function (app) {
       (session.params.hzkd2<31 && $('opt-zbss')?'窄翼的斜边角度与半径由刀模确定。':'')+(!$('opt-ygbr')?'':
       !notch?'当前未伸入插锁范围。':!session.params.ygbr?'已关闭避让，可能与插锁干涉。':
       '已避让插锁。舌宽决定缺口深度，舌高决定横向位置。');
+    app.parameters.updateSummaries();
   }
   $('autoSize').onchange=()=>{
     const next={...session.params,autoSize:$('autoSize').checked};
@@ -159,9 +160,10 @@ window.Box31.ui.fields = function (app) {
         el.step = key === 'filmGauge' ? 0.01 : 0.05;
         [el.min, el.max] = B.gaugeRange[key];
       }
-      let recorded = false;
+      let cancelEdit, initialValue;
       el.onfocus = () => {
-        recorded = false;
+        cancelEdit = null;
+        initialValue = source[key];
       };
       el.oninput = () => {
         const val = el.valueAsNumber;
@@ -177,9 +179,8 @@ window.Box31.ui.fields = function (app) {
           app.validation.updateWarnings();
           return;
         }
-        if (source === session.params && !recorded) {
-          app.history.checkpoint(key !== 'fillLevel');
-          recorded = true;
+        if (source === session.params && !cancelEdit) {
+          cancelEdit = app.history.checkpoint(key !== 'fillLevel', true);
         }
         if (source === session.params) {
           B.sizeToFit(B.changeValue(session.params, key, val),key);
@@ -194,10 +195,26 @@ window.Box31.ui.fields = function (app) {
       };
       el.onblur = () => {
         if (el.classList.contains('invalid')) {
+          // A legal prefix such as 350 in 3500 is a live preview, not a commit.
+          // Restore auto sizing, the other plate dimension and stock as one edit.
+          if(source===art) source[key]=initialValue;
+          else if(source===session.params && cancelEdit){
+            const before=cancelEdit();
+            if(before){
+              for(const k of Object.keys(source))if(!(k in before))delete source[k];
+              Object.assign(source,before);
+              for(const input of $('sizes').querySelectorAll('[id^="opt-"]'))
+                input.value=source[input.id.slice(4)];
+              syncStockFields();
+              syncSizing();
+            }
+          }
           el.value = source[key];
           el.classList.remove('invalid');
           el.removeAttribute('aria-invalid');
+          app.render.refresh();
           app.validation.updateWarnings();
+          app.notice(lab.firstChild.nodeValue+'超出范围或为空，已恢复为 '+B.fmt(source[key])+'。');
         }
       };
       el.onkeydown = (e) => {
@@ -227,14 +244,18 @@ window.Box31.ui.fields = function (app) {
       select = $('stock');
     select.replaceChildren(new Option('自动 · 按最长边', 'auto'));
     for (const option of stock.choices) select.add(new Option(option.name, option.id));
-    $('stockControls').querySelector('input')?.parentElement.remove();
-    field('stockControls', stock.key, stock.key === 'filmGauge' ? '膜厚 mm' : '厚度 mm');
-    $('stockControls').prepend($('opt-' + stock.key).parentElement);
+    $('gaugeField').replaceChildren();
+    const name=stock.key==='filmGauge'?'膜厚':stock.key==='board'||stock.key==='kitGauge'?'板厚':'纸厚';
+    field('gaugeField', stock.key, name, true);
+    $('gaugeLabel').textContent=name+' mm';
+    $('editGauge').onclick=()=>app.drawing.focusMeasure(stock.key);
   }
   function syncStockFields() {
     const stock = B.stockOf(session.params),
       input = $('opt-' + stock.key);
     if (document.activeElement !== input) input.value = session.params[stock.key];
+    $('editGauge').textContent=B.fmt(session.params[stock.key]);
+    $('editGauge').setAttribute('aria-label','编辑'+$('gaugeLabel').textContent+'，当前 '+$('editGauge').textContent);
     $('grainRow').hidden = !stock.flute;
     $('grain').value = stock.grain;
     $('stock').value = stock.selected;

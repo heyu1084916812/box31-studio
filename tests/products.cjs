@@ -262,6 +262,14 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
     assert.equal(await page.getAttribute('#pickBox','aria-pressed'),'false');
     await page.selectOption('#region','text');
     await page.fill('#words', '春日限定');
+      await page.fill('#letterY', '3000');
+      const emptyExports=[];
+      const unexpected=dl=>emptyExports.push(dl.suggestedFilename());
+      page.on('download',unexpected);
+      await page.click('#plateSave');
+      await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('没有可加工区域'));
+      assert.deepEqual(emptyExports,[]);
+      page.off('download',unexpected);
     await page.fill('#letterY', '10');
     await snap('foil');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#plateSave')]);

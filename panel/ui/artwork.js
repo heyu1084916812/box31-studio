@@ -67,6 +67,7 @@ window.Box31.ui.artwork = function (app) {
   };
   function showArt(image, name, keepParts = false) {
     if (!keepParts) {
+      art.documentId = '';
       art.patches = {};
       partControls();
     }

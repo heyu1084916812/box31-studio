@@ -27,9 +27,8 @@ window.Box31.ui.commands = function (app) {
   async function save(kind) {
     try {
       if (session.dirty) app.render.paint();
-      if (session.problem || !session.model) return;
-      const name =
-        (session.model.title || B.options.slian[session.params.slian]) + '_' + (session.model.printDims || session.model.dims).join('x') + '_' + kind;
+      if ($('export').disabled || session.problem || !session.model) return;
+      const name = B.exportName(session.model, kind, plan);
       if (kind === '刀模') return await host.save(B.drawingSVG(session.model, plan), name + '.svg');
       if (!session.model.ready) return;
       let a;

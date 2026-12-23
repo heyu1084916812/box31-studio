@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.19.0</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.0</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="styles/controls.css">
 <link rel="stylesheet" href="styles/workspace.css">
@@ -21,34 +21,44 @@
   <div id="sectionLinks" role="navigation" aria-label="参数分区">
     <button data-section="die" aria-current="location">结构</button><button data-section="materials">材质</button><button data-section="artwork">图稿</button><button data-section="finishing">工艺</button>
   </div>
-  <section id="die"><div class="row"><h2>包装结构</h2><button class="text" id="reset" title="重置当前结构参数和材质，保留款式与图稿" data-icon="reset">重置</button></div>
-    <button id="library" aria-haspopup="dialog" aria-controls="catalog" title="更换结构"><span id="dieIcon"></span><span><strong id="familyName"></strong><small id="styleName"></small></span><i data-icon="down"></i></button>
-    <div id="linkDie" hidden>
-      <label class="sync"><input id="pushDie" type="checkbox">新建到 AI 后同步刀模</label>
-      <p id="pushStatus" class="subnote" role="status">仅联动新建文档。同步时锁定专用层，取消后可编辑。</p>
+  <section id="die">
+    <div class="row">
+      <h2>包装结构</h2>
+      <label id="linkDie" class="sync" hidden title="仅同步新建到 AI 的刀模。同步期间锁定专用层，取消后可编辑。"><input id="pushDie" type="checkbox" aria-describedby="pushStatus">新建后同步</label>
+      <button class="text" id="reset" title="重置当前结构参数和材质，保留款式与图稿" data-icon="reset">重置</button>
     </div>
+    <button id="library" aria-haspopup="dialog" aria-controls="catalog" title="更换结构"><span id="dieIcon"></span><span><strong id="familyName"></strong><small id="styleName"></small></span><i data-icon="down"></i></button>
+    <p id="pushStatus" class="subnote" role="status"></p>
+  </section>
+  <section id="sizes"><div class="row"><h2 id="sizeHeading">结构尺寸</h2><span class="muted">单位 mm</span></div>
+    <div class="fields" id="dims"></div>
+    <div class="fields" id="gaugeField"></div>
     <div class="fields" id="structure"></div>
     <div class="fields" id="lockTools" hidden><button type="button" id="seeLock" class="btn" data-icon="orbit" title="停在 82%：大盖已合，插锁舌尚未转入">查看插扣</button></div>
-  </section>
-  <section id="sizes"><div class="row"><h2>结构尺寸</h2><span class="muted">mm</span></div>
-    <div class="fields" id="dims"></div>
     <div class="row" id="sizing" hidden>
       <label title="改长宽高或厚度时联动，手动改过的值保留"><input type="checkbox" id="autoSize" checked>随尺寸推荐</label>
       <button class="text" id="fitSize" title="按当前尺寸重新计算，替换手动设置的推荐项">重新推荐</button>
     </div>
-    <div class="paramGroup" id="basicGroup"><strong id="basicHeading"></strong><div class="fields" id="basic"></div></div>
     <p class="subnote" id="netHint" hidden></p>
-    <div class="paramGroup" id="windowGroup"><strong>开窗与覆膜</strong><div id="opening" class="fields"></div></div>
+    <details id="basicGroup">
+      <summary><span id="basicHeading"></span><span id="basicSummary" class="paramSummary"></span><i data-icon="down"></i></summary>
+      <div class="fields" id="basic"></div>
+    </details>
+    <details id="extra">
+      <summary><span id="extraHeading">更多参数</span><span id="extraSummary" class="paramSummary"></span><i data-icon="down"></i></summary>
+      <div id="dust" hidden>
+        <div class="row"><strong>防尘翼</strong><output id="dustHeight"></output></div>
+        <div class="fields" id="wingFields"></div>
+        <p class="subnote" id="wingNote"></p>
+      </div>
+      <div id="advanced"></div>
+    </details>
+    <div id="windowGroup"><strong id="windowHeading">开窗与覆膜</strong><div id="opening" class="fields"></div></div>
     <div id="customOpening" hidden>
       <div class="row"><button class="btn" id="readOpening" data-icon="import">从 AI 读取开窗</button><button class="text" id="clearOpening" hidden>移除</button></div>
       <p id="openingStatus" class="subnote" role="status"></p>
     </div>
     <p id="moveHint" class="subnote" hidden>在展开图拖动窗口，或输入偏移量。右、下为正。</p>
-    <details id="extra"><summary>更多参数<i data-icon="down"></i></summary><div id="dust" hidden>
-      <div class="row"><strong>防尘翼</strong><output id="dustHeight"></output></div>
-      <div class="fields" id="wingFields"></div>
-      <p class="subnote" id="wingNote"></p>
-    </div><div id="advanced"></div></details>
   </section>
   <section id="guides">
     <div class="row"><h2><label for="bleed">出血线</label></h2><div class="bleedControls">
@@ -61,7 +71,7 @@
   <section id="materials">
     <div class="row"><h2>材质与厚度</h2><button class="text" id="restoreGauge" hidden>恢复标称厚度</button></div>
     <div class="stockName"><span id="swatch" aria-hidden="true"></span><select id="stock" aria-label="包装材质" aria-describedby="stockNote"></select></div>
-    <div class="fields" id="stockControls"><label>表面效果<select id="finish"><option value="natural">原材</option><option value="matte">哑膜</option><option value="gloss">亮膜</option></select></label></div>
+    <div class="fields" id="stockControls"><div><span id="gaugeLabel"></span><button class="btn" id="editGauge" type="button" title="在结构尺寸中编辑厚度"></button></div><label>表面效果<select id="finish"><option value="natural">原材</option><option value="matte">哑膜</option><option value="gloss">亮膜</option></select></label></div>
     <label id="grainRow" hidden>底纸楞向<select id="grain"><option value="vertical">竖坑</option><option value="horizontal">横坑</option></select></label>
     <p class="subnote" id="stockNote" role="status"></p>
     <label class="row studioLight">纹理强度<input type="range" id="texture" min="0" max="220" value="100"><output id="textureValue">100%</output></label>
@@ -133,7 +143,7 @@
     <div id="finishLayers" aria-label="工艺图层"></div>
     <div class="row finishActions" id="finishActions" hidden><button class="text" id="raiseFinish">上移</button><button class="text" id="lowerFinish">下移</button><button class="text" id="deleteFinish">删除本层</button><button class="text" id="plateSave" hidden>导出本层黑版</button></div>
   </section>
-  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.19.0</span></div>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.0</span></div>
  </aside>
  <div class="workspace">
  <div id="alert" role="alert" hidden></div>
@@ -169,13 +179,13 @@
  </div>
 </dialog>
 <dialog id="guide"><div class="row"><h2>操作说明</h2><button id="dismiss" data-icon="close" title="关闭"></button></div>
- <h3>实时调整</h3><p>在刀模上点击分段尺寸可定位左侧参数，也可沿标注方向拖动数字。输入毫米数值，或按 ↑ ↓ 微调，按住 Shift 加大步长。标尺控制尺寸和顶部信息的显示与输出。输入时两幅图同步高亮对应部位，虚线可透视内折片，高亮不导出。默认仅改预览。勾选「新建到 AI 后同步刀模」再新建，参数改动会更新这份文档的专用图层和画板。取消同步后再手工改线。红色实线是裁切线，蓝色虚线是压痕线，紫色点线是热封定位线。点击左上角当前结构切换刀模，保留同组尺寸与图稿。扩展刀模与其他刀模可一起按编号或名称搜索。搜「分步折叠」可查看新增动作，保持原图比例即可播放。标有「仅预折」或「分件预览」的刀模只演示部分工序。盖底方向在结构下方修改。中封箱的端墙宽和副摇盖宽填 0 随箱高计算。软袋先合拢再逐渐充填，可用侧视图查看鼓起过程。</p>
+ <h3>实时调整</h3><p>在刀模上点击分段尺寸可定位左侧参数，也可沿标注方向拖动数字。输入毫米数值，或按 ↑ ↓ 微调，按住 Shift 加大步长。标尺控制尺寸和顶部信息的显示与输出。输入时两幅图同步高亮对应部位，虚线可透视内折片，高亮不导出。默认仅改预览。勾选「新建后同步」再新建，参数改动会更新这份文档的专用图层和画板。取消同步后再手工改线。红色实线是裁切线，蓝色虚线是压痕线，紫色点线是热封定位线。点击左上角当前结构切换刀模，保留同组尺寸与图稿。扩展刀模与其他刀模可一起按编号或名称搜索。搜「分步折叠」可查看新增动作，保持原图比例即可播放。标有「仅预折」或「分件预览」的刀模只演示部分工序。盖底方向在结构下方修改。中封箱的端墙宽和副摇盖宽填 0 随箱高计算。软袋先合拢再逐渐充填，可用侧视图查看鼓起过程。</p>
  <h3>开窗与工艺</h3><p>软袋和支持开窗的纸盒可在展开图内拖动窗口，双插盒和扣底盒可选跨角波浪窗，选透明亮膜、磨砂膜或无膜。在刀模上按住 Ctrl 并用左键拖框，首次框选自动添加烫金层。新建图层后仍可直接拖动画布。点色板切换箔色、压印底色或光油。图稿取色只决定加工范围。松手后自动识别完整色块，按 Esc 结束。也能指定取色、添加文字或导入蒙版。扩展中选「AI 完整对象」，可按原生路径、文字或编组边界框选。也可上传与整张展开图对齐的黑白蒙版。黑色区域应用工艺。点「新增工艺层」分开编辑，重叠处预览上层效果。选中图层后，用 Ctrl + 鼠标左键连续拖框。松手后选框消失。点「框选移除」后，同一快捷键清除本层局部工艺。再点「框选添加」框住要恢复的元素。文字和蒙版使用「框选恢复」。可逐次撤销移除或导出本层黑版。右上角可切换世界坐标轴。在「材质」选布光方案并调整主光、柔光、补光、轮廓光和环境光，在「工艺」调粗糙度和压边。预览下方可以切换贴图清晰度。</p>
- <h3>结构尺寸</h3><p>输入主尺寸或更改厚度后，「随尺寸推荐」会更新适用的辅助参数。标有「手动」或蓝点的值保持不变，点「重新推荐」可清除手动标记并重新计算。双插盒、扣底盒和粘底盒可在「更多参数」调整防尘翼。送厂前请按实际纸材打样。</p>
+ <h3>结构尺寸</h3><p>先填主尺寸和厚度。点「粘口与盖舌」或「防尘翼与细节」可展开调整，也可点刀模上的标注直接定位。开启「随尺寸推荐」时，标为「手动」的值会保留。点「重新推荐」可清除手动标记并重新计算。送厂前请按实际纸材打样。</p>
  <h3>自定义开窗</h3><p>在扩展中「新建到 AI」，在「盒型工作台 · 开窗」图层画闭合曲线。可跨相邻两面，有内孔可选中轮廓按 Ctrl+8 建立复合路径。回到「结构尺寸」点「从 AI 读取开窗」。改稿后再次读取，点「移除」恢复原窗口。</p>
  <h3>材质与装配</h3><p>选择材质会带入参考厚度，也可手动输入实测值。自动档按最长边选择，手动改厚度将退出自动档。材质底色、内衬、瓦楞纹向和反光只在 3D 与折叠 PNG 中显示。纸厚变动后请核对刀线。组合盒左片是底托，右片是上盖、外套或书壳，可在图稿区分片替换；导入整稿或重新取图会清除分片覆盖。组合盒按结构示意装配，不生成灰板包边、裱纸或磁扣工艺。</p>
  <h3>线稿与出血</h3><p>开启「出血线」后设置外扩距离。标尺按钮控制尺寸标注。两项均随 AI 和 SVG 输出，画板四周另留 15 mm。裁切与压痕按段可选，线宽均为 1.2 pt。出血线仅供参考，请将图案自行延伸至绿线。</p>
- <h3>从 Illustrator 截取</h3><p>在扩展内点“新建到 AI”，在新文档的「图稿」层排版，再点“从 AI 截取贴图”。已有文件自动识别「刀线图层」，也可只选整套刀线对象。勾选「返回面板时自动取图」后首次截取，随后从 AI 返回时更新原文档贴图，临时隐藏的线条会恢复。若该文档还开启了刀模同步，调整参数后会继续取图。切换文档需重新关联。请先隐藏其他标注，保证盒型、参数与朝向一致。</p>
+ <h3>从 Illustrator 截取</h3><p>在扩展内点“新建到 AI”，在新文档的「图稿」层排版，再点“从 AI 截取贴图”。已有文件自动识别「刀线图层」，也可只选整套刀线对象。勾选「返回面板时自动取图」后首次截取，随后从 AI 返回时更新原文档贴图，临时隐藏的线条会恢复。若该文档还开启了刀模同步，调整参数后会继续取图。切换文档前先结束关联，在目标文档重新取图。旧稿若提示「仅按范围取图」，请核对款式、尺寸与方向。</p>
  <h3>在浏览器中贴图</h3><p>导入、拖入或粘贴无刀线的整张展开图。建议 PNG，也支持 JPG、WebP 和自包含 SVG。用偏移与缩放校正位置；刀线外和闭合镂空区会被裁掉。图稿只在本机处理。</p>
  <h3>查看折叠</h3><p>拖动底部滑块，或播放折叠。左键环绕镜头，中键或 Shift 拖动平移镜头，滚轮或 Alt + 右键缩放。按住空格或点「移动物体」可绕成盒中心旋转物体，配合 Shift 拖动平移物体。地平网格可关闭，在材质区调整场景主光的方向、仰角和反光强度。转动镜头会改变反光，地面投影跟随物体和主光。双击复位。默认 135 mm 透视镜头，焦段越长，近远大小差越小。滚轮放大不改变透视。左键从按下的位置开始环绕，松手即停。滑块不会改变镜头。展开或从头播放时一次性容纳全程；画布聚焦后按 F 或点「全程取景」可切换全程与盒身。点「查看插扣」暂停在对应大盖合拢后，继续播放可看锁舌对孔、插入并回弹。成盒时锁舌与根部成 90°。飞机盒先卷侧墙，再折盖翼、落盖和收前耳。扣底盒可点折叠预览上方的步骤名称斜看盒底，观察凹片、两翼、凸片、压入和回弹。扣底保留原刀模，侧翼按实际轮廓叠放。单联纸箱只显示一联；特殊扣件、屋顶、锁底、纸厚与插入过程为近似模拟，不验证碰撞。量产前请纸样复核。</p></dialog>
 <script src="engine.js"></script>

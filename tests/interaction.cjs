@@ -84,7 +84,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await snap('press84');
     assert(await page.isHidden('#foldPhase'));
     assert.equal(await page.innerText('#checkBottom'), '下压穿舌');
-    await page.click('summary');
+    await page.click('#extra summary');
     assert(await page.isVisible('#opt-ygbr'));
     await page.fill('#opt-hzcd2','75');
     await page.fill('#opt-hzkd2','60');
@@ -117,6 +117,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert(await page.isHidden('#flat .inspect'));
     await page.selectOption('#angle', 'iso');
     await stage(100);
+    await page.click('#basicGroup summary');
     await page.focus('#opt-zkkd2');
     await snap('glueFocus');
     await page.selectOption('#angle', 'back');
@@ -710,7 +711,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
             const loop=(x,y,r,b)=>[[x,y],[r,y],[r,b],[x,b]].map(p=>[p,p,p]);
             return cb('OK:'+JSON.stringify([loop(100,110,165,190),loop(130,130,145,150)]));
           }
-          setTimeout(() => cb(src.includes('unlink') ? 'OK:' : 'OK:C:\\Temp\\box31_123_456.png'), 15);
+          if(src.startsWith('Box31Host.capture(')){
+            const args=JSON.parse('['+src.slice('Box31Host.capture('.length,-1)+']');
+            const doc=window.testDocument||'doc-A';
+            if(args[7].source && args[7].source!==doc)return cb('ERROR:文档已变化');
+            setTimeout(()=>cb('OK:'+doc+'|'+encodeURIComponent(doc+'.ai')+'|verified|C:\\Temp\\box31_123_456.png'),15);
+            return;
+          }
+          setTimeout(()=>cb('OK:'),15);
         },
       };
       window.cep = {
@@ -734,6 +742,15 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.goto(url);
     await host.waitForFunction(() => document.querySelector('#metrics').textContent.includes('374.5'));
     assert.equal(await host.evaluate(() => Box31.hasWebGL()), false);
+    await host.setViewportSize({width:310,height:480});
+    await host.waitForFunction(()=>document.querySelector('#opt-hzgd2').getBoundingClientRect().bottom<=innerHeight);
+    assert(await host.evaluate(()=>[...document.querySelectorAll('#dims input')].every(input=>{
+      const b=input.getBoundingClientRect();
+      return b.left>=0 && b.right<=innerWidth && b.top>document.querySelector('#sectionLinks').getBoundingClientRect().bottom &&
+        b.height>=30 && b.bottom<=innerHeight;
+    })),'Primary dimensions should be visible in a docked CEP panel');
+    await host.screenshot({path:'tests/results/docked-panel.png'});
+    await host.setViewportSize({width:1100,height:755});
     await host.fill('#productName','柚子气泡水');
     await host.check('#bleed');
     await host.fill('#bleedMM', '4');
@@ -770,6 +787,11 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     const calls = await host.evaluate(() => window.calls);
     assert.equal(calls.length, 2);
     assert(calls[0].includes('bind') && calls[1].includes('refresh'));
+    const requestArgs=c=>JSON.parse('['+c.slice('Box31Host.capture('.length,-1)+']');
+    assert.equal(requestArgs(calls[0])[6],drawing.registration);
+    assert.equal(requestArgs(calls[1])[7].source,'doc-A');
+    assert.equal(await host.textContent('#artName'),'doc-A.ai');
+    assert.match(await host.textContent('#syncState'),/刀模标识匹配/);
     await host.screenshot({ path: 'tests/results/linked.png' });
     await host.selectOption('#stock', 'kraft');
     await host.selectOption('#finish', 'gloss');
@@ -803,6 +825,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.waitForFunction(()=>document.querySelector('#pushStatus').textContent.includes('已关联'));
     await host.check('#live');
     await host.waitForSelector('#syncState[data-live="true"]');
+    const countBeforeInvalid=await host.evaluate(()=>calls.filter(c=>c.startsWith('Box31Host.update(')).length);
+    await host.fill('#opt-hzcd2','');
+    await host.locator('#opt-hzcd2').pressSequentially('3500');
+    assert(await host.isDisabled('#export'));
+    await host.locator('#opt-hzcd2').blur();
+    assert.equal(await host.inputValue('#opt-hzcd2'),'135');
+    await host.waitForTimeout(450);
+    assert.equal(await host.evaluate(()=>calls.filter(c=>c.startsWith('Box31Host.update(')).length),countBeforeInvalid);
     await host.fill('#opt-hzcd2','152');
     await host.waitForFunction(()=>document.querySelector('#pushStatus').textContent.includes('已同步'));
     await host.click('#dimensions');
@@ -834,6 +864,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     const request=await host.evaluate(()=>calls.find(c=>c.startsWith('Box31Host.capture("objects"')));
     const args=JSON.parse('['+request.slice('Box31Host.capture('.length,-1)+']');
     assert(args[5][2]<0 && args[5][3]<0 && args[6].startsWith('Box31-'));
+    assert.equal(args[7].source,'doc-A');
     assert(await host.isVisible('#plateSave'));
     await host.mouse.move(sx+6,sy+8);
     await host.mouse.down();
@@ -844,6 +875,14 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     const boxes=JSON.parse('['+multi.slice('Box31Host.capture('.length,-1)+']')[5];
     assert.equal(boxes.length,2);
     assert.deepEqual(boxes[0],args[5]);
+    await host.evaluate(()=>window.testDocument='doc-B');
+    await host.click('#grab');
+    await host.waitForFunction(()=>document.querySelector('#artName').textContent==='doc-B.ai');
+    await host.waitForSelector('#plateSave',{state:'hidden'});
+    assert.match(await host.textContent('#objectTip'),/文档已变化/);
+    await host.click('#pickObjects');
+    await host.waitForFunction(()=>document.querySelector('#objectTip').textContent.includes('已读取 doc-B.ai'));
+    assert(await host.isVisible('#plateSave'));
     await host.fill('#opt-hzcd2','168');
     await host.waitForSelector('#plateSave',{state:'hidden'});
     assert(!errors.length, errors.join(','));

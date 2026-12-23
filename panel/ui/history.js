@@ -2,12 +2,22 @@ window.Box31.ui.history = function (app) {
   'use strict';
   const { $, B, notice, session } = app;
   const history = [], future = [];
-  function checkpoint(geometry = true) {
+  function checkpoint(geometry = true, editable = false) {
     if (geometry) app.sync.changedDie();
-    history.push({ ...session.params });
-    if (history.length > 70) history.shift();
+    const before = { ...session.params }, redo = editable && future.slice();
+    history.push(before);
+    const oldest = history.length > 70 && history.shift();
     future.length = 0;
     buttons();
+    if (editable) return () => {
+      // Only discard the open edit. Never undo another action on blur.
+      if (history[history.length - 1] !== before) return null;
+      history.pop();
+      if (oldest) history.unshift(oldest);
+      future.splice(0, future.length, ...redo);
+      buttons();
+      return before;
+    };
   }
   function buttons() {
     $('undo').disabled = !history.length;

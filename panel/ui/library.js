@@ -125,7 +125,7 @@ window.Box31.ui.library = function (app) {
         if(app.sync.linkedDie)app.sync.endDie('新建了其他文档，原刀模已结束同步。');
         await host.create(original, options);
       }
-      else await host.save(B.drawingSVG(original,options), reference.title + '_刀模.svg');
+      else await host.save(B.drawingSVG(original,options), B.exportName(original,'刀模',options)+'.svg');
     } catch (e) { $('refInfo').textContent = e.message; }
     finally { button.disabled = false; }
   };

@@ -2,6 +2,19 @@ const assert = require('node:assert/strict');
 for (const k of ['engine', 'paper', 'materials', 'catalog', 'assembly', 'contour', 'drafting', 'surfaces', 'fold'])
   require('../panel/' + k);
 const B = Box31;
+const filenames=new Set();
+function checkName(m) {
+  const name=B.exportName(m,'刀模');
+  assert(!/[<>:"/\\|?*\x00-\x1f]/.test(name),name);
+  assert(!filenames.has(name.toLowerCase()),'Duplicate export name: '+name);
+  filenames.add(name.toLowerCase());
+}
+function checkSize(m,caption,dims,drawing,svg) {
+  const expected=caption+'  '+dims.map(B.fmt).join(' × ')+' mm';
+  assert.equal(B.sheetInfo(m).sizes,expected,m.title);
+  assert.equal(drawing.labels.find(l=>l.align==='right').text,expected,m.title);
+  assert(svg.includes('>'+expected+'</text>'),m.title);
+}
 let count = 0;
 for (const family of B.families) for (const style of family.styles) {
   const m = B.sketch(B.selectStyle(B.defaults, style));
@@ -36,6 +49,8 @@ for (const family of B.families) for (const style of family.styles) {
   }
   const spec = B.drawing(m, { bleed: 3 });
   const svg = B.drawingSVG(m, { bleed: 3 });
+  checkName(m);
+  if(family.key==='pouchStyle')checkSize(m,'袋宽 × 袋高',[m.p.bagW,m.p.bagH],spec,svg);
   assert.equal((svg.match(/<path /g) || []).length, spec.list.length);
   assert.equal((svg.match(/<text /g) || []).length, spec.labels.length);
   assert(spec.margin > 18 && spec.pens.cut.width === spec.pens.crease.width);
@@ -51,6 +66,24 @@ for (const family of B.families) for (const style of family.styles) {
   count++;
 }
 console.log('Drawing: independent paths, labels, sheet margins and exterior offsets for', count, 'styles');
+
+{
+  const names=new Set();
+  for(const hegk of [0,1,2])for(const schxin of [0,1,2,3]){
+    const m=B.sketch({slian:1,hegk,schxin});
+    const name=B.exportName(m,'刀模',{productName:'茶礼 <A:B>/C?*|'});
+    assert(name.includes('茶礼') && name.includes('120x60x160') && !/[<>:"/\\|?*]/.test(name),name);
+    assert(name.includes(B.currentStyle(m.p).label) && name.includes(B.options.schxin[schxin]));
+    names.add(name);
+  }
+  assert.equal(names.size,12);
+  const lock=B.sketch({slian:1,hegk:2,csk:0});
+  assert.notEqual(B.exportName(lock,'图稿'),B.exportName(B.sketch({...lock.p,csk:1}),'图稿'));
+  const name=B.exportName(lock,'烫金_层1_'+'测试'.repeat(80)+'_374.5x312mm',{productName:'CON.txt%2F'});
+  assert(!/^(con\.|.*%)/i.test(name) && name.length<160 && name.endsWith('_374.5x312mm'),name);
+  const front=B.sketch({slian:1,hzkc:1});
+  assert.notEqual(B.exportName(front,'折叠'),B.exportName(B.sketch({...front.p,hzkc:2}),'折叠'));
+}
 
 {
   const example=B.sketch({slian:2,hegk3:2,csk:0,hzcd2:320,hzkd2:270,hzgd2:130});
@@ -90,6 +123,7 @@ if (fs.existsSync('panel/refs.json')) {
     assert(output.margin>=15 && output.labels.filter(l=>l.role==='total').length===2);
     assert(m.list.some(it=>it.type==='cut'));
     const svg=B.drawingSVG(m);
+    checkSize(m,'展开尺寸',[m.w,m.h],output,svg);
     assert(!/undefined|Infinity|NaN/.test(svg));
     for (const type of new Set(m.list.map(it=>it.type)))
       assert(svg.includes('LAYER_'+type.toUpperCase()),m.title);
@@ -103,6 +137,14 @@ if (fs.existsSync('panel/refs.json')) {
   let folded=0;
   for (const style of styles) {
     const p=B.selectStyle(B.defaults,style), original=B.sketch(p);
+    checkName(original);
+    function checkPlateSize(model,output) {
+      const {plateL,plateW,plateH}=model.p;
+      const [caption,dims]=style.spec.xs ? ['成盒尺寸',[plateL,plateW,plateH]] :
+        style.spec.bag!==undefined ? ['袋宽 × 袋高',[plateL,plateH]] : ['展开尺寸',[model.w,model.h]];
+      checkSize(model,caption,dims,output,B.drawingSVG(model));
+    }
+    checkPlateSize(original,B.drawing(original));
     assert.equal(B.currentStyle(p),style);
     assert.deepEqual(original.list,style.sheet.list,style.label);
     if (!original.flatPlate) folded++;
@@ -118,6 +160,7 @@ if (fs.existsSync('panel/refs.json')) {
     const m=B.sketch(p), outline=B.outline(m);
     assert(m.w>original.w && outline.ratio>.1,style.label);
     const output=B.drawing(m,{bleed:3});
+    checkPlateSize(m,output);
     assert(output.registration && output.registration!==B.registration(original));
     assert.equal(output.list.filter(it=>it.type==='bleed').length,outline.blanks);
     if (style.label.endsWith(' 362080')) assert.equal(outline.blanks,4);

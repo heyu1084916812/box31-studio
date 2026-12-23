@@ -39,15 +39,8 @@ dialog {
 #library small {
   margin-top: 1px;
 }
-#basic.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
 #basic.one {
   grid-template-columns: 1fr;
-}
-#basic.three label {
-  font-size: 12px;
 }
 .stockName {
   position: relative;

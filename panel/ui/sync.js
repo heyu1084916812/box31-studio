@@ -41,25 +41,32 @@ window.Box31.ui.sync = function (app) {
     $('grab').lastChild.nodeValue = '正在截取…';
     if (action === 'bind') token = String(Date.now()) + '-' + String(Math.random());
     try {
-      const url = await host.capture(mode, session.model, action, token);
+      const result = await host.capture(mode, session.model, action, token, null, action==='refresh' ? art.documentId : '');
       if (seq !== epoch) return;
       const image = new Image();
-      image.src = url;
+      image.src = result.url;
       await image.decode();
       if (seq !== epoch) return;
       if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > 8e7)
         throw Error('AI 图稿过大，请缩小截取范围。');
       app.artwork.cancelLoad();
+      const name = result.name || 'Illustrator 贴图';
+      const match = result.verified ? '刀模标识匹配' : '仅按范围取图，请核对款式和方向';
       if (action === 'refresh' && art.image) {
         art.image = image;
+        $('artName').textContent = name;
         $('artSize').textContent = `${image.naturalWidth} × ${image.naturalHeight} px`;
         app.render.refresh();
-      } else app.artwork.showArt(image, 'Illustrator 贴图');
+      } else app.artwork.showArt(image, name);
+      art.documentId = result.id;
       if (action) {
         $('syncState').dataset.live = 'true';
         $('syncState').textContent =
-          '已关联当前刀模 · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + ' 更新';
-      } else notice('已从 Illustrator 截取并裁切贴图');
+          '已关联 · '+match+' · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + ' 更新';
+      } else {
+        $('syncState').textContent=match;
+        notice('已从 Illustrator 截取贴图 · '+match);
+      }
     } catch (e) {
       if (seq === epoch) {
         if (action) unbind('已暂停：' + e.message);
@@ -77,6 +84,7 @@ window.Box31.ui.sync = function (app) {
   let linkedDie=null;
   function endDie(message) {
     const state=linkedDie;
+    if(state)clearTimeout(state.editTimer);
     linkedDie=null;
     $('pushDie').checked=false;
     $('pushStatus').textContent=message;
@@ -88,18 +96,18 @@ window.Box31.ui.sync = function (app) {
     clearTimeout(timer);
     timer=setTimeout(()=>{
       if(!token||state!==linkedDie||!state.needsArt||session.problem||document.querySelector('input.invalid'))return;
-      if(busy||session.dirty||state.busy||state.pending||state.scheduled)return refreshLinkedArt(state);
+      if(busy||session.dirty||state.busy||state.pending||state.scheduled||state.editTimer)return refreshLinkedArt(state);
       state.needsArt=false;
       grab('refresh');
     },350);
   }
   function queueDie() {
     const state=linkedDie;
-    if(!state || state.scheduled) return;
+    if(!state || state.scheduled || state.editTimer) return;
     state.scheduled=true;
     requestAnimationFrame(async ()=>{
       state.scheduled=false;
-      if(state!==linkedDie || session.problem || !session.model || document.querySelector('input.invalid'))return;
+      if(state!==linkedDie || state.editTimer || session.problem || !session.model || document.querySelector('input.invalid'))return;
       if(session.dirty || state.busy){state.pending=true;return;}
       state.pending=false;
       try {
@@ -128,11 +136,21 @@ window.Box31.ui.sync = function (app) {
     });
   }
   if (host.active) {
+    // Coalesce numeric prefixes and label edits before writing to Illustrator.
+    document.addEventListener('input',e=>{
+      const state=linkedDie;
+      if(!state || !e.target.matches('#sizes input[type=number], #productName, #bleedMM'))return;
+      clearTimeout(state.editTimer);
+      state.editTimer=setTimeout(()=>{
+        state.editTimer=0;
+        if(state===linkedDie)queueDie();
+      },300);
+    },true);
     $('region').add(new Option('AI 完整对象','objects'));
     $('linkDie').hidden=false;
     $('pushDie').onchange=()=>{
-      if (!$('pushDie').checked) endDie('同步已关闭。新建时勾选可重新关联。');
-      else $('pushStatus').textContent='点击「新建到 AI」开始同步。图稿保留原位。';
+      if (!$('pushDie').checked) endDie('');
+      else $('pushStatus').textContent='点「新建到 AI」同步刀模并锁定专用层。';
     };
     $('create').hidden = $('ai-tools').hidden = false;
     $('export').classList.remove('primary');
@@ -141,10 +159,11 @@ window.Box31.ui.sync = function (app) {
     $('readOpening').onclick = async () => {
       if (session.dirty) app.render.paint();
       if (session.problem || !session.model) return notice(session.problem || '请先检查刀模。');
-      const source=session.model;
+      const source=session.model, documentId=art.documentId;
       $('readOpening').disabled=true;
       try {
-        const customWindow=await host.readWindows(source);
+        const customWindow=await host.readWindows(source,documentId);
+        if(art.documentId!==documentId)throw Error('图稿来源已变化，请重新读取开窗。');
         if (source!==session.model || session.dirty) throw Error('参数已改变，请重新读取。');
         const next={...session.params,customWindow};
         B.sketch(next); // Validate the entire compound before touching the current sheet.
@@ -176,8 +195,8 @@ window.Box31.ui.sync = function (app) {
       } catch (e) {
         notice(e.message);
       } finally {
-        b.disabled = false;
         $('pushDie').disabled=false;
+        app.validation.updateWarnings();
       }
     };
     $('localHint').hidden = true;
@@ -215,6 +234,7 @@ window.Box31.ui.sync = function (app) {
   }
   return {
     get busy() { return busy; },
+    get token() { return token; },
     unbind,
     changedDie,
     get linkedDie() { return linkedDie; },

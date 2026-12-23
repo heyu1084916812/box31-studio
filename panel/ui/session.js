@@ -15,7 +15,7 @@
       spinning: false,
       dirty: true,
     };
-    const art = { patches: {}, enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' };
+    const art = { patches: {}, documentId:'', enabled: true, sample: true, image: null, x: 0, y: 0, scale: 100, fit: 'fill' };
     const plan = { x: 0, y: 0, z: 1, lines: true, dims: true, bleed: 0 };
     const view = {
       ...B.preset('product'), lens:Number($('lens').value), grid:true, axes:true,

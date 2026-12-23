@@ -12,14 +12,16 @@
       });
     });
   }
-  async function capture(mode, m, action = '', token = '', box) {
+  async function capture(mode, m, action = '', token = '', box = null, source = '') {
     if (!fs) throw Error('当前环境不支持读取 AI 截图。');
-    const path = await call('capture', mode, m.w, m.h, action, token,...(box?[box,Box31.registration(m)]:[]));
+    const reply = await call('capture', mode, m.w, m.h, action, token, box, Box31.registration(m), {source});
+    const [id, name, match, path] = reply.split('|');
+    if (!id || !path || (source && id !== source)) throw Error('图稿来源未确认，请重新打开扩展并取图。');
     if (!/(?:^|[\\/])box31_\d+_\d+\.png$/i.test(path)) throw Error('截取文件名无效。');
     try {
       const f = fs.readFile(path, 'Base64');
       if (f.err || !f.data) throw Error('读取 AI 图稿失败');
-      return 'data:image/png;base64,' + f.data;
+      return {url:'data:image/png;base64,' + f.data, id, name:decodeURIComponent(name), verified:match==='verified'};
     } finally {
       fs.deleteFile(path);
     }
@@ -52,9 +54,9 @@
     const pack = fs.readFile(dir + (rig?'/rigs.json':'/refs.json'), 'UTF8');
     return pack.err ? '' : pack.data;
   }
-  async function readWindows(m) {
+  async function readWindows(m, source = '') {
     const registration = Box31.registration(m);
-    const paths = JSON.parse(await call('readWindows', m.w, m.h, registration));
+    const paths = JSON.parse(await call('readWindows', m.w, m.h, registration, source));
     return { registration, paths };
   }
   window.BoxHost = { referenceData, readWindows, active: !!cep, capture, create, save,

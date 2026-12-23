@@ -5,6 +5,56 @@ var Box31Host = (function () {
     var dimName='盒型工作台 · 尺寸标注', bleedName='盒型工作台 · 出血线';
     function fail(e){return 'ERROR:'+(e.message||e);}
     function color(r,g,b){var rgb=new RGBColor();rgb.red=r;rgb.green=g;rgb.blue=b;return rgb;}
+    // Read back Illustrator's own coordinates, including its rounding. A user
+    // can unlock, edit a handle and relock without changing any object count.
+    function layerState(layer){
+        var items=layer.pageItems,rows=[layer.printable],n=items.length;
+        for(var i=0;i<n;i++){
+            var it=items[i],row=[it.typename,it.uuid,it.name,it.note,it.hidden,it.locked,it.opacity];
+            if(it.typename==='PathItem'){
+                row.push(it.closed,it.filled,it.stroked,it.strokeWidth,it.strokeDashes);
+                if(it.stroked){
+                    var ink=it.strokeColor;
+                    row.push(ink.typename);
+                    if(ink.typename==='RGBColor')row.push(ink.red,ink.green,ink.blue);
+                }
+                var points=it.pathPoints,len=points.length;
+                for(var j=0;j<len;j++){
+                    var p=points[j];
+                    row.push(p.anchor,p.leftDirection,p.rightDirection);
+                }
+            }else if(it.typename==='TextFrame'){
+                row.push(it.contents,it.geometricBounds);
+            }else throw Error('工程层含非工作台对象，请核对后再同步。');
+            rows.push(row.join('|'));
+        }
+        return rows.join('\n');
+    }
+    function checkLayer(entry){
+        var layer=entry.layer;
+        if(!layer.locked||layer.name!==entry.name||layer.layers.length||
+           layer.pageItems.length!==entry.count||layerState(layer)!==entry.state)
+            throw Error('「'+entry.name+'」已手动修改，已保留原内容。请核对后另建刀模。');
+    }
+    // Compare incoming drawing instructions per layer. Moving the artboard
+    // margin does not move the die origin, so an unchanged layer can stay put.
+    function layerKeys(data,all,pens){
+        var keys={cut:[data.registration],crease:[]};
+        if(data.registration)keys.window=[];
+        for(var i=0;i<all.length;i++){
+            var item=all[i];
+            if(item.opening)continue;
+            var kind=i<data.list.length?item.type:'window';
+            if(!keys[kind])keys[kind]=[];
+            keys[kind].push((item.closed?'C':'O')+item.ps.join(','));
+        }
+        for(var k in keys){
+            var pen=pens[k==='window'?'cut':k];
+            keys[k].push(pen.width,pen.color,pen.dash);
+            keys[k]=keys[k].join('|');
+        }
+        return keys;
+    }
     // A live session owns only the locked guide layers in its new document.
     var session=null;
     function release(id){
@@ -20,11 +70,13 @@ var Box31Host = (function () {
         return create(data,id,session);
     }
     function create(data,id,previous){
-        var doc=null,layers={},oldRect=null,committed=false;
+        var doc=null,layers={},kept={},items=[],oldRect=null,committed=false;
         function removeLayer(ly){ly.locked=false;ly.remove();}
         try{
             var margin=data.margin||15,top=data.topMargin||margin,w=data.w+2*margin,h=data.h+top+(data.bottom||margin);
             if(!(w>0 && h>0 && w<5500 && h<5500))throw Error('展开尺寸超出可用范围。');
+            var pens=data.pens||{cut:{width:1.2,dash:[]},crease:{width:1.2,dash:[5,3]},seal:{width:1.2,dash:[2,2]}};
+            var all=data.list.concat(data.windows||[]),keys=id?layerKeys(data,all,pens):{};
             var art,rect,entry,idx,follow=false;
             if(previous){
                 doc=previous.doc;
@@ -35,8 +87,11 @@ var Box31Host = (function () {
                 art=doc.activeLayer;
                 for(idx=0;idx<previous.items.length;idx++){
                     entry=previous.items[idx];
-                    if(!entry.layer.locked||entry.layer.name!==entry.name||entry.layer.layers.length||
-                       entry.layer.pageItems.length!==entry.count)throw Error('专用图层已更改，保留当前内容。');
+                    checkLayer(entry);
+                    if(entry.kind!=='dimension' && entry.key===keys[entry.kind]){
+                        kept[entry.kind]=entry.layer;
+                        items.push(entry);
+                    }
                     if(art===entry.layer)art=previous.art;
                     if(entry.name===cutName&&link&&link.doc===doc&&link.layer===entry.layer)follow=true;
                 }
@@ -52,25 +107,27 @@ var Box31Host = (function () {
                 art=doc.layers[0];art.name='图稿';
             }
             function xy(q){return [rect[0]+(margin+q[0])*mm,rect[1]-(top+q[1])*mm];}
-            var fold=doc.layers.add(),cut=doc.layers.add();cut.name=cutName;fold.name=creaseName;
-            layers.cut=cut;layers.crease=fold;var names={halfcut:'盒型工作台 · 半穿',perf:'盒型工作台 · 齿刀',seal:sealName,dimension:dimName,bleed:bleedName};
-            if(data.registration){
-                layers.window=doc.layers.add();
-                layers.window.name=windowName;
+            var names={cut:cutName,crease:creaseName,window:windowName,halfcut:'盒型工作台 · 半穿',perf:'盒型工作台 · 齿刀',seal:sealName,dimension:dimName,bleed:bleedName};
+            function addLayer(kind){
+                if(kept[kind]||layers[kind])return;
+                layers[kind]=doc.layers.add();
+                layers[kind].name=names[kind];
             }
-            var pens=data.pens||{cut:{width:1.2,dash:[]},crease:{width:1.2,dash:[5,3]},seal:{width:1.2,dash:[2,2]}};
+            addLayer('crease');addLayer('cut');
+            if(data.registration)addLayer('window');
             var inks={cut:color(225,75,67),crease:color(39,123,219),seal:color(131,56,170)};
             for(var key in pens)if(pens[key].color){
                 var hex=pens[key].color;
                 inks[key]=color(parseInt(hex.substr(1,2),16),parseInt(hex.substr(3,2),16),parseInt(hex.substr(5,2),16));
             }
-            var all=data.list.concat(data.windows||[]),registered=false;
+            var registered=false;
             for(var i=0;i<all.length;i++){
                 var item=all[i],type=item.type,pen=pens[type];
                 // Window contours are kept closed for the next Illustrator edit.
                 if(item.opening)continue;
                 if(i>=data.list.length)type='window';
-                if(!layers[type]){layers[type]=doc.layers.add();layers[type].name=names[type];}
+                if(kept[type])continue;
+                addLayer(type);
                 var ps=item.ps,path=layers[type].pathItems.add(),points=[];
                 for(var j=0;j<ps.length;j++)points.push(xy(ps[j][0]));
                 if(type==='cut'&&data.registration&&!registered){path.note=data.registration;registered=true;}
@@ -104,18 +161,20 @@ var Box31Host = (function () {
                 if(label.align==='right')anchorX=b[2];
                 text.translate(at[0]-anchorX,at[1]-(b[1]+b[3])/2);
             }
-            var items=[];
             for(var kind in layers){
                 var layer=layers[kind];
                 layer.printable=false;layer.locked=!!id||!data.pens;
-                if(id)items.push({layer:layer,name:layer.name,count:layer.pageItems.length});
+                if(id)items.push({kind:kind,key:keys[kind],layer:layer,name:layer.name,count:layer.pageItems.length,state:layerState(layer)});
             }
             if(previous){
                 board.artboardRect=rect;
                 doc.activeLayer=art;
                 committed=true;
-                if(follow)link.layer=layers.cut;
-                for(idx=0;idx<previous.items.length;idx++)removeLayer(previous.items[idx].layer);
+                if(follow)link.layer=kept.cut||layers.cut;
+                for(idx=0;idx<previous.items.length;idx++){
+                    entry=previous.items[idx];
+                    if(!kept[entry.kind])removeLayer(entry.layer);
+                }
             }else{
                 doc.activeLayer=art;doc.selection=null;
                 if(session)release(session.id);
@@ -134,20 +193,29 @@ var Box31Host = (function () {
             return fail(e);
         }
     }
-    // Only keep references after the user explicitly enables linked capture. Never follow a document switch.
-    var link=null;
+    // A single capture also has a document identity. Two documents can have
+    // the same die registration, or even the same visible filename.
+    var link=null,source=null;
     function unlink(){link=null;return 'OK:';}
+    function checkDocument(doc,expected){
+        if((session&&session.doc!==doc)||(link&&link.doc!==doc)||
+           (expected&&(!source||source.id!==expected||source.doc!==doc)))
+            throw Error('当前文档与工作台来源不同。请切回原文档，或结束关联并重新取图。');
+    }
+    function checkRegistration(paths,registration){
+        var found=false,n=paths.length;
+        for(var i=0;i<n;i++){
+            var note=paths[i].note;
+            if(!note||note.indexOf('Box31-')!==0)continue;
+            if(note!==registration)throw Error('刀模结构与当前工作台不匹配，请核对款式、方向和尺寸。');
+            found=true;
+        }
+        return found;
+    }
     // Read fully enclosed Illustrator objects as alpha, independent of their
     // colour. Keep groups and text frames atomic. Never hide/edit source art.
-    function objectPlate(doc,bounds,layers,box,file,opt,registration,cut){
-        if(!cut)throw Error('请打开工作台生成的刀模文档。');
-        var valid=false,i,j;
-        for(i=0;i<cut.pathItems.length;i++){
-            var path=cut.pathItems[i];
-            if(path.note===registration){valid=true;break;}
-        }
-        if(!valid)throw Error('刀模与当前工作台不匹配。');
-        var boxes=box[0] instanceof Array?box:[box],areas=[];
+    function objectPlate(doc,bounds,layers,box,file,opt){
+        var i,boxes=box[0] instanceof Array?box:[box],areas=[];
         for(i=0;i<boxes.length;i++){
             var q=boxes[i],l=bounds[0]+Math.min(q[0],q[0]+q[2])*mm;
             var t=bounds[1]-Math.min(q[1],q[1]+q[3])*mm;
@@ -192,7 +260,7 @@ var Box31Host = (function () {
             doc.activate();
         }
     }
-    function capture(mode,w,h,action,token,box,registration){
+    function capture(mode,w,h,action,token,box,registration,context){
         var hidden=[],saved=[],file=null,doc=null,sel=null,active=null,bounds=null,lines=[],layers=[],cuts=[],touched=false;
         function include(b){if(!bounds){bounds=[b[0],b[1],b[2],b[3]];return;}bounds=[Math.min(bounds[0],b[0]),Math.max(bounds[1],b[1]),Math.max(bounds[2],b[2]),Math.min(bounds[3],b[3])];}
         function hideLayer(ly){if(ly.visible){saved.push([ly,ly.locked]);if(ly.locked)ly.locked=false;ly.visible=false;}}
@@ -201,8 +269,10 @@ var Box31Host = (function () {
             doc=app.activeDocument;
             var objects=mode==='objects';
             if(objects)mode='auto';
-            var i,j,ly,live=action==='refresh',start=action==='bind';
+            var i,j,ly,verified=false,live=action==='refresh',start=action==='bind';
             if(live&&(!link||link.token!==token||link.doc!==doc))throw Error('已切换文档，请在目标文档重新开启自动取图。');
+            if(objects&&token&&(!link||link.token!==token))throw Error('取图关联已失效，请重新关联。');
+            checkDocument(doc,context&&context.source);
             if((live||start)&&mode!=='auto')throw Error('自动取图仅支持刀模范围。');
             active=doc.activeLayer;sel=doc.selection;
             if(mode==='board')bounds=doc.artboards[doc.artboards.getActiveArtboardIndex()].artboardRect;
@@ -213,8 +283,9 @@ var Box31Host = (function () {
                 if(cut&&mode==='auto')cuts.push(ly);
             }
             if(cuts.length>1)throw Error('检测到多个刀线图层，请仅保留一个专用层名，或改用画板截取。');
-            if(live&&(cuts[0]||null)!==link.layer)throw Error('原刀线图层已变化，请重新选择刀模。');
+            if((live||(objects&&link))&&(cuts[0]||null)!==link.layer)throw Error('原刀线图层已变化，请重新选择刀模。');
             if(cuts.length){
+                verified=checkRegistration(cuts[0].pathItems,registration);
                 // pageItems includes groups and compound paths, not just top-level PathItems.
                 var items=cuts[0].pageItems;
                 for(j=0;j<items.length;j++)include(items[j].geometricBounds);
@@ -222,18 +293,21 @@ var Box31Host = (function () {
             }else if(!bounds){
                 var pick=live?link.lines:sel;
                 if(!pick||!pick.length||!pick[0].geometricBounds)throw Error('请只选中整套刀线，或选择「当前画板」截取。');
+                if(mode==='auto')verified=checkRegistration(pick,registration);
                 for(i=0;i<pick.length;i++){
                     include(pick[i].geometricBounds);
                     if(mode==='auto')lines.push(pick[i]);
                 }
             }
+            if(objects&&!verified)throw Error('未找到刀模标识，请打开工作台生成的对应文档。');
+            if(live&&link.verified&&!verified)throw Error('刀模标识已丢失，请重新核对刀线。');
             var width=bounds[2]-bounds[0],height=bounds[1]-bounds[3];
             if(!(width>1&&height>1))throw Error('截取范围过小，请选中完整线稿。');
             if(mode==='auto'&&(Math.abs(width/mm-w)>Math.max(1,w*.01)||Math.abs(height/mm-h)>Math.max(1,h*.01)))throw Error('线稿为 '+(width/mm).toFixed(1)+' × '+(height/mm).toFixed(1)+' mm，请先匹配面板参数，或改用画板并手动对齐。');
             file=new File(Folder.temp.fsName+'/box31_'+new Date().getTime()+'_'+Math.floor(Math.random()*1000000)+'.png');
             var opt=new ImageCaptureOptions();opt.antiAliasing=true;opt.transparency=true;opt.resolution=Math.max(72,Math.min(350,3600*72/Math.max(width,height)));
             if(objects){
-                objectPlate(doc,bounds,layers,box,file,opt,registration,cuts[0]);
+                objectPlate(doc,bounds,layers,box,file,opt);
             }else{
                 touched=true;
                 for(i=0;i<layers.length;i++)hideLayer(layers[i]);
@@ -241,7 +315,11 @@ var Box31Host = (function () {
                 app.redraw();doc.imageCapture(file,bounds,opt);
             }
             if(!file.exists||file.length<30)throw Error('AI 没有输出图稿，请检查图层可见性。');
-            if(start)link={doc:doc,layer:cuts[0]||null,lines:lines,token:token};
+            if(start)link={doc:doc,layer:cuts[0]||null,lines:lines,token:token,verified:verified};
+            if(context){
+                if(!source||source.doc!==doc)source={doc:doc,id:new Date().getTime()+'-'+Math.random()};
+                return 'OK:'+source.id+'|'+encodeURIComponent(doc.name)+'|'+(verified?'verified':'bounds')+'|'+file.fsName;
+            }
             return 'OK:'+file.fsName;
         }catch(e){if(file&&file.exists)try{file.remove();}catch(ignore){}return fail(e);}
         finally{
@@ -256,10 +334,11 @@ var Box31Host = (function () {
     }
     // Read only the active document. Work in the cut layer's bounds rather
     // than the active artboard or the user's current ruler origin.
-    function readWindows(w,h,registration){
+    function readWindows(w,h,registration,expected){
         try{
             if(!app.documents.length)throw Error('请先打开工作台生成的 AI 文档。');
             var doc=app.activeDocument,cut=null,win=null,i,j;
+            checkDocument(doc,expected);
             for(i=0;i<doc.layers.length;i++){
                 var ly=doc.layers[i];
                 if(ly.name===cutName){
@@ -272,13 +351,12 @@ var Box31Host = (function () {
                 }
             }
             if(!cut||!cut.pathItems.length||!win)throw Error('请在工作台新建刀模，或在原刀模文档中添加「开窗」图层。');
+            checkRegistration(cut.pathItems,registration);
             var left=Infinity,top=-Infinity,right=-Infinity,bottom=Infinity;
             for(i=0;i<cut.pathItems.length;i++){
                 var it=cut.pathItems[i],b=it.geometricBounds;
                 left=Math.min(left,b[0]);top=Math.max(top,b[1]);
                 right=Math.max(right,b[2]);bottom=Math.min(bottom,b[3]);
-                if(it.note&&it.note.indexOf('Box31-')===0&&it.note!==registration)
-                    throw Error('刀模结构与当前工作台不匹配，请切换到原款式。');
             }
             if(Math.abs((right-left)/mm-w)>.15||Math.abs((top-bottom)/mm-h)>.15)
                 throw Error('刀线尺寸不匹配，请核对盒型、尺寸和纸厚。');
