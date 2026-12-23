@@ -93,10 +93,12 @@ window.Box31.ui.drawing = function (app) {
         const paths = B.bleeds(model, plan.bleed);
         for (const it of paths) stroke(it.type, new Path2D(B.path(it)));
         const gap = model.kit ? session.params.sheetGap : model.pouch?.gap;
-        note.textContent = paths.length > 1 && gap < 2 * plan.bleed
-          ? '两片出血范围重叠，请增大间距或减小出血位。'
-          : '沿外轮廓向外偏移，随 AI 和 SVG 输出。';
+        const overlap=paths.length > 1 && gap < 2 * plan.bleed;
+        note.classList.toggle('warning',overlap);
+        note.textContent = overlap ? '两片出血范围重叠，请增大间距或减小出血位。' :
+          '沿外轮廓向外偏移，随 AI 和 SVG 输出。';
       } catch (e) {
+        note.classList.add('warning');
         note.textContent = e.message;
       }
     }

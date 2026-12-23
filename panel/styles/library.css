@@ -112,9 +112,6 @@ dialog {
   display: flex;
   flex-direction: column;
 }
-#guides {
-  padding-block: 13px;
-}
 .bleedControls {
   display: flex;
   gap: 7px;

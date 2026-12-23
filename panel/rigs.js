@@ -79,6 +79,12 @@
     });
     m.rig.setup=groups.length ? Math.min(.25,1/(steps+1)) : 0;
     fitAssembly(m.rig,m.plate.rigKey,m.list);
+    // Review ranges measured on the original linked bottoms. Keep both
+    // glued pairs connected until a collision-free motion is available.
+    if(steps===6 && panels.length===16 && panels[5][1]===3 && panels[12][1]===1){
+      if(m.plate.rigKey==='Box31-849e0f36')m.rig.bottomReview=[44,49];
+      if(m.plate.rigKey==='Box31-bee84db8')m.rig.bottomReview=[44.5,49];
+    }
     m.flatPlate=false;
   };
 
@@ -124,6 +130,20 @@
         // Let the diagonal corners start folding before lifting both sides.
         for(const i of [18,20])turn(i,1/24,1/6);
         break;
+      case 'Box31-75616e01': // 15001103
+      case 'Box31-c9778bad': { // 15001104
+        if(!matches(19,{13:12,14:12,15:13,16:14,17:15,18:16}))return;
+        // Both returns are longer than the outer walls. Pitch the narrow
+        // rims up by the difference, keeping the liners upright on the floor.
+        const rises=[15,16].map(i=>(h(i+2)-h(i-2))/h(i));
+        if(!rises.every(r=>r>0 && r<1))return;
+        for(const [j,rise] of rises.entries()){
+          const tilt=Math.asin(rise);
+          turn(15+j,3/12,4/12,Q-tilt);
+          turn(17+j,4/12,5/12,Q+tilt);
+        }
+        break;
+      }
       case 'Box31-f6c519f1': // 615311
         if(!matches(13,{2:1,6:5,10:9,12:11}))return;
         turn(10,.62,.76);
@@ -167,6 +187,54 @@
       }
       // These are plain covers, without insert locks. Where the opposing
       // rim is taller, stop at contact instead of forcing a right angle.
+      case 'Box31-c464ce24': { // 603663
+        if(!matches(6,{1:0,2:0,3:0,4:3,5:4}))return;
+        // The cover is wider and slightly shorter than the floor. Split
+        // the clearance between the sides and the front at the same slope.
+        const offset=p[0].rect[0]-p[4].rect[0];
+        const overhang=Math.max(offset,w(4)-w(0)-offset);
+        const tilt=Math.atan2(overhang+h(0)-h(4),h(3));
+        turn(1,0,.36,-Q+tilt);
+        turn(2,0,.36,Q-tilt);
+        turn(4,.60,.86,-Q);
+        turn(5,.86,1,-Q+tilt);
+        break;
+      }
+      case 'Box31-2ad4f0a3': // 603668
+      case 'Box31-1c240421': { // 603652
+        const single=key==='Box31-2ad4f0a3';
+        if(!matches(single?10:11,{1:0,2:1,3:1,4:0,5:4,6:4,7:0,8:single?0:7,9:single?8:0}))return;
+        if(!single && p[10].parent!==9)return;
+        const cuts=fitCoverCorners(p,lines,single);
+        if(!cuts)return;
+        const {overhang,lip}=cuts;
+        let pitch;
+        if(single){
+          // Turn the four short ears before the long walls rise.
+          for(const i of [2,3,5,6])turn(i,0,.23,i===2||i===5?Q:-Q);
+          pitch=Math.atan2(overhang,h(8));
+          const height=Math.max(w(1),w(4))*Math.cos(pitch);
+          turn(9,.62,1,-Q+Math.atan2(height-h(8),h(0)));
+        }else{
+          // Wrap the unscored lip in the preview, using the same two-part
+          // bend as the game lid. The diagonal cuts give its projected run.
+          const run=lip*Math.SQRT2;
+          for(const i of [7,9]){
+            const y=p[i].hinge[1]+(i===7?-run:run);
+            const halves=splitAt(p[i].fragments,1,y);
+            p[i].margin={y,polys:halves[i===7?1:0]};
+            p[i].fragments=halves[i===7?0:1];
+          }
+          pitch=Math.atan2(overhang,h(7)-run+lip);
+          turn(10,.62,.81,-Q);
+          turn(8,.81,1,Q-Math.atan2(h(9)-h(7),h(0)+2*lip-h(10)));
+        }
+        turn(1,0,.43,-Q+pitch);
+        turn(4,0,.43,Q-pitch);
+        turn(7,.43,.62,Q);
+        turn(single?8:9,.43,.62,-Q);
+        break;
+      }
       case 'Box31-2931ee87': // 603675
         if(matches(4,{1:0,2:0,3:2}))turn(3,.48,1,-Q+Math.atan2(h(1)-h(2),h(0)));
         break;
@@ -192,6 +260,47 @@
         break;
       }
     }
+  }
+
+  // The inferred rectangles include L-shaped corners. Their triangles
+  // already follow the slits. Assign the narrow extensions to the cover
+  // rather than swinging them out on the ears. Require a complete set.
+  function fitCoverCorners(p,lines,single){
+    const updates=[];
+    let overhang=0,lip=0;
+    for(const i of single?[3,6]:[2,3,5,6]){
+      const top=i===2 || i===5;
+      const lid=single?9:top?8:10;
+      const x=p[i].hinge[0],y=p[single?lid:i].hinge[1];
+      const cut=lines.find(({type,ps})=>type==='cut' && ps.length===2 &&
+        Math.abs(ps[1][0][0]-x)<1e-5 && Math.abs(ps[1][0][1]-y)<1e-5 &&
+        Math.abs(ps[0][0][0]-x)>1e-5 && Math.abs(ps[0][0][1]-y)>1e-5);
+      if(!cut)return;
+      const [u,v]=cut.ps[0][0];
+      overhang=Math.max(overhang,Math.abs(u-x));
+      lip=Math.max(lip,Math.abs(v-y));
+      const side=q=>(q[1]-y)/(v-y)-(q[0]-x)/(u-x);
+      const stay=[],tail=[];
+      for(const poly of p[i].fragments){
+        const signs=poly.map(side);
+        if(Math.min(...signs)<-1e-5 && Math.max(...signs)>1e-5)return;
+        (Math.max(...signs)>1e-5?tail:stay).push(poly);
+      }
+      if(!stay.length || !tail.length)return;
+      updates.push({i,lid,top,stay,tail});
+    }
+    for(const {i,lid,top,stay,tail} of updates){
+      p[i].fragments=stay;
+      if(single)p[lid].fragments.push(...tail);
+      else{
+        // No score separates these short edges from the side walls.
+        p[i].track=[];
+        const parts=splitAt(tail,1,p[lid].hinge[1]);
+        p[lid].fragments.push(...parts[top?0:1]);
+        p[lid-1].fragments.push(...parts[top?1:0]);
+      }
+    }
+    return {overhang,lip};
   }
 
   // Split convex UV fragments for animation only. Both halves keep the exact

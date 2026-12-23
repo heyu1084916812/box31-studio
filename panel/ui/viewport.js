@@ -59,6 +59,8 @@ window.Box31.ui.viewport = function (app) {
     field.disabled = $('bleedKey').hidden = $('bleedNote').hidden = !on;
     const valid = !on || (field.value && field.validity.valid);
     field.classList.toggle('invalid', !valid);
+    field.setAttribute('aria-invalid',String(!valid));
+    app.parameters.updateGuides();
     plan.bleed = on && valid ? field.valueAsNumber : 0;
     app.sync.queueDie();
     app.validation.updateWarnings();
@@ -143,6 +145,7 @@ window.Box31.ui.viewport = function (app) {
     const angle=id==='lamp'||id==='elevation';
     view[id]=Number($(id).value)/(angle?1:100);
     $(id+'Value').textContent=$(id).value+(angle?'°':'%');
+    if(id==='keyPower')$('lightSummary').textContent='主光 '+$('keyPowerValue').textContent;
     app.render.schedule();
   }
   for(const id of lights) $(id).oninput=()=>{setLight(id);$('lightPreset').value='custom';};

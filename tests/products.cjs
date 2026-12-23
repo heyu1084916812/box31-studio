@@ -141,6 +141,7 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       };
     });
     assert.equal(await page.locator('#opt-dkzj').count(), 0);
+    await page.click('#windowGroup summary');
     await page.selectOption('#opt-hzkc', '1');
     await wait();
     assert.equal(await page.inputValue('#opt-windowFilm'), '1');
@@ -464,7 +465,15 @@ for (const pouchStyle of [0, 1, 2, 3, 4, 5])
       assert.notEqual(studio,await pixels(),look);
       await snap('lights-'+look);
     }
+    assert.equal(await page.innerText('#lightSummary'),'主光 90%');
+    assert(await page.isHidden('#keyPower'));
+    await page.click('#lightDetails summary');
+    await page.locator('#keyPower').press('ArrowRight');
+    assert.equal(await page.inputValue('#lightPreset'),'custom');
+    await page.click('#lightDetails summary');
+    assert.equal(await page.innerText('#lightSummary'),'主光 91%');
     await page.click('#resetLight');await wait();
+    assert.equal(await page.innerText('#lightSummary'),'主光 100%');
     assert.equal(await page.inputValue('#lightPreset'),'studio');
     assert.equal(await page.inputValue('#softness'),'40');
     const foilCheck = async () => {

@@ -85,18 +85,68 @@ function checkTuck(m) {
   }
   assert(peak>100,'tuck missing lead-in');
 }
+function checkCovers(m){
+  const {panels,s}=m.rig;
+  const tol=.001*s;
+  const gap=(a,p)=>Math.abs(p.reduce((v,x,k)=>v+(x-a.o[k])*a.n[k],0));
+  for(let j=0;j<=80;j++){
+    const pieces=B.rigPieces(m,j/80);
+    const face=i=>pieces.find(f=>f.rigFace===i);
+    const end=i=>pieces.find(f=>f.rigFace===i && !f.rigBand);
+    for(const [i,{parent,hinge:[x,y,dx,dy]}] of panels.entries()){
+      if(parent<0)continue;
+      for(const [u,v] of [[x,y],[x+dx,y+dy]]){
+        assert(dist(point(face(i),u,v),point(end(parent),u,v))<tol,'detached cover '+m.title);
+        if(panels[i].margin){
+          const {y:edge}=panels[i].margin;
+          assert(dist(point(face(i),u,edge),point(end(i),u,edge))<tol,'split in lip');
+        }
+      }
+    }
+    if(j!==80)continue;
+    // A collision-free preview must still reach its seat.
+    if(panels.length===19){
+      for(const i of [17,18]){
+        assert(Math.abs(angle(face(i),face(12))-90)<.001,'tilted liner');
+        const [x,y,w,h]=panels[i].rect;
+        for(const u of [x,x+w]){
+          assert(gap(face(12),point(face(i),u,i===17?y:y+h))<tol,'liner missed floor');
+        }
+      }
+    }else if(panels.length===6){
+      assert(Math.abs(angle(face(0),face(4))-180)<.001,'cover still raised');
+      assert(angle(face(4),face(5))>80,'front flap still open');
+      assert(Math.abs(angle(face(0),face(1))-angle(face(0),face(2)))<.001,'asymmetric side clearance');
+    }else{
+      const single=panels.length===10;
+      const lid=face(single?9:8);
+      const contact=face(single?4:10);
+      assert(Math.min(...contact.poly.map(p=>gap(lid,p)))<tol,'cover missed its seat');
+      // A long strip attached to a short ear sticks out of the finished box
+      // even if it misses every other face. Check the two full lid edges.
+      const [l,,w]=panels[0].rect;
+      for(const i of single?[9]:[8,10]){
+        const xs=pieces.filter(f=>f.rigFace===i).flatMap(f=>f.uv.map(q=>q[0]));
+        assert(Math.min(...xs)<l-3*s && Math.max(...xs)>l+w+3*s,'missing lid corners');
+      }
+      assert(span(pieces,0)<(single?129:140)*s,'protruding strip');
+    }
+  }
+}
 let frames=0,panels=0;
 for(const s of styles){
   const p=B.selectStyle(B.defaults,s),m=B.sketch(p);
   assert(m.rig&&!m.flatPlate,s.label);
   assert(B.sketch({...p,keepRatio:0}).flatPlate);
   assert.deepEqual(m.list,s.sheet.list);
-  if(['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const cover=/ (1500110[34]|603663|603668|603652)$/.test(m.title);
+  if(cover || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(m.title==='卡纸一体成型盒')checkTurnIns(model);
+      if(cover)checkCovers(model);
+      else if(m.title==='卡纸一体成型盒')checkTurnIns(model);
       else checkTuck(model);
     }
     assert.equal(JSON.stringify(s.spec.rig),original,'mutated shared track');

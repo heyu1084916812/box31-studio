@@ -2,8 +2,28 @@ window.Box31.ui.parameters = function (app) {
   'use strict';
   const { $, B, host, session } = app;
   let lastFamily;
+  function updateGuides() {
+    const field=$('bleedMM'), summary=$('guideSummary');
+    const active=$('bleed').checked;
+    const error=active && field.classList.contains('invalid');
+    const bleed=error?'请检查出血值':active?B.fmt(field.valueAsNumber)+' mm':'无出血';
+    summary.textContent=[bleed,$('productName').value.trim()].filter(Boolean).join(' · ');
+    summary.title=summary.textContent;
+    summary.classList.toggle('invalid',error);
+  }
+  $('productName').addEventListener('input',updateGuides);
+  function updateWindow(p) {
+    const choice=$('opening').querySelector('.inlineChoice select');
+    const film=$('opt-windowFilm');
+    const location=p.customWindow?'AI · '+p.customWindow.paths.length+' 条轮廓':
+      choice?.selectedOptions[0]?.textContent.replace('盒盖开窗','').replace('盒底开窗','') || (film?'自带开窗':'无');
+    const summary=$('windowSummary');
+    summary.textContent=location==='无'?'未开窗':[location,film?.selectedOptions[0]?.textContent].filter(Boolean).join(' · ');
+    summary.title=summary.textContent;
+  }
   function updateSummaries() {
     const p=session.params;
+    updateWindow(p);
     for (const [id,summary] of [['basicGroup','basicSummary'],['extra','extraSummary']]) {
       const group=$(id), out=$(summary);
       if(group.hidden)continue;
@@ -29,7 +49,7 @@ window.Box31.ui.parameters = function (app) {
   }
   function groupParameters(t) {
     $('basicGroup').hidden=!$('basic').childElementCount;
-    $('windowGroup').hidden=!$('opening').childElementCount;
+    $('windowGroup').hidden=!$('opening').childElementCount && $('customOpening').hidden;
     if(lastFamily!==t){
       // Keep adjustment rows immediately reachable on sheets, bags and kits.
       $('basicGroup').open=t>=6;
@@ -92,7 +112,6 @@ window.Box31.ui.parameters = function (app) {
       $('opt-'+open).options[0].textContent='无';
       $('opt-'+open).parentElement.classList.add('inlineChoice');
     }
-    $('windowHeading').hidden=!!$('opening').querySelector('.inlineChoice');
     if (!p.customWindow && (fixed || (open && p[open]))) {
       app.fields.field('opening', 'windowShape', null, true);
       if (t !== 1 && t !== 2) {
@@ -301,5 +320,6 @@ window.Box31.ui.parameters = function (app) {
   return {
     form,
     updateSummaries,
+    updateGuides,
   };
 };

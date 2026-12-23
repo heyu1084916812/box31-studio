@@ -82,7 +82,7 @@ function scan(m,t,e){
 const fmt=x=>+(100*x).toFixed(2)+'%';
 const rows=[],problems=[];
 const adjusted=['12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
-  '微坑扣底盒','微坑自动锁底盒','卡纸一体成型盒'];
+  '微坑扣底盒','微坑自动锁底盒','卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
 let count=0, detailCount=0,detailStyles=0;
 for(const style of styles){
   if(process.argv[2])delete style.spec.rigKey; // Compare the supplied pack as recorded.

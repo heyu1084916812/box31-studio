@@ -67,14 +67,17 @@ window.Box31.ui.fields = function (app) {
         tag.textContent = label + ' · ' + (mark.used ? value : '当前样式未使用');
       }
     }
-    const phase = session.model && !session.problem ? B.stage(session.model, session.progress) : '';
-    const label = session.model && !session.problem ? B.foldPhase(session.model, session.progress) : '';
+    const model = session.problem ? null : session.model;
+    const review = model?.rig?.bottomReview;
+    const check = review && session.progress >= review[0]/100 && session.progress <= review[1]/100;
+    const phase = check ? '检查盒底' : model ? B.stage(model, session.progress) : '';
+    const label = model && !check ? B.foldPhase(model, session.progress) : '';
     const bottomView = ['under', 'bottom'].includes($('angle').value);
     const showLabel = !!label && (!phase || (!bottomView && session.progress >= 0.48));
     $('foldPhase').hidden = !showLabel;
     $('foldPhase').textContent = label;
     $('checkBottom').hidden = !phase;
-    $('checkBottom').textContent = showLabel && phase ? '看盒底' : phase;
+    $('checkBottom').textContent = check && $('angle').value==='under' ? '返回' : showLabel && phase ? '看盒底' : phase;
     $('checkBottom').setAttribute(
       'aria-label',
       ($('angle').value === 'under' ? '返回产品视角' : '斜看盒底') + ' · ' + phase,
