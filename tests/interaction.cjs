@@ -366,6 +366,29 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
               for (const x of [left + 12, right - 12]) sample([x, yt, -D / 2], t === 0.615 ? 1 : 0);
             }
         }
+        // Sample the actual overlap on the short wall. A coplanar glue
+        // flap used to alternate with the printed wall in diagonal stripes.
+        const micro=B.families.filter(f=>f.plates).flatMap(f=>f.styles)
+          .find(s=>s.spec.rigKey==='Box31-849e0f36');
+        if(micro){
+          const box=B.prepare(B.sketch(B.selectStyle(B.defaults,micro)),{enabled:false});
+          const ink=box.atlas.getContext('2d');
+          ink.fillStyle='#06d250';
+          ink.fillRect(0,0,box.w,box.h);
+          ink.fillStyle='#f000e0';
+          ink.fillRect(...box.rig.panels[4].rect);
+          for(const t of [.46,.5,1])for(const view of [B.preset('front'),B.preset('under'),B.preset('product')]){
+            c.clearRect(0,0,N,N);
+            B.folded(c,box,box.atlas,N,N,view,t);
+            const camera=B.camera(box,N,N,view,t);
+            for(const x of [4,9,14])for(let y=105;y<=225;y+=10){
+              const [u,v]=camera.toScreen([x,y,0]).map(Math.round);
+              const [r,g,b,a]=c.getImageData(u,v,1,1).data;
+              if(a<240 || g<=r || g<=b)throw Error(`glue seam at ${t} on ${backend} ${x},${y}: ${r},${g},${b},${a}`);
+              checks++;
+            }
+          }
+        }
         Box31.hasWebGL = hardware;
         return checks;
       }, backend);

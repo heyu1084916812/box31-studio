@@ -93,12 +93,18 @@ for(const style of styles){
   if(tuned&&!process.argv[2]){
     // Extra checks in the changed part of the motion. Keep the original
     // full sweep below for comparability, including the automatic bottom.
-    const begin=automatic?.5:0,end=liner?2/3:1;
+    const end=liner?2/3:1;
     detailStyles++;
     for(let i=0;i<=700;i++){
-      const t=begin+(end-begin)*i/700, hit=scan(m,t,.1);
+      const t=end*i/700, hit=scan(m,t,.1);
       detailCount++;
       if(hit.length)problems.push([m.title,fmt(t),hit[0],'0.1 mm']);
+    }
+    // The two lips break into narrow strips as the box squares up.
+    // Check adjacent strips and the opposite flap with a finer probe.
+    if(automatic)for(let i=0;i<=540;i++){
+      const t=.33+i/2000,hit=scan(m,t,.01);
+      if(hit.length)problems.push([m.title,fmt(t),hit[0],'0.01 mm']);
     }
   }
   const lid=/ 360010(02|03)?$/.test(m.title);
@@ -117,7 +123,7 @@ for(const style of styles){
     if(large.length)wide.push([t,large]);
     if(process.argv[2])continue; // Optional historical pack for comparison only.
     const groups=m.rig.panels.map(p=>p.g);
-    const bad=small.find(([a,b])=>(tuned && (!automatic || t>=.5)) ||
+    const bad=small.find(([a,b])=>tuned ||
       lid || / (188300|188310|112030|112031)$/.test(m.title) ||
       (drawer && a<29 && b>=29) ||
       (collar && groups[a]<2 && groups[b]>=2) ||

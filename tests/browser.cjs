@@ -170,19 +170,24 @@ const { pathToFileURL } = require('url');
         await page.fill('#query', title);
         await page.click('#templates [data-plate]');
         await wait();
-        assert.match(await page.innerText('#netHint'),/底片可能交叉/);
+        const micro=title==='微坑自动锁底盒';
+        assert.match(await page.innerText('#netHint'),micro?/42%–58% 底舌弯曲后回落/:/底片可能交叉/);
         const scrub=async t=>{
           await page.locator('#progress').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'));},t);
           await wait();
         };
         await scrub(46);
-        assert.equal(await page.innerText('#checkBottom'),'检查盒底');
+        assert.equal(await page.innerText('#checkBottom'),micro?'查看锁底':'检查盒底');
         await page.click('#checkBottom');
         assert.equal(await page.inputValue('#angle'),'under');
         assert.equal(await page.inputValue('#progress'),'46');
         await page.click('#checkBottom');
         assert.equal(await page.inputValue('#angle'),'product');
-        await scrub(51);
+        if(micro){
+          await scrub(58);
+          assert.equal(await page.innerText('#checkBottom'),'查看锁底');
+        }
+        await scrub(micro?59:51);
         assert(await page.isHidden('#checkBottom'));
         assert.match(await page.innerText('#foldPhase'),/阶段/);
         await page.click('#library');

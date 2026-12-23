@@ -83,6 +83,10 @@
       const side = frame.facing(f);
       if (Math.abs(side) < 0.0001) return;
       const first = vertices.length / 15;
+      // Break depth ties on bonded faces in both rasterizers. Scaling
+      // all three clip coordinates together preserves screen XY and UV
+      // interpolation. The inner sheet is nearer only from the inside.
+      const depthScale = f.innerGlue ? 1 + Math.sign(side) * 8e-6 : 1;
       const light = (face) => [
         frame.shade(face, side),
         Math.min(0.95, gloss(m, face, frame, side) * frame.intensity),
@@ -111,9 +115,9 @@
         const U=tangent(tu), V=tangent(tv), sight=frame.eye.map((x,i)=>x+frame.center[i]-p[i]);
         const local=v=>[dot(U,v),dot(V,v),dot(normal,v)];
         vertices.push(
-          ((2 * frame.cx) / W - 1) * w + (2 * x) / W,
-          (1 - (2 * frame.cy) / H) * w - (2 * y) / H,
-          w,
+          (((2 * frame.cx) / W - 1) * w + (2 * x) / W) * depthScale,
+          ((1 - (2 * frame.cy) / H) * w - (2 * y) / H) * depthScale,
+          w * depthScale,
           f.uv ? f.uv[j][0] : (du * vv - dv * uv) / det,
           f.uv ? f.uv[j][1] : (dv * uu - du * uv) / det,
           ...(flat || light({ n: f.normals[j] })),

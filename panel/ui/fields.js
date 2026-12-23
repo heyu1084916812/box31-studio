@@ -68,9 +68,10 @@ window.Box31.ui.fields = function (app) {
       }
     }
     const model = session.problem ? null : session.model;
-    const review = model?.rig?.bottomReview;
+    const review = model?.rig?.bottomReview || model?.rig?.bottomMotion;
     const check = review && session.progress >= review[0]/100 && session.progress <= review[1]/100;
-    const phase = check ? '检查盒底' : model ? B.stage(model, session.progress) : '';
+    const phase = check ? (model.rig.bottomMotion ? '查看锁底' : '检查盒底')
+      : model ? B.stage(model, session.progress) : '';
     const label = model && !check ? B.foldPhase(model, session.progress) : '';
     const bottomView = ['under', 'bottom'].includes($('angle').value);
     const showLabel = !!label && (!phase || (!bottomView && session.progress >= 0.48));

@@ -68,6 +68,61 @@ function checkTurnIns(m){
   }
   assert(first>.64 && first<.65 && seated.size===4 && peak>.05,'expected four springing tabs');
 }
+// Follow the two glued corners in the receiving flaps' local coordinates.
+// Check the entire sheet during the curl, including the transition triangles.
+function checkAutomatic(m){
+  const {s,panels}=m.rig, joints=new Map();
+  const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+  const tol=.0001*s;
+  assert.deepEqual(m.rig.bottomMotion,[42,58]);
+  assert(!m.rig.bottomReview);
+  for(let j=0;j<80;j++){
+    const t=1/6+j/480,faces=B.rigPieces(m,t);
+    const seam=faces.filter(f=>f.rigFace===4);
+    assert(seam.length && !seam.some(f=>f.innerGlue),'unbonded seam');
+    for(const f of seam)for(const [x,,z] of f.poly)
+      if(x>=0 && x<=panels[0].rect[2])assert(z<tol,'seam approached from outside');
+  }
+  for(let j=0;j<=132;j++){
+    const t=(160+j)/480, pieces=B.rigPieces(m,t);
+    const face=i=>pieces.find(f=>f.rigFace===i);
+    const limits=[];
+    for(const f of pieces)if(f.rigFace===4){
+      assert(f.innerGlue && f.poly.every(p=>Math.abs(p[2])<tol),'detached seam');
+    }
+    for(const i of [5,12]){
+      const wing=face(i+2),corner=face(i+1);
+      const local=corner.poly.map(p=>[wing.u,wing.v,wing.n].map(axis=>
+        dot(p.map((v,k)=>v-wing.o[k]),axis)));
+      if(!j)joints.set(i,local);
+      for(const [k,p] of local.entries()){
+        assert(Math.abs(p[2])<tol && dist(p,joints.get(i)[k])<tol,'sliding glue joint at '+t);
+      }
+      const {parent,hinge:[x,y,dx,dy],fragments}=panels[i];
+      for(const [u,v] of [[x,y],[x+dx,y+dy]])
+        assert(dist(point(face(parent),u,v),point(face(i),u,v))<tol,'detached bottom');
+      const flap=pieces.filter(f=>f.rigFace===i),seen=new Map();
+      const original=fragments.reduce((n,q)=>n+area(q),0);
+      assert(Math.abs(flap.reduce((n,f)=>n+area(f.uv),0)-original)<1e-6*s*s,'lost bottom UV');
+      for(const {poly,uv} of flap)for(const [k,p] of poly.entries()){
+        const key=uv[k].map(v=>v.toFixed(6)).join(','),next=(k+1)%poly.length;
+        if(seen.has(key))assert(dist(p,seen.get(key))<tol,'split bottom at '+t);
+        seen.set(key,p);
+        assert(Math.abs(dist(p,poly[next])-dist(uv[k],uv[next]))<.01*s,'distorted bottom at '+t);
+      }
+      const vertices=flap.flatMap(f=>f.poly);
+      const projection=vertices.map(p=>dot(p,face(1).n));
+      limits.push(i===5?Math.max(...projection):Math.min(...projection));
+      if(t>=.5){
+        assert(Math.abs(angle(face(parent),face(i))-90)<.001,'tilted bottom');
+        const lift=Math.max(...vertices.map(p=>Math.abs(p[1]-y)));
+        if(t===.5)assert(lift>14*s,'bottom released too early');
+        if(t>=7/12)assert(lift<tol,'bottom failed to seat');
+      }
+    }
+    if(t>=5/12 && t<=.5)assert(limits[0]<=limits[1]+tol,'bottom lips crossed at '+t);
+  }
+}
 function checkTuck(m) {
   const tab=m.rig.steps===7?10:11;
   const [u,v]=m.rig.panels[tab].hinge;
@@ -148,6 +203,7 @@ for(const s of styles){
       if(cover)checkCovers(model);
       else if(m.title==='卡纸一体成型盒')checkTurnIns(model);
       else checkTuck(model);
+      if(m.title==='微坑自动锁底盒')checkAutomatic(model);
     }
     assert.equal(JSON.stringify(s.spec.rig),original,'mutated shared track');
   }
@@ -249,11 +305,14 @@ for(const s of styles){
     const views=angles.map(v=>B.camera(m,640,530,v,t));
     for (const frame of views) {
       frames++;
-      assert.equal(frame.faces.length,flat.length);
+      const curling=m.rig.bottomMotion && t>5/12 && t<7/12;
+      if(curling)assert(frame.faces.length>flat.length,'missing flexible bottom');
+      else assert.equal(frame.faces.length,flat.length);
       assert(frame.points.every(q=>frame.project(q)[2]>0&&frame.toScreen(q).every(Number.isFinite)),s.label);
     }
     for (const f of views[0].faces) {
-      if(m.rig.panels[f.rigFace].slot) continue; // elastic tab checked below
+      const panel=m.rig.panels[f.rigFace];
+      if(panel.slot || (panel.curl && f.rigBand))continue; // tested across the motion above
       const [a,b]=f.poly,[u,v]=f.uv;
       assert(Math.abs(dist(a,b)-dist(u,v))<1e-5,s.label+' stretched panel');
     }

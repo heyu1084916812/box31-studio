@@ -47,6 +47,7 @@ window.Box31.ui.render = function (app) {
               : model.bandForm==='loose'?'盖面与围条周长不符，仅展示分件卷合，请核实刀线。'
               : model.plate.rig?.[4]===2 && / 11203[01]$/.test(model.title)?'底部已合拢，心形盖片停在穿扣前。请用实样确认穿扣方法。'
               : model.plate.rig?.[4]===2?'按原刀线预折，未模拟粘合或完整装配。生产前请打样。'
+              : model.rig?.bottomMotion?'原尺寸 '+source+' mm · '+model.rig.bottomMotion.join('%–')+'% 底舌弯曲后回落。点「查看锁底」斜看盒底，生产前请打样。'
               : model.rig?.bottomReview?'原尺寸 '+source+' mm · '+model.rig.bottomReview.join('%–')+'% 底片可能交叉。将 3D 进度拖到 46% 点「检查盒底」，生产前请打样。'
               : '原尺寸 '+source+' mm · '+model.plate.mode+'。按原刀线联动，生产前请打样。';
           } else if (model.product) {

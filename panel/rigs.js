@@ -79,10 +79,12 @@
     });
     m.rig.setup=groups.length ? Math.min(.25,1/(steps+1)) : 0;
     fitAssembly(m.rig,m.plate.rigKey,m.list);
-    // Review ranges measured on the original linked bottoms. Keep both
-    // glued pairs connected until a collision-free motion is available.
+    // Retain the review hint when using an unrecognised local partition.
     if(steps===6 && panels.length===16 && panels[5][1]===3 && panels[12][1]===1){
-      if(m.plate.rigKey==='Box31-849e0f36')m.rig.bottomReview=[44,49];
+      if(m.plate.rigKey==='Box31-849e0f36'){
+        if(m.rig.panels[5].curl)m.rig.bottomMotion=[42,58];
+        else m.rig.bottomReview=[44,49];
+      }
       if(m.plate.rigKey==='Box31-bee84db8')m.rig.bottomReview=[44.5,49];
     }
     m.flatPlate=false;
@@ -111,6 +113,9 @@
         const aim=start+(1-start)*(1-remaining/Q);
         turn(lid,start,1,Q);
         p[tab].track=[[start,0],[aim,Q+remaining/2],[1,Q]];
+        if(!manual && matches(16,{1:0,2:1,3:2,4:3,5:3,6:5,7:2,12:1,13:12,14:0})){
+          fitGluedBottom(p,sx,sy);
+        }
         break;
       }
       case 'Box31-1e918823': { // 112090
@@ -259,6 +264,94 @@
         turn(5,.5,1,Math.PI/3-Math.atan2(rise,run));
         break;
       }
+    }
+  }
+
+  // The two free lips clear each other at the centre of the automatic
+  // bottom. Leave the diagonal glue joint and the whole root rigid.
+  function fitGluedBottom(p,sx,sy){
+    if(Math.abs(sx-sy)>1e-5 || Math.abs(sample(p[5].track,1/3))>1e-4 ||
+       Math.abs(sample(p[5].track,.5)+Math.PI/2)>1e-4 ||
+       Math.abs(sample(p[3].track,1/3)+Math.PI)>1e-4 ||
+       [0,1,2,3,4,5,6,7,12,13,14].some(i=>p[i].moves.length || p[i].rigid?.length))return;
+    const sides=[5,12].map(i=>{
+      const [x,y,dx,dy]=p[i+1].hinge;
+      const start=x+dx, end=start+p[2].rect[2]/2;
+      const depth=y+dy-p[i].hinge[1];
+      if(Math.abs(dx/sx-dy/sy)>1e-4 || Math.abs(depth/sy-30)>1e-4 ||
+        Math.abs(end-p[p[i].parent].hinge[0]-60*sx)>.001*sx)return;
+      // Only triangulate the short transition from the glued end to the
+      // notch. The full-width lip rotates in parallel strips across the bend.
+      const base=y+dy-2.5*sy, step=.5*sy;
+      const [root,rest]=splitAt(p[i].fragments,1,base);
+      const [fixed,free]=splitAt(rest,0,start);
+      const [patch,lip]=splitAt(free,0,end);
+      const bands=polys=>partition(polys,1,base,step,7);
+      const triangles=[];
+      for(const row of bands(patch)){
+        for(const cell of partition(row,0,start,(end-start)/6,6)){
+          for(const poly of cell)for(let j=1;j<poly.length-1;j++){
+            const a=poly[0],b=poly[j],c=poly[j+1];
+            const area=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);
+            if(Math.abs(area)>1e-9*sx*sy)triangles.push({uv:[a,b,c],sign:Math.sign(area)});
+          }
+        }
+      }
+      return {start,end,base,step,root:root.concat(fixed),bands:bands(lip),triangles};
+    });
+    if(sides.every(c=>c && c.triangles.length && c.bands.every(b=>b.length))){
+      // Close the wall carrying the seam first so its tab approaches
+      // the receiving wall from inside, even before the tube opens.
+      p[3].track=p[3].track.map(([t,a])=>[t,t<1/3?a*(2+a/Math.PI):a]);
+      p[5].curl=sides[0];
+      p[12].curl=sides[1];
+    }
+  }
+  function partition(polys,dim,from,step,count){
+    const sections=[];
+    for(let j=1;j<=count;j++){
+      const [left,right]=splitAt(polys,dim,from+step*j);
+      sections.push(left);
+      polys=right;
+    }
+    sections.push(polys);
+    return sections;
+  }
+  function linkedAngles(p,t){
+    // At a glued 45° diagonal the two bottom hinges have the same angle.
+    // Interpolating the three rotations independently pries the joint apart.
+    const fold=t>=.5?-Math.PI/2:sample(p[5].track,t);
+    const side=2*Math.atan(Math.sin(fold));
+    const opposite=-Math.PI-side;
+    const diagonal=t>=.5?0:-Math.acos(1-2*Math.cos(side));
+    return {1:opposite,2:side,3:opposite,4:side,5:fold,6:diagonal,7:fold,
+      12:fold,13:diagonal,14:fold};
+  }
+  function curvedLip(c,f,angle,emit){
+    const {start,end,base,step,bands,triangles}=c;
+    const increment=angle/bands.length;
+    emit(f,c.root);
+    let frame=f;
+    for(const [j,polys] of bands.entries()){
+      frame=turn(frame,at(frame,[0,base+step*j]),f.u,increment);
+      emit(frame,polys,j+1);
+    }
+    // Integrate along the sheet, retaining the length of each strip.
+    function vertex([x,y]){
+      const a=increment*ramp(x,start,end);
+      let v=base,z=0;
+      for(let j=0;j<bands.length;j++){
+        const length=Math.min(j===bands.length-1?Infinity:step,y-base-step*j);
+        if(length<=0)break;
+        v+=length*Math.cos((j+1)*a);
+        z+=length*Math.sin((j+1)*a);
+      }
+      return at(f,[x,v,z]);
+    }
+    for(const [j,{uv,sign}] of triangles.entries()){
+      const poly=uv.map(vertex);
+      const n=mul(unit(cross(sub(poly[1],poly[0]),sub(poly[2],poly[0]))),sign);
+      emit({...f,n,o:poly[0]},[uv],bands.length+j+1,(_,i)=>poly[i]);
     }
   }
 
@@ -411,12 +504,13 @@
       return base;
     });
     t=ramp(t,setup,1);
+    const linked=panels[5]?.curl && t>=1/3 ? linkedAngles(panels,t) : null;
     function pose(i) {
       if(frames[i])return frames[i];
       const {g,parent,hinge:h,track,moves,rigid,margin}=panels[i];
       let f=parent<0?(bases[g]||rest):pose(parent);
       if(h.length){
-        const n=axis(f,h[2],h[3]), angle=sample(track,t);
+        const n=axis(f,h[2],h[3]), angle=linked?.[i] ?? sample(track,t);
         f=turn(f,at(f,h.slice(0,2)),n,margin?angle/2:angle);
         if(margin){
           margins[i]=f;
@@ -444,6 +538,16 @@
       function emit(frame,polys,band=0,vertex=pt=>at(frame,pt)){
         for(const uv of polys)out.push({...frame,uv,poly:uv.map(vertex),rect:panel.rect,
           boundary:[0,0,m.w,m.h],rigFace:i,rigBand:band,name:'折片 '+(i+1)});
+      }
+      // The side seam and both diagonal glue corners are now bonded
+      // to coplanar receivers. Preserve all material on both sides.
+      if(linked && (i===4 || i===6 || i===13))return emit({...f,innerGlue:true},panel.fragments);
+      if(panel.curl && linked && t>5/12 && t<7/12){
+        // Roll each lip away from the other, then relax it only after the
+        // four walls have squared up. The flat pose uses the original UVs.
+        const ease=r=>r*r*(3-2*r);
+        const curl=-linked[i]*ease(ramp(t,5/12,.49))*(1-ease(ramp(t,.5,7/12)));
+        return curvedLip(panel.curl,f,curl,emit);
       }
       if(panel.margin){
         const edge=margins[i];
