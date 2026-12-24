@@ -112,6 +112,9 @@
       });
     }
     switch(key) {
+      case 'Box31-f2934ab3': // 160031
+        fitShoeBox(rig);
+        break;
       case 'Box31-a35e74aa': // 128130
         fitCoffeeSleeve(rig);
         break;
@@ -393,6 +396,54 @@
     groups.map((_,i)=>i).sort((a,b)=>groups[b][2]-groups[a][2]).forEach((i,n)=>starts[i].lift=lifts[n]);
   }
 
+  function fitShoeBox(rig){
+    const {panels:p,groups,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[36,37,24,27,6,-1,5,5,4,4,5,6,7,9,10,11,12,4,6,7,5,31,21,22,23,21,25,26,21,28,28,5,31,31,28,31,34,35,36,36,37,37];
+    if(p.length!==parents.length || groups.length!==1 || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.g!==0 || q.rigid?.length || q.moves.length!==(i===31?2:0) ||
+         (i!==5 && (q.hinge.length!==4 || !q.track.length))))return;
+    const drop=p[5].rect[1]-p[31].rect[1]-(p[22].rect[2]-p[24].rect[2]);
+    if(drop<=0 || p[31].moves[1][4]!==1 || !fitSnapBase(rig,'shoe'))return;
+    const base=groups[0].slice();
+    base[4]=Math.PI;
+    rig.groups=[base];
+    for(const q of p)q.track=q.track.map(([t,a])=>[t,Math.abs(Math.abs(a)-Q)<.03?Math.sign(a)*Q:a]);
+    const fold=(ids,a,b)=>{for(const i of ids)p[i].track=[[a,0],[b,-Q]];};
+    // The two pairs of stepped returns interlock at different heights.
+    // Flex only the material extending past the ends of each score.
+    function ends(i,k,l,r,scale,begin,ready,stop,end,tip){
+      const q=p[i],s=(k?sy:sx)*scale;
+      const [left,rest]=splitAt(q.fragments,k,l),[middle,right]=splitAt(rest,k,r);
+      const ears=[shoulderBands(left,k,l,-1,s),shoulderBands(right,k,r,1,s)];
+      q.fragments=middle.concat(...ears.map(e=>e.bands.flat()));
+      q.endTuck={ears,middle,vertical:!!k,scale,begin,ready,stop,end,tip,reverse:k===1 && !tip};
+    }
+    fold([11,12,15,16],.45,.63);
+    fold([9,10],.63,.735);
+    fold([13,14],.735,.866);
+    for(const i of [13,14]){
+      const [x,,dx]=p[i].hinge;
+      ends(i,0,x+dx,x,.25,.5,.6,.866,.9,false);
+    }
+    fold([34,35],.575,.625);
+    fold([36,37],.625,.675);
+    fold([22,25],.675,.735);
+    fold([23,26],.735,.79);
+    fold([24,27],.79,.84);
+    // Fold each foot back onto its liner. Their shared edge must flex
+    // as one sheet until both projections are behind the side lining.
+    for(const [i,j] of [[24,2],[27,3]]){
+      const [,y,,dy]=p[i].hinge;
+      p[j].track=[[.3,0],[.45,Math.PI],[.865,Math.PI],[.894,Q]];
+      for(const k of [i,j])ends(k,1,Math.min(y,y+dy),Math.max(y,y+dy),.5,.46,.54,.84,.865,k===i);
+    }
+    p[8].stack={start:p[7].track[1][0],depth:1};
+    for(const i of [2,3])p[i].stack={start:.894,depth:-1};
+    p[31].moves=p[31].moves.map(move=>move.slice());
+    p[31].moves[1][2]=drop/rig.s;
+    rig.phases.push([.63,'收拢短衬'],[.79,'立起盖侧壁'],[.909091,'折入长衬'],[1,'套入上盖']);
+  }
+
   function fitCoffeeSleeve(rig){
     const {panels:p,groups,s,sx,sy}=rig,Q=Math.PI/2;
     const parents=[1,2,7,2,8,2,11,-1,7,8,9,7,11,12,12,12,15,15,7,18,19,18,8,18,11,27,25,28,7,28];
@@ -623,7 +674,7 @@
     if(p.length!==parents.length || groups.length!==1 || Math.abs(sx-sy)>1e-5 ||
        p.some((q,i)=>q.parent!==parents[i] || q.g!==0 || q.moves.length || q.rigid?.length ||
          (i && (q.hinge.length!==4 || q.track.length!==2))))return;
-    if(!fitSnapBase(rig,true))return;
+    if(!fitSnapBase(rig,'heart'))return;
     const base=groups[0].slice();
     base[4]=Math.PI;
     rig.groups=[base];
@@ -643,14 +694,15 @@
   // The bottom has a relieved receiver opposite the tongue. The free
   // ends bow around its edge while loaded and relax flat after passing
   // through the notch. Use the actual cut corners for the two short lips.
-  function fitSnapBase(rig,carry=false){
+  function fitSnapBase(rig,kind){
     const {panels:p,s}=rig,Q=Math.PI/2;
-    const [receiver,tongue,leftWing,rightWing]=carry?[5,6,7,8]:[11,12,9,10];
-    const a=p[3].track.slice(-1)[0][0],b=p[tongue].track.slice(-1)[0][0],t=u=>a+u*(b-a);
-    const half=(p[1].hinge[0]-p[carry?3:0].hinge[0])/2,hold=Q+40*Math.PI/180,dir=carry?-1:1;
+    const shoe=kind==='shoe',heart=kind==='heart',tube=kind==='tube';
+    const [receiver,tongue,leftWing,rightWing]=shoe?[17,20,18,19]:heart?[5,6,7,8]:[11,12,9,10];
+    const a=p[shoe?4:3].track.slice(-1)[0][0],b=shoe ? .4 : p[tongue].track.slice(-1)[0][0],t=u=>a+u*(b-a);
+    const half=(p[shoe?6:1].hinge[0]-p[shoe?4:heart?3:0].hinge[0])/2,hold=Q+40*Math.PI/180,dir=tube?1:-1;
     const lips=[];
     if(half<=0 || a>=b || half>=p[tongue].rect[3])return false;
-    if(!carry && p[9].rect[3]>half){
+    if(tube && p[9].rect[3]>half){
       for(const i of [9,10]){
         const left=i===9,x=left?p[1].hinge[0]-half:p[3].hinge[0]+half;
         const corner=p[i].fragments.flat().find(q=>Math.abs(q[0]-x)<.0001*s);
@@ -685,7 +737,7 @@
       p[i].spring={k,pivot,sign,root,bands,track,press:t(.7),seat:t(.8)};
     }
     rig.phases=[[a,'围合盒身'],[t(.37),'折入底翼'],[t(.73),'插入底舌'],[b,'底舌复位']];
-    if(!carry)rig.phases.push([p[4].track.slice(-2)[0][0],'预折上盖'],[1,'插入盖舌']);
+    if(tube)rig.phases.push([p[4].track.slice(-2)[0][0],'预折上盖'],[1,'插入盖舌']);
     return true;
   }
 
@@ -718,7 +770,7 @@
          (q.parent>=0 && (q.hinge.length!==4 || q.track.length<2))))return;
     const ends=windowed?[9,11]:[4],k=windowed?1:0,scale=k?sy:sx;
     if(ends.some(i=>Math.abs(p[i+1].rect[k+2]-Math.abs(p[i+1].hinge[k+2])-15*scale)>.001*scale))return;
-    if(!windowed && !fitSnapBase(rig))return;
+    if(!windowed && !fitSnapBase(rig,'tube'))return;
     const base=groups[0].slice();
     base[4]=windowed?Q:Math.PI;
     rig.groups=[base];
@@ -1519,9 +1571,9 @@
     bands.push(tail);
     return {x,side,bands};
   }
-  function curlShoulders({ears,middle,begin,ready,stop,end=1,vertical=false},f,t,s,emit){
+  function curlShoulders({ears,middle,begin,ready,stop,end=1,vertical=false,tip,reverse},f,t,s,emit){
     emit(f,middle);
-    const amount=ramp(t,begin,ready)*(1-ramp(t,stop,end));
+    const amount=(reverse?-1:1)*ramp(t,begin,ready)*(1-ramp(t,stop,end));
     const turns=[120,143,158,169,175];
     for(const [i,{x,side,bands}] of ears.entries()){
       let frame=f;
@@ -1530,6 +1582,11 @@
         const angle=(turns[j]-(turns[j-1]||0))*Math.PI/180;
         frame=vertical?turn(frame,at(frame,[0,atX]),f.u,-side*amount*angle)
           :turn(frame,at(frame,[atX,0]),f.v,side*amount*angle);
+        // The outermost 1.5 mm of the shoe lid lip recovers last.
+        if(tip && j===4){
+          const corner=ramp(t,begin-.06,begin)*(1-ramp(t,end,end+.025));
+          frame=turn(frame,at(frame,[0,atX]),f.u,-side*corner*165*Math.PI/180);
+        }
         emit(frame,polys,1+i*bands.length+j);
       }
     }
@@ -1890,8 +1947,9 @@
       }
       if(panel.spring)return springLip(panel,f,t,emit);
       if(panel.stack && t>=panel.stack.start)return emit({...f,innerLayer:panel.stack.depth},panel.fragments);
-      if(panel.endTuck && t>panel.endTuck.begin && t<panel.endTuck.end)
-        return curlShoulders(panel.endTuck,f,t,(panel.endTuck.vertical?sy:sx)*(panel.endTuck.scale||1),emit);
+      const tuck=panel.endTuck;
+      if(tuck && t>tuck.begin-(tuck.tip ? .06 : 0) && t<tuck.end+(tuck.tip ? .025 : 0))
+        return curlShoulders(tuck,f,t,(tuck.vertical?sy:sx)*(tuck.scale||1),emit);
       if(panel.tuck && t>panel.tuck.begin && t<1)return curlShoulders(panel.tuck,f,t,sx,emit);
       if(panel.corner && linked && t>5/12 && t<.5){
         // At full deflection the free edge is level with its hinge.

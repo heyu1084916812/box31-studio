@@ -680,9 +680,10 @@ function checkMicroFlaps(m){
 
 function checkEndTucks(m,windowed){
   const {panels:p,s,sy,sx}=m.rig,tol=.001*s;
-  const carry=m.title.endsWith(' 110090');
-  const [base,back,receiver,lock]=carry?[0,3,5,6]:[2,0,11,12];
-  const tabs=windowed?[10,12]:carry?[]:[5],flex=windowed?tabs:carry?[6,11,12,14,15,17,18]:[...tabs,9,10,12];
+  const carry=m.title.endsWith(' 110090'),shoe=m.title.endsWith(' 160031');
+  const [base,back,receiver,lock]=shoe?[5,4,17,20]:carry?[0,3,5,6]:[2,0,11,12];
+  const tabs=windowed?[10,12]:carry||shoe?[]:[5];
+  const flex=shoe?[2,3,13,14,20,24,27]:windowed?tabs:carry?[6,11,12,14,15,17,18]:[...tabs,9,10,12];
   const tilted=new Set(),curled=new Set(),settled=new Set();
   let outside=false,passed=false;
   for(let step=0;step<=500;step++){
@@ -718,7 +719,32 @@ function checkEndTucks(m,windowed){
         assert(reach>12*s,'short insertion');
       }
     }
-    if(windowed || step<185)continue;
+    if(windowed || step<(shoe?95:185))continue;
+    if(shoe){
+      for(const [i,parent] of [[2,24],[3,27]]){
+        // Check both ends of the shared hinge even while the corner
+        // bends off the plane of its parent and returns to the lid.
+        const joined=new Map();
+        let shared=0;
+        for(const id of [parent,i])for(const f of parts[id])for(const [j,v] of f.uv.entries()){
+          if(Math.abs(v[0]-p[i].hinge[0])>tol)continue;
+          const key=v[1].toFixed(5);
+          if(id===parent)joined.set(key,f.poly[j]);
+          else if(joined.has(key)){
+            assert(dist(joined.get(key),f.poly[j])<tol,'detached shoe liner corner');
+            shared++;
+          }
+        }
+        assert(shared>=2);
+      }
+      if(step===500){
+        assert(Math.abs(extent(0,1)-extent(9,1))<tol,'gap under shoe lid');
+        assert(extent(24,0)<extent(6,0) && extent(27,0)>extent(7,0));
+        assert(extent(36,2)<extent(4,2) && extent(37,2)>extent(5,2));
+        for(const i of [2,3,13,14,24,27])
+          assert(parts[i].every(f=>Math.abs(angle(f,face(p[i].parent))-90)<.001));
+      }
+    }
     if(carry && step>=410){
       const mid=(extent(0,0)+extent(0,0,true))/2;
       for(const i of [14,15])assert(extent(i,0,true)<=mid+tol,'left tab crossed centre');
@@ -736,8 +762,8 @@ function checkEndTucks(m,windowed){
     if(outside && !passed && tip[1]<edge){
       // At the first crossing the tip must fit between the lifted
       // receiving edge and the two side wings, inside the actual notch.
-      const [l,r]=carry?[79.5,134.5]:m.title.endsWith(' 102010')?[46,106.6]:[42.5,69.5];
-      const notch=[l,r].map(a=>point(face(receiver),a*sx,p[receiver].hinge[1]+(p[1].hinge[0]-p[back].hinge[0])/2));
+      const [l,r]=shoe?[148,249]:carry?[79.5,134.5]:m.title.endsWith(' 102010')?[46,106.6]:[42.5,69.5];
+      const notch=[l,r].map(a=>point(face(receiver),a*sx,p[receiver].hinge[1]+(p[shoe?6:1].hinge[0]-p[back].hinge[0])/2));
       const side=notch.map(q=>q[0]).sort((a,b)=>a-b);
       const lip=parts[lock].filter(f=>f.rigBand).flatMap(f=>f.poly);
       assert(lip.length && lip.every(v=>v[0]>side[0] && v[0]<side[1]));
@@ -747,7 +773,7 @@ function checkEndTucks(m,windowed){
     }
     if(step===500){
       assert(passed);
-      for(const i of carry?[5,6,7,8]:[9,10,11,12])for(const f of parts[i]){
+      for(const i of shoe?[17,18,19,20]:carry?[5,6,7,8]:[9,10,11,12])for(const f of parts[i]){
         assert(Math.abs(angle(f,face(p[i].parent))-90)<.001);
         assert(f.poly.every(q=>Math.abs(q[1]-edge)<tol),'bottom not seated');
       }
@@ -835,7 +861,7 @@ for(const s of styles){
   const lid=['366012','36601204','36601205'].includes(id);
   const paired=['362080','362081','36208001','360110','36011001'].includes(id);
   const tray=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒'].includes(id);
-  const endTuck=['110090','102010','10201102','10263002'].includes(id);
+  const endTuck=['160031','110090','102010','10201102','10263002'].includes(id);
   const micro=['微坑手提礼箱','微坑吊口挂盒','微坑安全扣盒'].includes(m.title);
   const postOrCoffee=id==='156410' || id==='128130';
   if(postOrCoffee || micro || endTuck || tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
