@@ -472,6 +472,60 @@ function checkFittedDrawer(m,jewel){
   }
 }
 
+// Check both sides of each jacket score during the whole closing
+// sweep. Two separated, collision-free sheets are not a bonded cover.
+function checkGiftCover(m,book){
+  const {panels:p,s}=m.rig,tol=.001*s;
+  const near=(a,b)=>Math.abs(a-b)<tol;
+  let prev=Infinity;
+  for(let step=0;step<=100;step++){
+    const parts=p.map(()=>[]);
+    for(const f of B.rigPieces(m,step/100))parts[f.rigFace].push(f);
+    const face=i=>parts[i][0];
+    const range=(i,k)=>{
+      const v=parts[i].flatMap(f=>f.poly.map(q=>q[k]));
+      return [Math.min(...v),Math.max(...v)];
+    };
+    for(const [i,{parent,hinge:[x,y,u,v]}] of p.entries()){
+      if(parent<0)continue;
+      for(const [a,b] of [[x,y],[x+u,y+v]])assert(dist(point(face(i),a,b),point(face(parent),a,b))<tol,'open hinge '+i);
+    }
+    if(book && step>=72){
+      for(const [i,j] of [[1,11],[4,16]]){
+        const [x,y,w]=p[i].hinge,[u,v,d]=p[j].hinge;
+        assert(dist(point(face(i),x+w/2,y),point(face(j),u+d/2,v))<tol,'misregistered jacket');
+      }
+      for(const [a,b] of [[0,11],[3,16],[6,21]])assert(angle(face(a),face(b))>179.99,'loose lining');
+      const root=p.length===52?41:44;
+      if(root===44){
+        for(const k of [0,2]){
+          const [l,r]=range(31,k),[u,v]=range(root,k);
+          assert(l>u && r<v && near(l+r,u+v),'misaligned board');
+        }
+        assert(range(31,1)[0]<range(root,1)[0],'board below base');
+      }
+      if(step===100){
+        for(const i of [11,16,21])assert(near(angle(face(i),face(p[i].parent)),90),'open jacket');
+        assert(range(root,2)[0]>range(21,2)[1] && range(root,2)[1]<range(11,2)[0],'tray outside jacket');
+      }
+    }
+    if(!book && step>=80){
+      for(const i of [29,37]){
+        const tip=parts[i].find(f=>f.rigBand);
+        if(m.title.endsWith('36601204')){
+          assert(tip && tip.poly.every(q=>near(q[1],range(25,1)[0])),'short return unseated');
+        }
+      }
+      assert(range(1,2)[1]<range(37,2)[0] && range(2,2)[0]>range(29,2)[1],'lid depth');
+      assert(range(22,0)[0]>range(49,0)[1] && range(19,0)[1]<range(46,0)[0],'lid width');
+      const gap=range(1,1)[0]-range(25,1)[0];
+      assert(gap<prev && gap>tol,'reversed lid');
+      prev=gap;
+      if(step===100)assert(near(gap,2*s),'lid not seated');
+    }
+  }
+}
+
 const collarGaps={360180:11.55,36018003:.15,36018004:11.55,36018005:.15,36018006:.6};
 let frames=0,panels=0;
 for(const s of styles){
@@ -484,12 +538,15 @@ for(const s of styles){
   const id=m.title.split(' ').at(-1),collarGap=collarGaps[id];
   const drawer=['362011','36201103','36201104','36021001'].includes(id);
   const fitted=id==='362010' || id==='603651';
-  if(cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const book=['361010','361011','36101102','36101105'].includes(id);
+  const lid=['366012','36601204','36601205'].includes(id);
+  if(book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(collarGap)checkCorners(model,[8,15,29,36,46,52].map(i=>[i,i+1]),false,collarGap);
+      if(book || lid)checkGiftCover(model,book);
+      else if(collarGap)checkCorners(model,[8,15,29,36,46,52].map(i=>[i,i+1]),false,collarGap);
       else if(fitted)checkFittedDrawer(model,id==='362010');
       else if(drawer)checkDrawer(model,id);
       else if(cover)checkCovers(model);

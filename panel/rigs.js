@@ -112,6 +112,17 @@
       });
     }
     switch(key) {
+      case 'Box31-55085d29': // 361011
+      case 'Box31-d8fe211f': // 36101105
+      case 'Box31-1b255579': // 36101102
+      case 'Box31-fd59db71': // 361010
+        fitBookCover(rig,key==='Box31-fd59db71');
+        break;
+      case 'Box31-d254a643': // 366012
+      case 'Box31-9c2d47e7': // 36601204
+      case 'Box31-d52e8d0f': // 36601205
+        fitLiddedPair(rig);
+        break;
       case 'Box31-7509a263': // 362010
         fitJewelDrawer(rig);
         break;
@@ -329,6 +340,131 @@
         break;
       }
     }
+  }
+
+  // The jacket and inner paper have the same distance between spine
+  // and flap scores. Laminate while open, then turn about common axes.
+  function fitBookCover(rig,short){
+    const {panels:p,groups,s,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[1,2,3,4,5,6,-1,8,11,10,11,16,11,12,15,16,21,16,17,20,21,26,21,22,25,26,-1,26,27,26,29]
+      .concat(short?[33,35,36,37,36,41,36,39,40,41,-1,41,42,43,46,41,46,45,46,47,49]:
+        [-1,35,32,37,38,39,38,44,38,42,40,43,44,-1,44,45,46,47,50,44,50,49,50,51,53,55]);
+    const root=short?41:44,trayGroup=short?2:3;
+    if(groups.length!==trayGroup+1 || Math.abs(sx-sy)>1e-5 || p.length!==parents.length ||
+       p.some((q,i)=>q.parent!==parents[i] || q.g!==(i<7?0:i<31?1:i===31?2:trayGroup) ||
+         q.rigid?.length || (q.parent>=0 && (!q.track.length || q.moves.length || q.hinge.length!==4))) ||
+       (!short && p[31].moves.length!==1) || p[root].moves.length!==1 || Math.abs(p[4].hinge[1]-p[1].hinge[1]-p[16].rect[3])>1e-4)return;
+    const order=short?[35,37,45,47,36,46,40,42,32,34,48,50,31,51,33,49,38,43,39,44]:
+      [37,39,49,51,38,50,43,45,34,36,52,54,32,55,35,53,40,47,42,46];
+    const rim=p[order[14]].rect[3],setback=p[order[16]].rect[1]-p[root].rect[1];
+    if(setback<=0 || setback>rim+1e-5)return;
+    const turn=(i,x,y,a)=>{p[i].track=[[x,0],[y,a]];};
+    const g=rig.groups=groups.slice();
+    const [x,y,w,d]=p[26].rect,level=g[1][2],back=-d/(2*s),spine=p[21].rect[3]/s;
+    const raise=spine*2.7+25,drop=spine+10;
+    g[1]=[0,(x+w/2)/s,level,back-y/s,-Q,0,Math.PI];
+    p[26].moves=[];
+    g[0]=[0,-p[3].rect[2]/(2*s),level+raise,back-spine-p[4].hinge[1]/s,Q,0,0,0,level,back];
+    p[6].moves=[[.43,.62,raise,0,0,1,0],[.64,.76,Q,1,0,0,1]];
+    for(const i of [0,2,3,5])p[i].track=[];
+    for(let i=0;i<7;i++)p[i].stack={start:.62,depth:-3};
+    turn(4,.76,.91,-Q);
+    turn(1,.91,1,-Q);
+    turn(21,.64,.76,Q);
+    turn(16,.76,.91,Q);
+    turn(11,.91,1,Q);
+
+    // Roll both scores through 90 degrees, then flatten the continuous
+    // return onto the printed sheet so its transverse folds stay joined.
+    function edge(i,j,start,end,depth){
+      const a=Math.sign(p[i].track[p[i].track.length-1][1])*Q;
+      turn(i,start,end,2*a);
+      p[j].track=[[start,0],[(start+end)/2,a],[end,0]];
+      for(const k of [i,j])p[k].stack={start:end,depth};
+    }
+    edge(8,7,0,.09,-1);
+    edge(29,30,0,.09,-1);
+    for(const i of [10,15,20,25]){
+      edge(i,i-1,.09,.24,-2);
+      edge(i+2,i+3,.09,.24,-2);
+    }
+
+    // Form the tray clear of the jacket. Its board must descend after
+    // the liners have turned in, and before the spine starts rising.
+    const tr=p[root].rect,dir=g[trayGroup][6]?-1:1;
+    const seat=g[trayGroup][2]-p[root].moves[0][2];
+    g[trayGroup]=[0,-dir*(tr[0]+tr[2]/2)/s,seat+drop,dir*(tr[1]+tr[3]/2)/s,-Q,0,dir<0?Math.PI:0];
+    p[root].moves=[[.44,.62,drop,0,0,-1,0]];
+    if(!short){
+      const board=p[31],[x,,w,d]=board.rect;
+      const gap=g[2][2]-board.moves[0][2]-seat;
+      g[2]=[x/s,-w/(2*s),seat+drop+raise,-d/(2*s),Q,0,0];
+      board.moves=[[.44,.64,drop+raise-gap,0,0,1,0]];
+      for(const i of [33,41,48,56])turn(i,.165,.22,-Q);
+    }
+    const tilt=Math.acos(Math.min(1,setback/rim));
+    function batch(ids,n,angle=Q){
+      for(const j of ids){
+        const i=order[j],track=p[i].track;
+        turn(i,n*.055,(n+1)*.055,Math.sign(track[track.length-1][1])*angle);
+      }
+    }
+    batch([0,1,2,3],0);
+    batch([4,5],1);
+    batch([6,7],2);
+    batch([8,9,10,11],3,Math.PI);
+    batch([12,13],4,Q-tilt);
+    batch([14,15],5,Q+tilt);
+    batch([16,17],6);
+    batch([18,19],7);
+    for(const i of order.slice(0,4))p[i].stack={start:.165,depth:1};
+    for(const i of order.slice(8,12))p[i].stack={start:.22,depth:-2};
+    const lifts=rig.starts.map(q=>q.lift).sort((a,b)=>a-b);
+    g.map((_,i)=>i).sort((a,b)=>g[b][2]-g[a][2]).forEach((i,n)=>rig.starts[i].lift=lifts[n]);
+    rig.phases=[[.24,'折入包边'],[.44,'收拢内托'],[.64,'贴合内衬'],[.76,'立起书脊'],[.91,'合上翻盖'],[1,'扣合前盖']];
+  }
+
+  // Matched lid and base. The end returns run right up to the long
+  // liners. Use the measured inset rather than overlapping their corners.
+  function fitLiddedPair(rig){
+    const {panels:p,groups:g,sy}=rig,Q=Math.PI/2;
+    const parents=[-1,0,0,1,3,1,5,6,1,8,9,2,11,2,13,14,2,16,17,0,19,20,0,22,23];
+    const both=parents.concat(parents.map(i=>i<0?i:i+25));
+    if(!drawerLayout(rig,both,25,-Q,Q) || p[25].moves[0][0]!==.75)return;
+    for(const j of [0,25]){
+      if(Math.abs(p[j+3].rect[3]-2.1*sy)>1e-4 ||
+         Math.abs(p[j+21].rect[1]-p[j].rect[1]-1.381*sy)>1e-4)return;
+    }
+    rig.groups=g.map((row,i)=>{const copy=row.slice();copy[4]=i?Q:-Q;return copy;});
+    for(const j of [0,25]){
+      const a=p.slice(j,j+25),step=.75/8;
+      const fold=(ids,n,v=Q)=>{for(const i of ids)a[i].track=[[n*step,0],[(n+1)*step,v]];};
+      const rim=a[3].rect[3],tilt=Math.acos((a[21].rect[1]-a[0].rect[1])/rim);
+      fold([5,8,13,16],0);
+      fold([1,2],1);
+      fold([19,22],2);
+      fold([6,9,14,17],3,Math.PI);
+      for(const i of [7,10,15,18])a[i].track=[[3*step,0],[3.5*step,Q],[4*step,0]];
+      fold([4,12],4,Q-tilt);
+      fold([3,11],5,Q+tilt);
+      fold([21,24],6);
+      fold([20,23],7);
+      for(const i of [5,8,13,16])a[i].stack={start:3*step,depth:1};
+      for(const i of [6,7,9,10,14,15,17,18])a[i].stack={start:4*step,depth:-2};
+      for(const i of [4,12]){
+        // The shallow 36601204 cap has about 0.28 mm left over.
+        // Carry the free edge along the ceiling instead of past it.
+        const panel=a[i],h=panel.hinge.slice();
+        const reach=a[1].rect[3]-rim*Math.sin(tilt);
+        if(reach>=panel.rect[3])continue;
+        h[1]-=Math.sign(h[2])*reach;
+        const parts=splitAt(panel.fragments,1,h[1]);
+        if(h[2]>0)parts.reverse();
+        const foot={h,track:[[4*step,0],[5*step,-Q]]},owner=i+j;
+        panel.sections=[{owner,polys:parts[0]},{owner,polys:parts[1],foot,seat:6*step,depth:-1}];
+      }
+    }
+    rig.phases=[[.09375,'折入侧耳'],[.28125,'立起盒壁'],[.375,'收拢包边'],[.75,'折入内衬'],[1,'套入上盖']];
   }
 
   // Lead the seam into the space behind the wall. From the instant
