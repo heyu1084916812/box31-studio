@@ -48,6 +48,12 @@ window.Box31.ui.fields = function (app) {
     if (linger) clearHint = setTimeout(() => identify(), 2400);
     app.render.schedule();
   }
+  function displayValue(input) {
+    if(input.tagName==='SELECT')return input.selectedOptions[0]?.textContent || '';
+    const key=input.id.slice(4);
+    const unit=['scale','fillLevel'].includes(key)?' %':['zbss','hbss','ngjd5','wgjd5','ygjd'].includes(key)?'°':' mm';
+    return B.fmt(input.valueAsNumber)+unit;
+  }
   function updateInspection() {
     const input = selected && $('opt-' + selected);
     if (!input || session.problem || !session.model) {
@@ -60,10 +66,7 @@ window.Box31.ui.fields = function (app) {
       tag.hidden = !mark || (!mark.used && ['hzkc','hzkc2'].includes(selected));
       if (mark) {
         const label = input.parentElement.firstChild.nodeValue.replace(/ (?:%|mm)$/, '');
-        const value =
-          input.tagName === 'SELECT'
-            ? input.selectedOptions[0].textContent
-            : B.fmt(Number(input.value)) + (['scale','fillLevel'].includes(selected) ? ' %' : ['zbss','hbss','ngjd5','wgjd5','ygjd'].includes(selected) ? '°' : ' mm');
+        const value=displayValue(input);
         tag.textContent = label + ' · ' + (mark.used ? value : '当前样式未使用');
       }
     }
@@ -296,6 +299,7 @@ window.Box31.ui.fields = function (app) {
     get selected() { return selected; },
     get mark() { return mark; },
     identify,
+    displayValue,
     updateInspection,
     syncSizing,
     field,

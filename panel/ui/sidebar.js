@@ -2,7 +2,7 @@ window.Box31.ui.sidebar = function (app) {
   'use strict';
   const { $, all } = app;
   const sidebar = document.querySelector('aside');
-  const shortcuts = all('#sectionLinks button');
+  const shortcuts = all('#sectionLinks [data-section]');
   let sectionTarget;
   function markSection() {
     const edge = $('sectionLinks').getBoundingClientRect().bottom + 5;
@@ -46,6 +46,93 @@ window.Box31.ui.sidebar = function (app) {
   function openSection(name) {
     shortcuts.find(b => b.dataset.section === name)?.click();
   }
+  // Re-index the current style when opening. A collapsed section or a
+  // filtered part is searchable, an unavailable control is not.
+  const finder=$('paramFinder'),query=$('paramQuery'),matches=$('paramMatches');
+  let results=[],cursor=-1;
+  function indexField(input){
+    const label=input.closest('label'),part=input.closest('[data-part]');
+    const key=input.id.slice(4),manual=!!label?.classList.contains('pinned');
+    const name=input.id==='bleed'?'出血线':input.id==='bleedMM'?'出血位':label.firstChild.textContent.trim();
+    const group=part?.querySelector('strong').textContent ||
+      input.closest('details')?.querySelector('summary span').textContent || $('sizeHeading').textContent;
+    const value=input.type==='checkbox'?(input.checked?'开启':'关闭'):
+      input.type==='text'?(input.value.trim() || '未填写'):app.fields.displayValue(input);
+    const alias=({zsjg:'防尘翼高',hzcd2:'盒长 长度',hzkd2:'盒宽 宽度',hzgd2:'盒高 高度'})[key];
+    // A shared heading like “粘口与盖舌” should not turn every glue
+    // dimension into a match for “盖舌”. Only index actual part names.
+    const scope=part?group+' '+part.dataset.part:input.closest('#opening')?'开窗':
+      input.id==='productName'?'标注':input.closest('#dims')?'尺寸':'';
+    const direct=[name,app.B.labels[key],alias,manual?'手动':''].join(' ').toLowerCase();
+    return {input,name,group,value,manual,direct,terms:direct+' '+scope};
+  }
+  function highlight(index){
+    matches.children[cursor]?.setAttribute('aria-selected','false');
+    cursor=index;
+    const row=matches.children[index];
+    if(!row)return query.removeAttribute('aria-activedescendant');
+    row.setAttribute('aria-selected','true');
+    query.setAttribute('aria-activedescendant',row.id);
+    if(finder.open)row.scrollIntoView({block:'nearest'});
+  }
+  function find(){
+    const words=query.value.toLowerCase().trim().split(/\s+/);
+    results=all('#sizes [id^="opt-"], #bleed, #bleedMM, #productName')
+      .filter(input=>!input.disabled && !input.closest('[hidden]'))
+      .map(indexField)
+      .filter(item=>words.every(word=>item.terms.includes(word)));
+    const rank=item=>words.filter(word=>item.direct.includes(word)).length;
+    results.sort((a,b)=>rank(b)-rank(a));
+    matches.replaceChildren();
+    cursor=-1;
+    for(const [i,item] of results.entries()){
+      const row=document.createElement('div'),name=document.createElement('span'),
+        group=document.createElement('small'),value=document.createElement('span');
+      row.id='paramMatch-'+i;
+      row.setAttribute('role','option');
+      row.setAttribute('aria-selected','false');
+      name.textContent=item.name;
+      group.textContent=item.group+(item.manual?' · 手动':'');
+      value.textContent=item.value;
+      value.title=item.value;
+      row.append(name,group,value);
+      row.onclick=()=>go(i);
+      matches.append(row);
+    }
+    matches.scrollTop=0;
+    highlight(results.length?0:-1);
+    $('findStatus').textContent=results.length?results.length+' 项　↑ ↓ 选择　Enter 定位':'当前款式没有匹配项，换个关键词试试';
+  }
+  function go(i){
+    const item=results[i];
+    if(!item)return;
+    finder.close();
+    app.parameters.focusField(item.input);
+  }
+  $('findParam').onclick=()=>{
+    query.value='';
+    find();
+    finder.showModal();
+    query.focus();
+  };
+  $('closeFinder').onclick=()=>finder.close();
+  query.oninput=find;
+  query.onkeydown=e=>{
+    if(e.isComposing || e.keyCode===229)return;
+    if(e.key==='Enter'){
+      e.preventDefault();
+      go(cursor);
+    }else if(results.length && (e.key==='ArrowUp' || e.key==='ArrowDown')){
+      e.preventDefault();
+      highlight((cursor+(e.key==='ArrowUp'?-1:1)+results.length)%results.length);
+    }
+  };
+  finder.addEventListener('close',()=>{
+    if(finder.open)return;
+    results=[];
+    matches.replaceChildren();
+    query.removeAttribute('aria-activedescendant');
+  });
   return {
     openSection,
     rebuildSidebar,

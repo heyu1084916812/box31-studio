@@ -10,7 +10,7 @@ window.Box31.ui.commands = function (app) {
     if (!e.target.closest('#export')) menu(false);
   });
   window.onkeydown = (e) => {
-    if ($('catalog').open || $('reference').open || $('guide').open) return;
+    if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
       if (app.finishes.cancelSelection()) return;
       menu(false);

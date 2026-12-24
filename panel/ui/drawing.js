@@ -4,14 +4,7 @@ window.Box31.ui.drawing = function (app) {
   const planHits=[];
   const measureInput=key=>key && $(key==='bleedMM'?key:'opt-'+key);
   function focusMeasure(key){
-    const input=measureInput(key);
-    if(!input || input.disabled)return;
-    const details=input.closest('details');
-    if(details)details.open=true;
-    input.focus({preventScroll:true});
-    input.scrollIntoView({block:'nearest'});
-    input.select();
-    return input;
+    return app.parameters.focusField(measureInput(key));
   }
   function measureHit(e){
     if(session.problem || !plan.dims || e.ctrlKey || e.shiftKey || app.finishes.picking)return;

@@ -158,8 +158,7 @@ window.Box31.ui.viewport = function (app) {
     if (
       e.code !== 'Space' ||
       e.target.matches('input[type=text],textarea,[contenteditable=true]') ||
-      $('catalog').open ||
-      $('guide').open ||
+      document.querySelector('dialog[open]') ||
       session.mode === 'flat'
     )
       return;

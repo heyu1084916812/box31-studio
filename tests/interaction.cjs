@@ -108,13 +108,44 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await page.click('#reset');
     await wait();
     assert(await page.isChecked('#autoSize'));
-    await page.focus('#opt-ckgd');
+    // A single part is visible by default. Switching to the full list
+    // or going directly to a hidden measurement must not recreate fields.
+    const part=name=>page.locator('#paramParts button[data-part="'+name+'"]');
+    assert.equal(await part('防尘翼').getAttribute('aria-pressed'),'true');
+    assert(await page.isHidden('#opt-ckgd'));
+    const total=await page.locator('#extra label').count();
+    assert(total>16 && await page.locator('#extra label:visible').count()<=8);
+    await part('').click();
+    assert.equal(await page.locator('#extra label:visible').count(),total);
+    await part('插锁').click();
+    assert(await page.isHidden('#opt-zsjg'));
+    await page.locator('#sheetNotes button').filter({hasText:'防尘翼高'}).click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-zsjg');
+    assert.equal(await part('防尘翼').getAttribute('aria-pressed'),'true');
+    await page.click('#findParam');
+    await page.fill('#paramQuery','插孔 高度');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-ckgd');
+    assert.equal(await part('插锁').getAttribute('aria-pressed'),'true');
     await page.fill('#opt-ckgd', '4');
     await snap('inspectSlot');
     assert((await page.locator('#flat .inspect').innerText()).includes('4 mm'));
     await page.keyboard.press('Enter');
     await wait();
     assert(await page.isHidden('#flat .inspect'));
+    await part('防尘翼').click();
+    assert.equal(await page.locator('#paramParts .manual').innerText(),'插锁');
+    await page.click('#findParam');
+    await page.fill('#paramQuery','手动');
+    const manual=page.locator('#paramMatches [role=option]').filter({hasText:'插孔高度'});
+    assert.match(await manual.innerText(),/4 mm/);
+    await manual.click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-ckgd');
+    await page.click('#undo');
+    assert.equal(await page.locator('#paramParts .manual').count(),0);
+    await page.click('#redo');
+    assert.equal(await page.inputValue('#opt-ckgd'),'4');
+    assert(await page.isVisible('#opt-ckgd'));
     await page.selectOption('#angle', 'iso');
     await stage(100);
     await page.click('#basicGroup summary');
@@ -863,6 +894,19 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
         b.height>=30 && b.bottom<=innerHeight;
     })),'Primary dimensions should be visible in a docked CEP panel');
     await host.screenshot({path:'tests/results/docked-panel.png'});
+    await host.click('#findParam');
+    await host.fill('#paramQuery','防尘翼高');
+    assert(await host.locator('#paramFinder').evaluate(el=>{
+      const rect=el.getBoundingClientRect();
+      return rect.left>=0 && rect.right<=innerWidth && rect.bottom<=innerHeight && el.scrollWidth<=el.clientWidth;
+    }));
+    await host.keyboard.press('Enter');
+    assert(await host.locator('#opt-zsjg').evaluate(el=>{
+      const rect=el.getBoundingClientRect();
+      return document.activeElement===el && rect.top>=document.querySelector('#sectionLinks').getBoundingClientRect().bottom &&
+        rect.bottom<=innerHeight;
+    }));
+    await host.click('#extra summary');
     await host.click('#guides summary');
     const longName='印刷样品'.repeat(7);
     await host.fill('#productName',longName);

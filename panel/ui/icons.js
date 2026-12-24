@@ -2,6 +2,7 @@ window.Box31.ui.icons = function (app) {
   'use strict';
   const { all } = app;
   const icons = {
+    search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15 15l6 6',
     undo: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12',
     redo: 'm15 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12',
     import: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',

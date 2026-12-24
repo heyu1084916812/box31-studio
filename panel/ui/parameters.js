@@ -45,7 +45,64 @@ window.Box31.ui.parameters = function (app) {
       out.textContent=caption || '';
       out.title=manual.length?'手动保留：'+manual.map(describe).join('、'):out.textContent;
       out.classList.toggle('manual',!!manual.length);
+      if(id==='extra')for(const button of $('paramParts').children){
+        const changed=manual.some(input=>input.closest('[data-part]')?.dataset.part===button.dataset.part);
+        button.classList.toggle('manual',changed);
+        button.setAttribute('aria-label',button.textContent+(changed?'，含手动设置':''));
+      }
     }
+  }
+  // Filter existing controls in place. Hidden parts still participate in
+  // sizing, validation, undo and the collapsed manual-value summary.
+  let partStyle, activePart;
+  function choosePart(name) {
+    activePart=name;
+    for(const el of $('extra').querySelectorAll('[data-part]')){
+      if(el.tagName==='BUTTON')el.setAttribute('aria-pressed',String(el.dataset.part===name));
+      else el.classList.toggle('filtered',!!name && el.dataset.part!==name);
+    }
+  }
+  function buildParts() {
+    const bar=$('paramParts'),style=B.currentStyle(session.params);
+    const groups=Array.from($('advanced').children);
+    // Keep the order stable as options add or remove dependent fields.
+    const order=['插锁','扣底','翼盖','吊孔','提手','封盖','拉链','排版','成型'];
+    groups.sort((a,b)=>order.indexOf(a.dataset.part)-order.indexOf(b.dataset.part));
+    if(!$('dust').hidden)groups.unshift($('dust'));
+    bar.replaceChildren();
+    bar.hidden=groups.length<2 || $('extra').querySelectorAll('label').length<=8;
+    bar.classList.toggle('long',groups.length>=5);
+    if(style!==partStyle)activePart=null;
+    partStyle=style;
+    if(bar.hidden){
+      choosePart('');
+      activePart=null;
+      return;
+    }
+    function add(name,title){
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=name || '全部';
+      button.dataset.part=name;
+      button.title=title;
+      button.onclick=()=>choosePart(name);
+      bar.append(button);
+    }
+    for(const group of groups)add(group.dataset.part,group.querySelector('strong').textContent);
+    add('','显示所有部件');
+    if(activePart!=='' && !groups.some(g=>g.dataset.part===activePart))activePart=groups[0].dataset.part;
+    choosePart(activePart);
+  }
+  function focusField(input) {
+    if(!input || input.disabled || input.closest('[hidden]'))return;
+    const part=input.closest('.filtered[data-part]');
+    if(part)choosePart(part.dataset.part);
+    const details=input.closest('details');
+    if(details)details.open=true;
+    input.focus({preventScroll:true});
+    input.scrollIntoView({block:'nearest'});
+    if(input.type==='number' || input.type==='text')input.select();
+    return input;
   }
   function groupParameters(t) {
     $('basicGroup').hidden=!$('basic').childElementCount;
@@ -62,21 +119,22 @@ window.Box31.ui.parameters = function (app) {
     $('basicHeading').textContent=single && t<6?'粘口':headings[t] || '结构细节';
     $('extraHeading').textContent=$('dust').hidden?'更多参数':$('lockTools').hidden?'防尘翼与细节':'防尘翼与锁孔';
     const sections=[
-      ['插舌与锁孔','cskd csgd csbj csjg ckkdd ckgd cskk4 skkd skgd scsjj csjj4 tskk tsbjj bxbk bxcj'],
-      ['扣底与搭接','tssl tsys tsbg zddx overlap'],
-      ['吊孔与提手','dkpy dkzj degd deng fjck fjcg stgdd tkbjj stcg4 stck4 styk4 skdx szpy tkbj4 tkcd4 tkdx4 tkgd4 hang holeY cordD'],
-      ['粘口与封盖','zkwj zkwj2 zkkd4 cggs cgjg cgks gsgd gsbg zsjc zssj xwsj slxw ngjg ngbj5 ngjd5 wgbj5 wgjd5 seamSide'],
-      ['翼盖与扣耳','ygbj ygjd ygzd ygbr kekd kebjj tsjg ycng ykkd endRadius wingRadius'],
-      ['撕口与拉链','llhd lckd tear zipper zipY zipW'],
-      ['排版与间距','sheetGap doubleCut'],
+      ['插舌与锁孔','插锁','cskd csgd csbj csjg ckkdd ckgd cskk4 skkd skgd scsjj csjj4 tskk tsbjj bxbk bxcj'],
+      ['扣底与搭接','扣底','tssl tsys tsbg zddx overlap'],
+      ['吊孔与提手',t===1 || t===2?'吊孔':'提手','dkpy dkzj degd deng fjck fjcg stgdd tkbjj stcg4 stck4 styk4 skdx szpy tkbj4 tkcd4 tkdx4 tkgd4 hang holeY cordD'],
+      ['粘口与封盖','封盖','zkwj zkwj2 zkkd4 cggs cgjg cgks gsgd gsbg zsjc zssj xwsj slxw ngjg ngbj5 ngjd5 wgbj5 wgjd5 seamSide'],
+      ['翼盖与扣耳','翼盖','ygbj ygjd ygzd ygbr kekd kebjj tsjg ycng ykkd endRadius wingRadius'],
+      ['撕口与拉链','拉链','llhd lckd tear zipper zipY zipW'],
+      ['排版与间距','排版','sheetGap doubleCut'],
     ];
     const groups=new Map(),root=$('advanced');
     for(const label of [...root.children]){
       const key=label.querySelector('input,select').id.slice(4);
-      const title=sections.find(([,keys])=>keys.split(' ').includes(key))?.[0] || '成型细节';
+      const [title,part]=sections.find(([,,keys])=>keys.split(' ').includes(key)) || ['成型细节','成型'];
       if(!groups.has(title)){
         const group=document.createElement('div'),heading=document.createElement('strong'),fields=document.createElement('div');
         group.className='paramGroup';
+        group.dataset.part=part;
         heading.textContent=title;
         fields.className='fields';
         group.append(heading,fields);
@@ -85,6 +143,7 @@ window.Box31.ui.parameters = function (app) {
       }
       groups.get(title).append(label);
     }
+    buildParts();
   }
   function form() {
     const p = session.params;
@@ -319,6 +378,7 @@ window.Box31.ui.parameters = function (app) {
   }
   return {
     form,
+    focusField,
     updateSummaries,
     updateGuides,
   };
