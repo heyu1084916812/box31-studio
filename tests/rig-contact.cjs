@@ -86,7 +86,8 @@ const collars=['360180','36018003','36018004','36018005','36018006'];
 const drawers=['362010','603651','362011','36201103','36201104','36021001'];
 const jackets=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒',
   '362080','362081','36208001','360110','36011001','361010','361011','36101102','36101105','366012','36601204','36601205'];
-const adjusted=[...jackets,...collars,...drawers,'12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
+const endTucks=['110090','102010','10201102','10263002'];
+const adjusted=[...endTucks,...jackets,...collars,...drawers,'12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
   '微坑扣底盒','微坑自动锁底盒',...tucks,'卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
 let count=0, detailCount=0,detailStyles=0;
 for(const style of styles){
@@ -111,7 +112,7 @@ for(const style of styles){
     const windows=[];
     if(automatic)windows.push([.33,540]);
     if(tucks.includes(m.title))windows.push([.74,520]);
-    if(jackets.includes(id))windows.push([.1,1800]);
+    if(endTucks.includes(id) || jackets.includes(id))windows.push([.1,1800]);
     if(collars.includes(id))windows.push([.2,800]); // Rim corners and collar joints.
     if(drawers.includes(id))windows.push([.14,1720]); // Sleeve closure, insert and slide.
     for(const [start,n] of windows)

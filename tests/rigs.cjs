@@ -572,6 +572,83 @@ function checkDoorsAndPeak(m,id){
   }
 }
 
+function checkEndTucks(m,windowed){
+  const {panels:p,s,sy,sx}=m.rig,tol=.001*s;
+  const carry=m.title.endsWith(' 110090');
+  const [base,back,receiver,lock]=carry?[0,3,5,6]:[2,0,11,12];
+  const tabs=windowed?[10,12]:carry?[]:[5],flex=windowed?tabs:carry?[6,11,12,14,15,17,18]:[...tabs,9,10,12];
+  const tilted=new Set(),curled=new Set(),settled=new Set();
+  let outside=false,passed=false;
+  for(let step=0;step<=500;step++){
+    const parts=p.map(()=>[]);
+    for(const f of B.rigPieces(m,step/500))parts[f.rigFace].push(f);
+    const face=i=>parts[i][0],extent=(i,k,max)=>Math[max?'max':'min'](...parts[i].flatMap(f=>f.poly.map(q=>q[k])));
+    for(const i of flex){
+      const seen=new Map(),original=m.plate.rig[2][i][4].reduce((a,q)=>a+area(q),0)*sx*sy;
+      assert(Math.abs(parts[i].reduce((a,f)=>a+area(f.uv),0)-original)<tol*s,'paper area '+i);
+      for(const {uv,poly} of parts[i])for(const [j,v] of uv.entries()){
+        const key=v.map(x=>x.toFixed(6)).join(','),k=(j+1)%uv.length;
+        if(seen.has(key))assert(dist(poly[j],seen.get(key))<tol,'open bend '+i);
+        seen.set(key,poly[j]);
+        assert(Math.abs(dist(poly[j],poly[k])-dist(v,uv[k]))<tol,'stretched lip '+i);
+      }
+      const [x,y,u,v]=p[i].hinge;
+      for(const [a,b] of [[x,y],[x+u,y+v]])
+        assert(dist(point(face(i),a,b),point(face(p[i].parent),a,b))<tol,'detached tongue '+i);
+    }
+    for(const i of tabs){
+      const lid=i-1,theta=angle(face(lid),face(i));
+      if(theta>96)tilted.add(i);
+      if(parts[i].some(f=>f.rigBand))curled.add(i);
+      if(tilted.has(i) && Math.abs(theta-90)<.001)settled.add(i);
+      if(step===500){
+        assert(settled.has(i) && curled.has(i) && Math.abs(theta-90)<.001);
+        assert(Math.abs(angle(face(lid),face(p[lid].parent))-90)<.001);
+        assert(parts[i].every(f=>angle(f,face(i))<.001),'shoulder still bent');
+        const wall=windowed?1:2,k=windowed?1:2;
+        assert(Math.abs(extent(wall,k,true)-extent(i,k,true)-.75*(windowed?sx:sy))<tol);
+        const reach=windowed?(i===10?extent(i,0,true)-extent(lid,0):extent(lid,0)-extent(i,0))
+          :extent(i,1,true)-extent(lid,1);
+        assert(reach>12*s,'short insertion');
+      }
+    }
+    if(windowed || step<185)continue;
+    if(carry && step>=410){
+      const mid=(extent(0,0)+extent(0,0,true))/2;
+      for(const i of [14,15])assert(extent(i,0,true)<=mid+tol,'left tab crossed centre');
+      for(const i of [17,18])assert(extent(i,0)>=mid-tol,'right tab crossed centre');
+      if(step===500){
+        for(const i of [9,10,11,12,13,14,15,16,17,18])
+          assert(Math.abs(angle(face(i),face(p[i].parent))-90)<.001);
+        assert(Math.abs(angle(face(11),face(12))-180)<.001 && face(12).innerLayer<0);
+        for(const i of [11,12])assert(Math.abs(extent(i,2))<tol && Math.abs(extent(i,2,true))<tol);
+      }
+    }
+    const tongue=parts[lock].at(-1),edge=extent(base,1,true);
+    const [x,y,w,h]=p[lock].rect,tip=point(tongue,x+w/2,y+h);
+    if(tip[1]>edge+5*s)outside=true;
+    if(outside && !passed && tip[1]<edge){
+      // At the first crossing the tip must fit between the lifted
+      // receiving edge and the two side wings, inside the actual notch.
+      const [l,r]=carry?[79.5,134.5]:m.title.endsWith(' 102010')?[46,106.6]:[42.5,69.5];
+      const notch=[l,r].map(a=>point(face(receiver),a*sx,p[receiver].hinge[1]+(p[1].hinge[0]-p[back].hinge[0])/2));
+      const side=notch.map(q=>q[0]).sort((a,b)=>a-b);
+      const lip=parts[lock].filter(f=>f.rigBand).flatMap(f=>f.poly);
+      assert(lip.length && lip.every(v=>v[0]>side[0] && v[0]<side[1]));
+      assert(tip[2]>notch[0][2] && tip[2]<(extent(back,2)+extent(base,2))/2,'missed notch');
+      assert(angle(tongue,face(base))>90 && angle(tongue,face(base))<179,'no oblique entry');
+      passed=true;
+    }
+    if(step===500){
+      assert(passed);
+      for(const i of carry?[5,6,7,8]:[9,10,11,12])for(const f of parts[i]){
+        assert(Math.abs(angle(f,face(p[i].parent))-90)<.001);
+        assert(f.poly.every(q=>Math.abs(q[1]-edge)<tol),'bottom not seated');
+      }
+    }
+  }
+}
+
 function checkTrayClearance(m,id){
   const {panels:p,s}=m.rig,tol=1e-4*s;
   const handle=id==='603950',card=id==='卡纸抽屉盒';
@@ -652,12 +729,14 @@ for(const s of styles){
   const lid=['366012','36601204','36601205'].includes(id);
   const paired=['362080','362081','36208001','360110','36011001'].includes(id);
   const tray=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒'].includes(id);
-  if(tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const endTuck=['110090','102010','10201102','10263002'].includes(id);
+  if(endTuck || tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(tray)checkTrayClearance(model,id);
+      if(endTuck)checkEndTucks(model,id==='10263002');
+      else if(tray)checkTrayClearance(model,id);
       else if(paired)checkDoorsAndPeak(model,id);
       else if(book || lid)checkGiftCover(model,book);
       else if(collarGap)checkCorners(model,[8,15,29,36,46,52].map(i=>[i,i+1]),false,collarGap);

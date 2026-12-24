@@ -112,6 +112,16 @@
       });
     }
     switch(key) {
+      case 'Box31-ec079dba': // 110090
+        fitHeartTop(rig);
+        break;
+      case 'Box31-7ac9cd79': // 10201102
+      case 'Box31-4e577e8e': // 102010
+        fitEndTucks(rig,false);
+        break;
+      case 'Box31-fcbd9c92': // 10263002
+        fitEndTucks(rig,true);
+        break;
       case 'Box31-ddc3e369': // 16101202
       case 'Box31-8e20f42f': // 16101203
       case 'Box31-94609f8d': // 16101204
@@ -366,6 +376,132 @@
   function rankBlanks({groups,starts}){
     const lifts=starts.map(q=>q.lift).sort((a,b)=>a-b);
     groups.map((_,i)=>i).sort((a,b)=>groups[b][2]-groups[a][2]).forEach((i,n)=>starts[i].lift=lifts[n]);
+  }
+
+  function fitHeartTop(rig){
+    const {panels:p,groups,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[-1,0,0,1,3,3,0,1,2,3,0,9,10,1,13,13,2,16,16];
+    if(p.length!==parents.length || groups.length!==1 || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.g!==0 || q.moves.length || q.rigid?.length ||
+         (i && (q.hinge.length!==4 || q.track.length!==2))))return;
+    if(!fitSnapBase(rig,true))return;
+    const base=groups[0].slice();
+    base[4]=Math.PI;
+    rig.groups=[base];
+    for(const i of [1,2,3,4,9,10,11,12])p[i].track=p[i].track.map(([t,a])=>[t,Math.sign(a)*Q]);
+    // Keep both pairs of short tabs parallel during the last 22.5°.
+    // Their tips stay on their own side of the seam until the lids meet.
+    for(const i of [13,16])p[i].track=[[.78,0],[.89,-Q]];
+    for(const i of [14,15,17,18])p[i].track=[[.72,0],[.78,-Q],[.8625,-1.25*Q],[.89,-Q]];
+    p[4].stack={start:p[2].track[1][0],depth:1};
+    for(const i of [13,16])p[i].stack={start:1,depth:1};
+    for(const i of [17,18])p[i].stack={start:.89,depth:1};
+    // The two hearts meet back to back. Keep both printed sides outside.
+    p[12].stack={start:1,depth:-1};
+    rig.phases.push([.89,'合拢内盖'],[1,'合拢心形盖']);
+  }
+
+  // The bottom has a relieved receiver opposite the tongue. The free
+  // ends bow around its edge while loaded and relax flat after passing
+  // through the notch. Use the actual cut corners for the two short lips.
+  function fitSnapBase(rig,carry=false){
+    const {panels:p,s}=rig,Q=Math.PI/2;
+    const [receiver,tongue,leftWing,rightWing]=carry?[5,6,7,8]:[11,12,9,10];
+    const a=p[3].track.slice(-1)[0][0],b=p[tongue].track.slice(-1)[0][0],t=u=>a+u*(b-a);
+    const half=(p[1].hinge[0]-p[carry?3:0].hinge[0])/2,hold=Q+40*Math.PI/180,dir=carry?-1:1;
+    const lips=[];
+    if(half<=0 || a>=b || half>=p[tongue].rect[3])return false;
+    if(!carry && p[9].rect[3]>half){
+      for(const i of [9,10]){
+        const left=i===9,x=left?p[1].hinge[0]-half:p[3].hinge[0]+half;
+        const corner=p[i].fragments.flat().find(q=>Math.abs(q[0]-x)<.0001*s);
+        if(!corner)return false;
+        const [heel,free]=splitAt(p[i].fragments,1,corner[1]);
+        const [low,high]=splitAt(free,0,x);
+        lips.push([i,0,x,left?-1:1,heel.concat(left?high:low),left?low:high]);
+      }
+    }
+    p[receiver].track=[[a,0],[t(.2),dir*hold],[t(.73),dir*hold],[t(.84),dir*Q]];
+    p[receiver].stack={start:t(.84),depth:2};
+    for(const i of [leftWing,rightWing]){
+      p[i].track=[[t(.2),0],[t(.37),dir*Q]];
+      p[i].stack={start:t(.73),depth:1};
+    }
+    p[tongue].track=[[t(.43),0],[t(.73),dir*Q]];
+    const y=p[tongue].hinge[1]+half;
+    lips.push([tongue,1,y,-1,...splitAt(p[tongue].fragments,1,y)]);
+    for(const [i,k,pivot,sign,root,lip] of lips){
+      const bands=[],width=(k?2:.65)*s;
+      let tail=lip;
+      for(let n=1;n<=6;n++){
+        const pos=pivot+(i===9?-1:1)*width*n/6;
+        const halves=splitAt(tail,k,pos);
+        if(i===9)halves.reverse();
+        bands.push({polys:halves[0],pos});
+        tail=halves[1];
+      }
+      bands.push({polys:tail});
+      const track=k?[[t(.32),0],[t(.55),Q],[t(.84),Q],[t(.95),0]]
+        :[[t(.37),0],[t(.46),Q],[t(.95),Q],[b,0]];
+      p[i].spring={k,pivot,sign,root,bands,track,press:t(.7),seat:t(.8)};
+    }
+    rig.phases=[[a,'围合盒身'],[t(.37),'折入底翼'],[t(.73),'插入底舌'],[b,'底舌复位']];
+    if(!carry)rig.phases.push([p[4].track.slice(-2)[0][0],'预折上盖'],[1,'插入盖舌']);
+    return true;
+  }
+
+  function springLip(panel,f,t,emit){
+    const {k,pivot,sign,root,bands,track,press,seat}=panel.spring;
+    const angle=sign*sample(track,t);
+    const depth=panel.stack && t>=panel.stack.start?panel.stack.depth:0;
+    emit({...f,innerLayer:depth},root);
+    const release=track[3][0],entered=t>=release;
+    if(!angle){
+      const face=entered?{...f,innerLayer:k?3:4}:f;
+      for(const band of bands)emit(face,band.polys);
+      return;
+    }
+    const spread=1-ramp(t,press,seat)+ramp(t,track[2][0],release);
+    const arc=angle*spread/(bands.length-1);
+    const bend=(frame,pos,a)=>turn(frame,at(frame,k?[0,pos]:[pos,0]),k?f.u:f.v,a);
+    let tip=bend(f,pivot,angle*(1-spread)+arc/2);
+    for(const [i,{polys,pos}] of bands.entries()){
+      emit(tip,polys,i+1);
+      if(pos!==undefined)tip=bend(tip,pos,i===bands.length-2?arc/2:arc);
+    }
+  }
+
+  function fitEndTucks(rig,windowed){
+    const {panels:p,groups,sx,sy}=rig,Q=Math.PI/2;
+    const parents=windowed?[1,2,3,-1,3,2,2,4,4,3,9,3,11]:[1,2,-1,2,0,4,1,3,0,1,3,0,2];
+    if(p.length!==parents.length || groups.length!==1 || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.g!==0 || q.moves.length || q.rigid?.length ||
+         (q.parent>=0 && (q.hinge.length!==4 || q.track.length<2))))return;
+    const ends=windowed?[9,11]:[4],k=windowed?1:0,scale=k?sy:sx;
+    if(ends.some(i=>Math.abs(p[i+1].rect[k+2]-Math.abs(p[i+1].hinge[k+2])-15*scale)>.001*scale))return;
+    if(!windowed && !fitSnapBase(rig))return;
+    const base=groups[0].slice();
+    base[4]=windowed?Q:Math.PI;
+    rig.groups=[base];
+    for(const q of p)q.track=q.track.map(([t,a])=>[t,Math.abs(Math.abs(a)-Q)<.02?Math.sign(a)*Q:a]);
+    if(windowed){
+      p[0].stack={start:.2,depth:1};
+      rig.phases=[[.2,'围合盒身'],[.3,'折入左翼'],[.4,'插入左舌'],[.7,'预折右盖'],[.9,'折入右翼'],[1,'插入右舌']];
+    }else{
+      p[8].stack={start:p[3].track.slice(-1)[0][0],depth:1};
+    }
+    for(const i of ends){
+      const lid=p[i],tab=p[i+1],h=tab.hinge;
+      const l=Math.min(h[k],h[k]+h[k+2]),r=Math.max(h[k],h[k]+h[k+2]);
+      const [left,rest]=splitAt(tab.fragments,k,l),[middle,right]=splitAt(rest,k,r);
+      const ears=[shoulderBands(left,k,l,-1,scale),shoulderBands(right,k,r,1,scale)];
+      const tr=lid.track,a=tr[tr.length-2][0],b=tr[tr.length-1][0],phase=v=>a+v*(b-a);
+      const sign=k?-1:1,lead=sign*(Q+.15);
+      lid.track=tr.slice(0,-1).concat([[phase(.85),sign*Q]]);
+      tab.track=[[phase(-.7),0],[a,sign*Q],[phase(.42),sign*Q],[phase(.65),lead],[phase(.85),lead],[phase(.925),sign*Q]];
+      tab.fragments=middle.concat(...ears.map(e=>e.bands.flat()));
+      tab.endTuck={ears,middle,begin:phase(.1),ready:phase(.54),stop:phase(.925),end:b,vertical:windowed};
+    }
   }
 
   // The base and cap are separate blanks. Panel 28 is the cap's assembly
@@ -1108,17 +1244,9 @@
         corner=map(inset,1);
       }
       if(!rim)stay.push(...overhang);
-      let tail=rim?ear.concat(corner):ear;
-      const bands=[];
-      for(const d of shoulderOffsets.slice(1)){
-        const parts=splitAt(tail,0,x+side*d*s);
-        if(side<0)parts.reverse();
-        bands.push(parts[0]);
-        tail=parts[1];
-      }
-      bands.push(tail);
-      if(bands.some(b=>!b.length))return;
-      ears.push({x,side,bands});
+      const shoulder=shoulderBands(rim?ear.concat(corner):ear,0,x,side,s);
+      if(shoulder.bands.some(b=>!b.length))return;
+      ears.push(shoulder);
     }
     // The tube pre-folds the tongue before its lid. Begin at the earlier
     // key and wait for the shoulders to clear the mouth before release.
@@ -1141,16 +1269,28 @@
 
   // Distances from the short slit, in mm on the source blank.
   const shoulderOffsets=[0,.175,.7,2,4];
-  function curlShoulders({ears,middle,begin,ready,stop},f,t,s,emit){
+  function shoulderBands(tail,k,x,side,s){
+    const bands=[];
+    for(const d of shoulderOffsets.slice(1)){
+      const parts=splitAt(tail,k,x+side*d*s);
+      if(side<0)parts.reverse();
+      bands.push(parts[0]);
+      tail=parts[1];
+    }
+    bands.push(tail);
+    return {x,side,bands};
+  }
+  function curlShoulders({ears,middle,begin,ready,stop,end=1,vertical=false},f,t,s,emit){
     emit(f,middle);
-    const amount=ramp(t,begin,ready)*(1-ramp(t,stop,1));
+    const amount=ramp(t,begin,ready)*(1-ramp(t,stop,end));
     const turns=[120,143,158,169,175];
     for(const [i,{x,side,bands}] of ears.entries()){
       let frame=f;
       for(const [j,polys] of bands.entries()){
         const atX=x+side*shoulderOffsets[j]*s;
         const angle=(turns[j]-(turns[j-1]||0))*Math.PI/180;
-        frame=turn(frame,at(frame,[atX,0]),f.v,side*amount*angle);
+        frame=vertical?turn(frame,at(frame,[0,atX]),f.u,-side*amount*angle)
+          :turn(frame,at(frame,[atX,0]),f.v,side*amount*angle);
         emit(frame,polys,1+i*bands.length+j);
       }
     }
@@ -1483,7 +1623,10 @@
         }
         return;
       }
+      if(panel.spring)return springLip(panel,f,t,emit);
       if(panel.stack && t>=panel.stack.start)return emit({...f,innerLayer:panel.stack.depth},panel.fragments);
+      if(panel.endTuck && t>panel.endTuck.begin && t<panel.endTuck.end)
+        return curlShoulders(panel.endTuck,f,t,panel.endTuck.vertical?sy:sx,emit);
       if(panel.tuck && t>panel.tuck.begin && t<1)return curlShoulders(panel.tuck,f,t,sx,emit);
       if(panel.corner && linked && t>5/12 && t<.5){
         // At full deflection the free edge is level with its hinge.
