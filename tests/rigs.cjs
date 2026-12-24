@@ -627,6 +627,67 @@ function checkPostAndCoffee(m,coffee){
   }
 }
 
+function checkSlottedTray(m){
+  const {panels:p,s,sx,sy}=m.rig,tol=s*1e-5;
+  const display=m.title==='微坑立牌展示盒';
+  const creases=m.list.filter(q=>q.type==='crease');
+  for(const q of p.slice(1)){
+    const [x,y,u,v]=q.hinge;
+    assert(creases.some(line=>{
+      const [a,b]=line.ps.map(t=>t[0]);
+      return [[a,b],[b,a]].some(([l,r])=>dist(l,[x,y])<tol && dist(r,[x+u,y+v])<tol);
+    }),'hinge missed the original score');
+  }
+  const original=m.plate.rig[2].flatMap(a=>a[4]).reduce((n,q)=>n+area(q),0)*sx*sy;
+  const feet=display?[4,13,14]:[9,12];
+  for(let j=0;j<=100;j++){
+    const parts=p.map(()=>[]),t=j/100;
+    let material=0;
+    for(const f of B.rigPieces(m,t)){
+      parts[f.rigFace].push(f);
+      material+=area(f.uv);
+    }
+    assert(Math.abs(original-material)<tol*s,'material changed in folded tray');
+    const face=i=>parts[i][0];
+    for(let i=1;i<p.length;i++){
+      const {parent,hinge:[x,y,u,v]}=p[i];
+      for(const [a,b] of [[x,y],[x+u,y+v]])
+        assert(dist(point(face(i),a,b),point(face(parent),a,b))<tol,'open tray score '+i);
+    }
+    for(const i of feet){
+      const {n,bands,begin,end}=p[i].feet;
+      if(t<=begin)continue;
+      const fs=new Map(parts[i].map(f=>[f.rigBand,f]));
+      for(let k=1;k<bands.length;k++){
+        const {pos}=bands[k-1];
+        for(const offset of [0,100*s]){
+          const x=pos*n[0]-offset*n[1],y=pos*n[1]+offset*n[0];
+          assert(dist(point(fs.get(k-1),x,y),point(fs.get(k),x,y))<tol,'disconnected liner');
+        }
+      }
+      if(t>=end){
+        assert(Math.abs(angle(face(i),face(0))-90)<.001,'liner not upright');
+        assert(angle(face(i),parts[i].at(-1))<.001,'tab not seated');
+      }
+    }
+    if(j!==100)continue;
+    assert(dist(face(0).n,[0,1,0])<tol,'tray on its side');
+    if(display){
+      assert(face(1).n[2]>.999 && face(5).n[2]<-.999,'sign obscures opening');
+      assert(angle(face(5),face(3))<.001 && angle(face(5),face(7))>179.999,'open sign');
+      assert(Math.abs(angle(face(1),face(4))-180)<.001,'front lining');
+    }else{
+      for(const k of [0,1]){
+        const x=i=>face(i).poly[0][0];
+        assert((x(13+k)-x(7+3*k))*(x(13+k)-x(9+3*k))<0,'outer ear outside pocket');
+        assert(parts[13+k].some(f=>f.poly.some(v=>v[2]<p[2].hinge[1]-m.rig.trayCenter-35*s)),'short insertion');
+      }
+      const y=p[4].hinge[1];
+      assert(Math.abs(point(face(3),m.w/2,y)[1]-m.rig.trayCenter+51*s)<tol,'lid clearance');
+    }
+  }
+}
+
 function checkMicroFlaps(m){
   const {panels:p,s}=m.rig,tol=.0001*s;
   const safety=m.title==='微坑安全扣盒',hanger=m.title==='微坑吊口挂盒';
@@ -863,13 +924,15 @@ for(const s of styles){
   const tray=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒'].includes(id);
   const endTuck=['160031','110090','102010','10201102','10263002'].includes(id);
   const micro=['微坑手提礼箱','微坑吊口挂盒','微坑安全扣盒'].includes(m.title);
+  const slottedTray=['微坑飞机盒（外插）','微坑立牌展示盒'].includes(m.title);
   const postOrCoffee=id==='156410' || id==='128130';
-  if(postOrCoffee || micro || endTuck || tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  if(slottedTray || postOrCoffee || micro || endTuck || tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
       if(postOrCoffee)checkPostAndCoffee(model,id==='128130');
+      else if(slottedTray)checkSlottedTray(model);
       else if(micro)checkMicroFlaps(model);
       else if(endTuck)checkEndTucks(model,id==='10263002');
       else if(tray)checkTrayClearance(model,id);

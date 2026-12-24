@@ -87,12 +87,48 @@ const drawers=['362010','603651','362011','36201103','36201104','36021001'];
 const jackets=['128130','156410','161012','16101202','16101203','16101204','603950','卡纸抽屉盒',
   '362080','362081','36208001','360110','36011001','361010','361011','36101102','36101105','366012','36601204','36601205'];
 const endTucks=['160031','110090','102010','10201102','10263002'];
-const micro=['微坑手提礼箱','微坑吊口挂盒','微坑安全扣盒'];
+const trays=['微坑飞机盒（外插）','微坑立牌展示盒'];
+const micro=[...trays,'微坑手提礼箱','微坑吊口挂盒','微坑安全扣盒'];
 const adjusted=[...micro,...endTucks,...jackets,...collars,...drawers,'12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
   '微坑扣底盒','微坑自动锁底盒',...tucks,'卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
 // Probe the cut edges of the actual moving polygons, not just the
 // panel bounds. UV and hinge constraints are checked in rigs.cjs.
+function checkTraySlots(m){
+  const display=m.title==='微坑立牌展示盒',s=m.rig.s;
+  const ids=display?[13,14,4]:[9,12];
+  for(const id of ids){
+    const {align,end}=m.rig.panels[id].feet;
+    const k=id===4?2:0,normal=[+(k===0),0,+(k===2)],ray=[normal[2],0,normal[0]];
+    let started=false,angled=false;
+    for(let j=0;j<=80;j++){
+      const parts=group(m,align+(end-align)*j/80),floor=parts.find(q=>q.i===0);
+      const toes=parts.filter(q=>q.i===id),tip=toes.at(-1);
+      assert(Math.abs(floor.n[1]-1)<1e-6,'floor not horizontal');
+      assert(toes.slice(0,-1).every(q=>q.hi[1]<floor.o[1]),'liner touched the floor');
+      const spans=section(tip,floor,ray);
+      if(!spans){
+        assert(!started && tip.hi[1]<=floor.o[1]+1e-6,'withdrawn tab');
+        continue;
+      }
+      started=true;
+      if(Math.abs(tip.n[1])>.02)angled=true;
+      assert.equal(spans.length,2,'missing tab');
+      // The slot walls are rounded. Probe the material on either side
+      // at the actual crossing of each toe edge with the floor.
+      for(const [i,[l,h]] of spans.entries())for(const v of [l,h]){
+        const x=(dot(tip.n,tip.o)-floor.o[1]*tip.n[1]-v*tip.n[2-k])/tip.n[k];
+        const edges=section(floor,{n:normal,o:normal.map(n=>n*x)},ray);
+        assert.equal(edges?.length,3,'missed a slot');
+        assert(l>edges[i][1] && h<edges[i+1][0],'clipped a rounded end');
+      }
+    }
+    assert(started && angled,'no angled entry '+id);
+    const final=group(m,1).filter(q=>q.i===id).at(-1);
+    assert(Math.abs(final.n[1])<1e-5 && final.hi[1]>m.rig.trayCenter+s,'tab did not spring upright');
+  }
+}
 function checkOpenings(m){
+  if(trays.includes(m.title))return checkTraySlots(m);
   const {s}=m.rig;
   const axis=k=>[0,1,2].map(i=>+(i===k));
   const slice=(q,k,v,j)=>section(q,{n:axis(k),o:axis(k).map(a=>a*v)},axis(j));
@@ -226,7 +262,7 @@ if(!process.argv[2]){
   fs.mkdirSync(dir,{recursive:true});
   fs.writeFileSync(path.join(dir,'折叠交叉复查.md'),[
     '# 扩展刀模折叠交叉复查','',
-    '共检查 '+rows.length+' 款原尺寸刀模、'+count+' 个姿态。优先检查 3 mm 列有进度的 '+large+' 款。0.5 mm 列共有 '+small+' 款，包含前一列命中的款式。','',
+    '共检查 '+rows.length+' 款原尺寸刀模、'+count+' 个姿态。3 mm 筛查命中 '+large+' 款，0.5 mm 筛查命中 '+small+' 款。另对 '+detailStyles+' 款做了 '+detailCount+' 次 0.1 mm 检查。','',
     '在工作台搜索名称或编号，拖至对应进度附近，从侧面和底面复核。折片号为程序内部编号，从 1 开始。表中列出首次较大范围交叉的一对折片，未触发时列出首次小范围交叉。','',
     '检查折面相交线和两侧的材料，探测间距用于筛查，不代表穿透深度。进度区间只合并相邻采样点。破折号表示本轮未检出。未评估共面叠层、纸厚、采样点之间的运动以及自定义开窗。240110 弹性插舌另做入孔测试。','',
     ...rows.filter(r=>r.warning).map(r=>'**需核对原刀模**　'+r.name+' 的两段压痕之间没有插口刀线。预览停在盖舌对位处，未测试穿扣。\n'),

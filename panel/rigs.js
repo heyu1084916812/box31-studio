@@ -112,6 +112,10 @@
       });
     }
     switch(key) {
+      case 'Box31-7fc84933': // 微坑飞机盒（外插）
+      case 'Box31-cd21af0b': // 微坑立牌展示盒
+        fitSlottedTray(rig,lines,key==='Box31-cd21af0b');
+        break;
       case 'Box31-f2934ab3': // 160031
         fitShoeBox(rig);
         break;
@@ -394,6 +398,143 @@
   function rankBlanks({groups,starts}){
     const lifts=starts.map(q=>q.lift).sort((a,b)=>a-b);
     groups.map((_,i)=>i).sort((a,b)=>groups[b][2]-groups[a][2]).forEach((i,n)=>starts[i].lift=lifts[n]);
+  }
+
+  // The two flat corrugated blanks have rounded reliefs and interrupted
+  // scores. Register the moving material with the score on the drawing,
+  // including the tapered returns. Only repartition the bound UV polygons.
+  function fitSlottedTray(rig,lines,display){
+    const {panels,sx,sy,s}=rig,Q=Math.PI/2;
+    const parents=display?[-1,0,1,0,2,3,5,6,7,0,9,0,11,10,12,3,3,9,11]
+      :[-1,0,0,1,3,3,3,0,7,8,0,10,11,4,4,1,1,2,2];
+    const scores=lines.filter(q=>q.type==='crease' && q.ps.length===2);
+    if(rig.groups.length || panels.length!==parents.length || Math.abs(sx-sy)>1e-5 ||
+       scores.length!==(display?24:22) || panels.some((q,i)=>q.parent!==parents[i] ||
+         q.moves.length || q.rigid?.length || (i && (q.hinge.length!==4 || q.track.length!==2))))return;
+    const ids=display?[21,1,0,2,3,4,5,6,15,7,18,11,8,12,10,14,9,13]
+      :[1,0,12,17,15,16,2,18,19,5,20,21,13,14,10,11,8,9];
+    const p=panels.map(q=>({...q}));
+    for(const [j,k] of ids.entries()){
+      const q=p[j+1],[[a],[b]]=scores[k].ps,d=sub(b,a),[x,y,dx,dy]=q.hinge;
+      const len=Math.hypot(...d);
+      if(!len || Math.abs(dot(d,[dx,dy]))<.999*len*Math.hypot(dx,dy) ||
+         Math.abs((a[0]-x)*d[1]-(a[1]-y)*d[0])>4*s*len)return;
+      q.hinge=dot(d,[dx,dy])<0?[...b,...mul(d,-1)]:[...a,...d];
+      q.track=q.track.map(([t,r])=>[t,Math.round(r/Q)*Q]);
+    }
+    const fold=(i,a,b,r=p[i].track[1][1])=>{p[i].track=[[a,0],[b,r]];};
+    const collect=(...ids)=>ids.flatMap(i=>p[i].fragments);
+    function between(polys,i,j){
+      const [left,rest]=splitAt(polys,0,p[i].hinge[0]);
+      const [middle,right]=splitAt(rest,0,p[j].hinge[0]);
+      p[i].fragments=left;p[j].fragments=right;
+      return middle;
+    }
+    if(display){
+      const [sign,back]=splitAt(collect(3,5,15,16),1,p[5].hinge[1]);
+      p[5].fragments=sign;
+      p[3].fragments=between(back,15,16);
+      [p[8].fragments,p[7].fragments]=splitAt(collect(7,8),1,p[8].hinge[1]);
+      for(const j of [0,1]){
+        const wall=9+2*j,lip=wall+1,liner=13+j,ear=17+j,side=j?-1:1;
+        const [pre,post]=splitAt(collect(wall,lip,liner,ear),1,p[ear].hinge[1]);
+        function outside(polys,i){
+          const [x,y,dx,dy]=p[i].hinge,n=unit([-dy*side,dx*side]);
+          return splitAlong(polys,n,dot(n,[x,y]));
+        }
+        const [outer,rest]=splitAlong(post,[side,0],side*p[lip].hinge[0]);
+        const [flap,corner]=splitAlong(rest,[side,0],side*p[wall].hinge[0]-1.5*s);
+        p[ear].fragments=flap;
+        const [returns,body]=outside(pre.concat(outer),lip);
+        p[wall].fragments=body.concat(corner);
+        [p[liner].fragments,p[lip].fragments]=outside(returns,liner);
+        // Tuck the inclined liner before closing the ear across its path.
+        // A slight inward turn of the rim clears the front liner at
+        // the rounded corner. Cancel it on the second score.
+        fold(wall,.14,.22);
+        fold(liner,.22,.29,side*(Q-.03));fold(lip,.29,.39,side*(Q+.03));
+        fold(ear,.45,.53);
+        const [,,dx,dy]=p[lip].hinge,a=2*Math.atan(dx/dy);
+        flexFeet(p[liner],[-side*Math.cos(a),side*Math.sin(a)],3.5*s,s,.29,.39,.45);
+      }
+      fold(3,0,.07);fold(15,.07,.14);fold(16,.07,.14);
+      fold(7,.53,.6);fold(6,.6,.71);
+      fold(1,.71,.78);
+      // The front rim rests on the ends of both sloping returns. Keep
+      // the full liner vertical, compensating the pitch at its own score.
+      const pitch=.11;
+      fold(4,.78,.85,-Q-pitch);fold(2,.85,.94,-Q+pitch);
+      flexFeet(p[4],[0,1],3.5*s,s,.85,.94,1);
+    }else{
+      const [apron,top]=splitAt(collect(1,3,4,5,6,13,14,15,16),1,p[4].hinge[1]);
+      const [lid,back]=splitAt(top,1,p[3].hinge[1]);
+      p[4].fragments=between(apron,13,14);
+      p[3].fragments=between(lid,5,6);
+      p[1].fragments=between(back,15,16);
+      const [base,lower]=splitAt(collect(0,2,7,10,17,18),1,p[2].hinge[1]);
+      const [end,front]=splitAt(lower,1,p[2].hinge[1]+2*s);
+      const [l,rest]=splitAt(end,0,p[15].hinge[0]);
+      const [center,r]=splitAt(rest,0,p[16].hinge[0]);
+      p[0].fragments=between(base.concat(l,r),7,10);
+      p[2].fragments=center.concat(between(front,17,18));
+      // Allow for the cut shoulders under the front of the lid. Feed the
+      // two outer ears from the open front, never through the top rim.
+      fold(1,0,.1);fold(2,0,.1,-Q);
+      for(const j of [0,1]){
+        fold(15+j,.1,.18);fold(17+j,.1,.18);
+        fold(7+j*3,.18,.28);fold(9+j*3,.28,.37);fold(8+j*3,.37,.49);
+        flexFeet(p[9+j*3],[j?1:-1,0],2.5*s,s,.37,.49,.55);
+        p[17+j].stack={start:.49,depth:-1};
+        fold(5+j,.55,.65);fold(13+j,.65,.79);
+      }
+      const rise=p[1].hinge[1]-p[3].hinge[1]-p[2].rect[3];
+      fold(3,.65,.83,Q-Math.asin(rise/(p[3].hinge[1]-p[4].hinge[1])));
+      fold(4,.83,1);
+    }
+    for(const q of p){
+      if(!q.fragments.length)return;
+      const poly=q.fragments.flat(),xs=poly.map(v=>v[0]),ys=poly.map(v=>v[1]);
+      const l=Math.min(...xs),a=Math.min(...ys);
+      q.rect=[l,a,Math.max(...xs)-l,Math.max(...ys)-a];
+    }
+    rig.panels=p;
+    rig.trayCenter=p[0].rect[1]+p[0].rect[3]/2;
+    rig.phases=display?[[.14,'立起背板'],[.22,'立起侧壁'],[.45,'卡入侧衬'],[.53,'收拢前耳'],
+      [.71,'折回立牌'],[.85,'折入前衬'],[1,'卡入前衬']]
+      :[[.18,'收拢前后耳'],[.28,'立起侧壁'],[.55,'卡入侧衬'],[.65,'折入盖翼'],[.83,'合上盒盖'],[1,'插入外耳']];
+  }
+
+  // Bow the lower part of a liner to lift both toes above the floor.
+  // Opposite bends cancel the lateral travel. A short S bend within the
+  // free tips moves them off the rounded slot edge, then they spring upright.
+  function flexFeet(panel,n,length,s,begin,align,end){
+    const base=Math.max(...panel.fragments.flat().map(v=>dot(v,n)))-length;
+    const bands=[];
+    let rest=panel.fragments;
+    for(const d of [-31.25,-26.25,-21.25,-16.25,-11.25,-6.25,-1.25,.18,.93]){
+      const pos=base+d*s,[polys,tail]=splitAlong(rest,n,pos);
+      bands.push({polys,pos});
+      rest=tail;
+    }
+    bands.push({polys:rest});
+    panel.feet={n,bands,begin,align,end};
+    panel.fragments=bands.flatMap(b=>b.polys);
+  }
+
+  function feedFeet({n,bands,begin,align,end},f,t,emit){
+    const press=ramp(t,begin,(begin+align)/2),release=ramp(t,align,end);
+    const bow=press*(1-release)*.69;
+    // The mailer's short feet pass the front ears during release.
+    const short=n[1]===0,pressure=short?bow*(1-release):0;
+    const angles=[bow/2,bow,bow/2,-bow/2,-bow,-bow/2+.28*pressure,0,-.48*press,-bow*(short ? .56 : .26)];
+    const dir=axis(f,n[1],-n[0]);
+    let frame=f,previous=0;
+    for(const [j,{polys,pos}] of bands.entries()){
+      emit(frame,polys,j);
+      if(pos===undefined)break;
+      frame=turn(frame,at(frame,mul(n,pos)),dir,angles[j]-previous);
+      previous=angles[j];
+    }
   }
 
   function fitShoeBox(rig){
@@ -1742,16 +1883,19 @@
 
   // Split convex UV fragments for animation only. Both halves keep the exact
   // intersection vertices. No path or score is added to the drawing.
-  function splitAt(polys,dim,value) {
+  function splitAlong(polys,n,value){
+    return splitAt(polys,null,value,n);
+  }
+  function splitAt(polys,dim,value,normal) {
     const low=[],high=[];
     for(const poly of polys){
-      let a=poly[poly.length-1],d=a[dim]-value;
+      let a=poly[poly.length-1],d=(normal?dot(a,normal):a[dim])-value;
       const l=[],r=[];
       for(const b of poly){
-        const e=b[dim]-value;
+        const e=(normal?dot(b,normal):b[dim])-value;
         if(d*e<0){
           const q=add(a,sub(b,a),d/(d-e));
-          q[dim]=value;
+          if(!normal)q[dim]=value;
           l.push(q);r.push(q);
         }
         if(e<=0)l.push(b);
@@ -1847,6 +1991,12 @@
       }
       return base;
     });
+    // Move the whole blank together. The drawing starts face up, then
+    // the open tray faces the product camera with its floor below it.
+    if(m.rig.trayCenter!==undefined){
+      const k=ramp(t,0,.36);
+      bases[0]=turn(rest,[m.w/2,m.rig.trayCenter,0],unit([0,1,1]),Math.PI*k*k*(3-2*k));
+    }
     t=ramp(t,setup,1);
     const ids=m.rig.automatic;
     let linked=null;
@@ -1945,6 +2095,7 @@
         }
         return;
       }
+      if(panel.feet && t>panel.feet.begin)return feedFeet(panel.feet,f,t,emit);
       if(panel.spring)return springLip(panel,f,t,emit);
       if(panel.stack && t>=panel.stack.start)return emit({...f,innerLayer:panel.stack.depth},panel.fragments);
       const tuck=panel.endTuck;
