@@ -112,6 +112,18 @@
       });
     }
     switch(key) {
+      case 'Box31-ddc3e369': // 16101202
+      case 'Box31-8e20f42f': // 16101203
+      case 'Box31-94609f8d': // 16101204
+      case 'Box31-310ffccf': // 161012
+        fitPastry(rig);
+        break;
+      case 'Box31-7aea332': // 卡纸抽屉盒
+        fitCardDrawer(rig);
+        break;
+      case 'Box31-eb2f6a7': // 603950
+        fitHandleCover(rig);
+        break;
       case 'Box31-5c5d03f1': // 362080
       case 'Box31-adb0f361': // 362081
       case 'Box31-5105ff93': // 36208001
@@ -354,6 +366,96 @@
   function rankBlanks({groups,starts}){
     const lifts=starts.map(q=>q.lift).sort((a,b)=>a-b);
     groups.map((_,i)=>i).sort((a,b)=>groups[b][2]-groups[a][2]).forEach((i,n)=>starts[i].lift=lifts[n]);
+  }
+
+  // The base and cap are separate blanks. Panel 28 is the cap's assembly
+  // pivot, not an extra score in the base. Fold the feet before the returns.
+  function fitPastry(rig){
+    const {panels:p,groups,sx,sy,s}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,2,1,1,0,6,7,6,6,0,11,12,0,14,15,28,17,18,19,18,18,25,25,17,25,26,0,28,29,17,31,32];
+    if(groups.length!==1 || p.length!==parents.length || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.g!==0 || q.rigid?.length ||
+         (i && (q.hinge.length!==4 || !q.track.length)) || q.moves.length!==(i===28?2:0)))return;
+    const lip=p[18].rect[3]-p[19].rect[3];
+    if(lip<=0 || p[28].moves[1][3]!==-1)return;
+    const base=groups[0].slice();
+    base[4]=Q;base[5]=Math.PI;
+    rig.groups=[base];
+    for(const q of p)q.track=q.track.map(([t,a])=>[t,Math.round(a/Q)*Q]);
+    for(const i of [3,8,20,27])p[i].track=[[.17,0],[.28,Q]];
+    // On the 80 mm tray, opposite returns sweep overlapping arcs.
+    p[2].track=[[4/7,0],[4.5/7,Math.PI]];
+    p[7].track=[[4.5/7,0],[5/7,Math.PI]];
+    p[28].moves=p[28].moves.map(move=>move.slice());
+    p[28].moves[1][2]-=lip/s;
+    for(const i of [4,5,9,10,21,22,23,24])p[i].stack={start:.428571,depth:1};
+    for(const i of [2,7,12,15,19,26,29,32])p[i].stack={start:p[i].track.slice(-1)[0][0],depth:-2};
+    for(const i of [3,8,20,27])p[i].stack={start:p[i-1].track.slice(-1)[0][0],depth:-1};
+    rig.phases=[[1/7,'折入侧耳'],[3/7,'立起盒壁'],[4/7,'折入短衬'],[5/7,'折入长衬'],[6/7,'翻转上盖'],[1,'套入上盖']];
+  }
+
+  function fitCardDrawer(rig){
+    const {panels:p,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,0,3,2,4,6,5,0,9,0,11,12,10,14,13,9,17,11,19,11,21,9,23,14,13,14,13,-1,29,29,31,32];
+    if(rig.groups.length || p.length!==parents.length || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.moves.length || (q.parent>=0 && !q.track.length)) ||
+       p[0].rigid?.length!==4 || ![9,11].every(i=>p[i].track.length===24))return;
+    // Split the spare sleeve width between the return's rounded shoulder
+    // and the sliding clearance. Keep the rim level and the liner vertical.
+    const [x,,width]=p[0].rect,left=p[30].hinge[0],right=p[31].hinge[0];
+    const shoulder=p[10].rect[2]-(p[5].rect[0]-x),room=(right-left-width)/2;
+    if(shoulder<=0 || shoulder>=room || room>=p[9].rect[2])return;
+    const tilt=Math.asin((shoulder+room)/2/p[9].rect[2]);
+    for(const q of p)q.track=q.track.map(([t,a])=>{
+      const exact=Math.round(a/Q)*Q;
+      return [t,Math.abs(a-exact)<1e-6?exact:a];
+    });
+    for(const i of [9,11]){
+      const sign=i===9?-1:1;
+      p[i].track=p[i].track.map(([t,a])=>[t,a*(Q-tilt)/Q]);
+      p[i+1].track=p[i+1].track.map(([t,a])=>[t,a?sign*(Q+tilt):0]);
+    }
+    p[0].rigid=p[0].rigid.map(row=>{
+      const move=row.slice();
+      if(move[8])move[8]=((left+right-width)/2-x)/sx;
+      return move;
+    });
+    for(const i of [17,19,21,23])p[i].stack={start:.285714,depth:1};
+    for(const i of [18,20,22,24])p[i].stack={start:.285714,depth:-2};
+    for(const i of [26,28])p[i].stack={start:.446429,depth:-1};
+    p[30].stack={start:.142857,depth:1};
+    rig.phases=[[1/7,'围合外套'],[2/7,'立起抽屉'],[.446429,'折入短衬'],[5/7,'折入长衬'],[6/7,'对齐套口'],[1,'推入抽屉']];
+  }
+
+  // The cover is shorter than the inner tray. Roll the flexible front
+  // flap over the front wall, retaining its full developed length.
+  function fitHandleCover(rig){
+    const {panels:p,groups,sx,sy,s}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,1,0,0,0,-1,7,8,9];
+    if(groups.length!==2 || p.length!==parents.length || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.g!==(i<7?0:1) || q.rigid?.length || q.moves.length ||
+         (q.parent>=0 && (q.hinge.length!==4 || q.track.length!==2))))return;
+    const h=i=>p[i].rect[3],clear=.25*s,radius=3.5*s;
+    const rise=h(10)-h(8)-(Q-1)*radius+clear;
+    if(rise<=0 || rise>=h(9) || h(0)-h(9)+clear>=radius)return;
+    const slope=Math.asin(rise/h(9));
+    const g=rig.groups=groups.map(row=>{const copy=row.slice();copy[4]=-Q;return copy;});
+    g[0][2]=g[1][2]+clear/sy;
+    g[0][3]=g[1][3]+(p[0].rect[1]-p[7].rect[1]-clear)/s;
+    for(const q of p)q.track=q.track.map(([t,a])=>[t,Math.sign(a)*Q]);
+    p[9].track[1][1]=Q-slope;
+    const count=12,step=(Q+slope)/count;
+    p[10].track[1][1]=step/2;
+    const roll=p[10].roll=[];
+    let rest=p[10].fragments;
+    for(let i=1;i<=count;i++){
+      const y=p[10].hinge[1]-i*radius*step;
+      const [low,high]=splitAt(rest,1,y);
+      roll.push({polys:high,y,angle:i===count?step/2:step});
+      rest=low;
+    }
+    roll.push({polys:rest});
+    rig.phases=[[.49,'立起侧壁'],[.7,'围合内托'],[.91,'合上翻盖'],[1,'包合前盖']];
   }
 
   // Flatten the first return before turning the adjacent margin. The
@@ -1403,6 +1505,15 @@
       if(panel.margin){
         const edge=margins[i];
         emit(edge,panel.margin.polys,f===edge?0:1);
+      }
+      if(panel.roll){
+        const bend=ramp(t,panel.track[0][0],panel.track[1][0]);
+        let part=f;
+        for(const [j,band] of panel.roll.entries()){
+          emit(part,band.polys,bend?j:0);
+          if(band.angle)part=turn(part,at(part,[0,band.y]),f.u,band.angle*bend);
+        }
+        return;
       }
       if(panel.bands){
         const bow=ramp(t,5/9,.62)*(1-ramp(t,.64,6/9));

@@ -572,6 +572,70 @@ function checkDoorsAndPeak(m,id){
   }
 }
 
+function checkTrayClearance(m,id){
+  const {panels:p,s}=m.rig,tol=1e-4*s;
+  const handle=id==='603950',card=id==='卡纸抽屉盒';
+  for(let step=0;step<=100;step++){
+    const parts=p.map(()=>[]);
+    for(const f of B.rigPieces(m,step/100))parts[f.rigFace].push(f);
+    const range=(i,k)=>{
+      const v=parts[i].flatMap(f=>f.poly.map(q=>q[k]));
+      return [Math.min(...v),Math.max(...v)];
+    };
+    for(const [i,q] of p.entries()){
+      assert(parts[i].length,'missing panel '+i);
+      if(q.parent<0 || (!card && !handle && i===28))continue;
+      const [x,y]=q.hinge;
+      assert(dist(point(parts[i][0],x,y),point(parts[q.parent][0],x,y))<tol,'detached panel '+i);
+    }
+    if(handle){
+      const seen=new Map(),bands=parts[10];
+      const original=p[10].fragments.reduce((a,q)=>a+area(q),0);
+      assert(Math.abs(bands.reduce((a,q)=>a+area(q.uv),0)-original)<tol*s);
+      for(const {uv,poly} of bands)for(const [j,v] of uv.entries()){
+        const k=(j+1)%uv.length,key=v.join(',');
+        if(seen.has(key))assert(dist(poly[j],seen.get(key))<tol,'broken front edge');
+        seen.set(key,poly[j]);
+        assert(Math.abs(dist(poly[j],poly[k])-dist(v,uv[k]))<tol,'stretched front edge');
+      }
+      if(step===100){
+        assert(Math.abs(range(8,2)[0]-range(5,2)[1]-.25*s)<tol,'spine clearance');
+        assert(range(9,1)[1]<range(5,1)[0] && range(9,1)[0]<range(6,1)[0]);
+        assert(Math.abs(angle(bands.at(-1),parts[7][0])-90)<.001);
+        const gap=range(7,1)[0]-range(10,1)[1];
+        assert(gap>0 && gap<.5*s && range(10,2)[0]<range(6,2)[0],'front not wrapped');
+      }
+    }else if(card){
+      if(step>=45){
+        for(const i of [10,12])assert(Math.abs(angle(parts[i][0],parts[0][0])-180)<.001);
+        for(const i of [5,6]){
+          assert(range(i,0)[0]>range(10,0)[1] && range(i,0)[1]<range(12,0)[0],'blocked shoulder');
+        }
+      }
+      if(step>=86){
+        const l=range(9,0)[0]-range(33,0)[1],r=range(31,0)[0]-range(11,0)[1];
+        assert(l>0 && Math.abs(l-r)<tol,'off-centre drawer');
+        assert(range(2,2)[0]>range(32,2)[1] && range(0,2)[1]<range(29,2)[0]);
+      }
+    }else{
+      if(step>=75){
+        for(const i of [2,7,12,15,19,26,29,32])
+          assert(Math.abs(angle(parts[i][0],parts[p[i].parent][0])-180)<.001);
+      }
+      if(step>=88){
+        for(const k of [0,2]){
+          const [l,r]=range(0,k),[u,v]=range(17,k);
+          assert(Math.abs(l-u-2.5*s)<tol && Math.abs(v-r-2.5*s)<tol,'off-centre cap');
+        }
+        for(const i of [20,27,30,33]){
+          const gap=range(1,1)[0]-range(i,1)[1];
+          assert(gap>=-tol && (step<100 || gap<tol),'cap seating');
+        }
+      }
+    }
+  }
+}
+
 const collarGaps={360180:11.55,36018003:.15,36018004:11.55,36018005:.15,36018006:.6};
 let frames=0,panels=0;
 for(const s of styles){
@@ -587,12 +651,14 @@ for(const s of styles){
   const book=['361010','361011','36101102','36101105'].includes(id);
   const lid=['366012','36601204','36601205'].includes(id);
   const paired=['362080','362081','36208001','360110','36011001'].includes(id);
-  if(paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const tray=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒'].includes(id);
+  if(tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(paired)checkDoorsAndPeak(model,id);
+      if(tray)checkTrayClearance(model,id);
+      else if(paired)checkDoorsAndPeak(model,id);
       else if(book || lid)checkGiftCover(model,book);
       else if(collarGap)checkCorners(model,[8,15,29,36,46,52].map(i=>[i,i+1]),false,collarGap);
       else if(fitted)checkFittedDrawer(model,id==='362010');
