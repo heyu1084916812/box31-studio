@@ -662,7 +662,10 @@ const { pathToFileURL } = require('url');
     await page.fill('#opt-gsbg','6.5');
     await page.click('#basicGroup summary');
     assert.equal(await page.innerText('#manualCount'),'手动 3 项');
+    const toggleY=()=>page.locator('#manualToggle').evaluate(el=>el.getBoundingClientRect().top);
+    const beforeReview=await toggleY();
     await page.click('#manualToggle');
+    assert(Math.abs(await toggleY()-beforeReview)<2,'opening a visible comparison moved the form');
     const restore=key=>page.locator('#manualRows [data-restore="'+key+'"]');
     assert.equal(await restore('zkkd2').innerText(),'15 mm');
     assert.equal(await restore('gsbg').innerText(),'10 mm');
@@ -700,6 +703,35 @@ const { pathToFileURL } = require('url');
     assert(await page.isHidden('#manualReview'));
     assert.equal(await page.inputValue('#opt-gsbg'),'10');
     console.log('Individual sizing recommendations, undo, dependent values and cross-template retention OK');
+
+    // Dock a wide panel mid-edit, then open a two-row part selector at the bottom edge.
+    await choose(2,2);
+    await page.click('#basicGroup summary');
+    await page.focus('#opt-gsgd');
+    await page.setViewportSize({width:310,height:480});
+    await wait();
+    const inPanel=selector=>page.locator(selector).evaluate(el=>{
+      const b=(el.closest('label') || el).getBoundingClientRect();
+      return b.height>0 && b.top>=document.querySelector('#sectionLinks').getBoundingClientRect().bottom &&
+        b.bottom<=document.querySelector('aside').getBoundingClientRect().bottom;
+    });
+    assert.equal(await focused(),'opt-gsgd');
+    assert(await inPanel('#opt-gsgd'),'docking hid the current input or its label');
+    const nearBottom=selector=>page.locator(selector).evaluate(el=>{
+      const panel=el.closest('aside');
+      panel.scrollTop+=el.getBoundingClientRect().bottom-panel.getBoundingClientRect().bottom+12;
+    });
+    await nearBottom('#extra summary');
+    await page.click('#extra summary');
+    await page.waitForFunction(()=>document.querySelector('#opt-zsjg').getBoundingClientRect().bottom<=innerHeight);
+    for(const selector of ['#extra summary','#paramParts','#opt-zsjg'])assert(await inPanel(selector),selector);
+    await nearBottom('#paramParts');
+    await page.click('#paramParts [data-part="扣底"]');
+    assert(await inPanel('#paramParts') && await inPanel('#opt-tssl'),'switching parts left fields below the fold');
+    await page.locator('#extra summary').press('Shift+Tab');
+    assert.equal(await focused(),'opt-gsbg');
+    assert(await inPanel('#opt-gsbg'),'sticky shortcuts covered the field label');
+    console.log('Docked resize, part switching and keyboard navigation OK');
     assert(!errors.length);
     console.log('Browser OK');
   } finally {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.18</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.19</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="styles/controls.css">
 <link rel="stylesheet" href="styles/workspace.css">
@@ -157,7 +157,7 @@
     <div id="finishLayers" aria-label="工艺图层"></div>
     <div class="row finishActions" id="finishActions" hidden><button class="text" id="raiseFinish">上移</button><button class="text" id="lowerFinish">下移</button><button class="text" id="deleteFinish">删除本层</button><button class="text" id="plateSave" hidden>导出本层黑版</button></div>
   </section>
-  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.18</span></div>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.19</span></div>
  </aside>
  <div class="workspace">
  <div id="alert" role="alert" hidden></div>
@@ -173,9 +173,10 @@
  </div>
  <div id="playbar"><button id="play" data-icon="play" title="播放折叠"></button><button id="unfold" class="edge">展开</button><input id="progress" aria-label="折叠进度" type="range" min="0" max="100" step="0.1" value="100"><button id="closeBox" class="edge">成盒</button><output id="percent">100%</output></div>
  <footer><span id="hostStatus">本地预览</span><span id="metrics"></span><span id="precision"></span></footer>
+ <div id="toast" role="status" hidden></div>
  </div>
 </main>
-<div id="toast" role="status" hidden></div><div id="droplayer" hidden>松开以替换图稿</div>
+<div id="droplayer" hidden>松开以替换图稿</div>
 <script type="application/json" id="referenceData"></script><script type="application/json" id="rigData"></script>
 <dialog id="paramFinder" aria-labelledby="finderTitle">
  <div class="row">

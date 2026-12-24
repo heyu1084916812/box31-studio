@@ -120,6 +120,14 @@ window.Box31.ui.fields = function (app) {
       '已避让插锁。舌宽决定缺口深度，舌高决定横向位置。');
     app.parameters.updateSummaries();
   }
+  function syncEdit(input){
+    // The open comparison grows above this field on the first keystroke.
+    // A cancelled edit shrinks it on blur, when activeElement is already gone.
+    if($('manualReview').hidden || !input.closest('details'))return syncSizing();
+    const y=input.getBoundingClientRect().top;
+    syncSizing();
+    input.closest('aside').scrollTop+=input.getBoundingClientRect().top-y;
+  }
   $('autoSize').onchange=()=>{
     const next={...session.params,autoSize:$('autoSize').checked};
     app.history.applyParameters(B.sizeToFit(next));
@@ -194,7 +202,7 @@ window.Box31.ui.fields = function (app) {
         }
         if (source === session.params) {
           B.sizeToFit(B.changeValue(session.params, key, val),key);
-          syncSizing();
+          syncEdit(el);
           if (B.currentStyle(session.params).sheet && session.params.keepRatio) {
             for (const other of ['sheetWidth','sheetHeight'])
               if (key!==other && $('opt-'+other)) $('opt-'+other).value=session.params[other];
@@ -216,7 +224,7 @@ window.Box31.ui.fields = function (app) {
               for(const input of $('sizes').querySelectorAll('[id^="opt-"]'))
                 input.value=source[input.id.slice(4)];
               syncStockFields();
-              syncSizing();
+              syncEdit(el);
             }
           }
           el.value = source[key];

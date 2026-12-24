@@ -31,7 +31,7 @@ window.Box31.ui.parameters = function (app) {
     showReview(review.hidden);
     if(!review.hidden){
       updateSummaries();
-      toggle.scrollIntoView({block:'start'});
+      app.sidebar.reveal(toggle, rows.firstElementChild || toggle);
     }
   };
   function restore(key,name){
@@ -40,7 +40,8 @@ window.Box31.ui.parameters = function (app) {
     app.history.applyParameters(next);
     app.notice(name+'已恢复随尺寸推荐。');
     // Return to a stable control. Never place focus on another reset action.
-    (toggle.hidden?$('autoSize'):toggle).focus();
+    (toggle.hidden?$('autoSize'):toggle).focus({preventScroll:true});
+    app.sidebar.reveal($('sizing'),rows.firstElementChild || $('sizing'));
   }
   function updateReview(manual){
     toggle.hidden=!manual.length;
@@ -140,7 +141,10 @@ window.Box31.ui.parameters = function (app) {
       button.textContent=name || '全部';
       button.dataset.part=name;
       button.title=title;
-      button.onclick=()=>choosePart(name);
+      button.onclick=()=>{
+        choosePart(name);
+        app.sidebar.revealGroup($('extra'),bar);
+      };
       bar.append(button);
     }
     for(const group of groups)add(group.dataset.part,group.querySelector('strong').textContent);
@@ -156,7 +160,7 @@ window.Box31.ui.parameters = function (app) {
     const details=input.closest('details');
     if(details)details.open=true;
     input.focus({preventScroll:true});
-    input.scrollIntoView({block:'nearest'});
+    app.sidebar.reveal(input.closest('label') || input);
     if(input.type==='number' || input.type==='text')input.select();
     return input;
   }

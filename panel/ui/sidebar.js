@@ -18,6 +18,26 @@ window.Box31.ui.sidebar = function (app) {
     sectionTarget={button:b,scroll:sidebar.scrollTop};
     markSection();
   };
+  // Scroll just the inspector. Allow for the sticky shortcuts and focus ring.
+  function reveal(first, last=first) {
+    const top=$('sectionLinks').getBoundingClientRect().bottom+3;
+    const bottom=sidebar.getBoundingClientRect().bottom-4;
+    const start=first.getBoundingClientRect().top, end=last.getBoundingClientRect().bottom;
+    if (end>bottom) sidebar.scrollTop+=Math.ceil(end-bottom);
+    else if (start<top && end-start<=bottom-top) sidebar.scrollTop+=Math.floor(start-top);
+  }
+  function revealGroup(group, start) {
+    const controls=Array.from(group.querySelectorAll('input, select, button:not([data-part])'));
+    const field=controls.find(el=>el.getClientRects().length);
+    reveal(start, field || start);
+  }
+  for (const group of all('aside details')) {
+    const summary=group.querySelector('summary');
+    group.addEventListener('toggle',()=>{
+      // Search and drawing shortcuts open the group and focus their own target.
+      if (group.open && document.activeElement===summary) revealGroup(group,summary);
+    });
+  }
   sidebar.addEventListener('focusin', e=>{
     if (e.target.closest('section')) {
       sectionTarget={button:shortcuts.slice().reverse().find(b=>$(b.dataset.section).contains(e.target))||shortcuts[0],
@@ -42,7 +62,13 @@ window.Box31.ui.sidebar = function (app) {
     } else sidebar.scrollTop = scroll;
     markSection();
   }
-  new ResizeObserver(markSection).observe(sidebar);
+  new ResizeObserver(()=>{
+    const active=document.activeElement;
+    if (active.matches('#sizes input, #sizes select') && active.getClientRects().length) {
+      reveal(active.closest('label') || active);
+    }
+    markSection();
+  }).observe(sidebar);
   function openSection(name) {
     shortcuts.find(b => b.dataset.section === name)?.click();
   }
@@ -135,6 +161,8 @@ window.Box31.ui.sidebar = function (app) {
   });
   return {
     openSection,
+    reveal,
+    revealGroup,
     rebuildSidebar,
   };
 };

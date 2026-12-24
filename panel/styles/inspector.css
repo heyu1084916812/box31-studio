@@ -145,6 +145,8 @@ aside .support { margin-top: auto; }
 }
 #dims input[type=number].plateDimension { font-size:14px; }
 #dims input[type=number]::-webkit-inner-spin-button { appearance:none; }
+/* Keep the label above a field visible when tabbing backwards. */
+#sizes .fields input, #sizes .fields select { scroll-margin-top:20px; }
 #sizes input[type=number]:focus { border-color:var(--blue); }
 aside input[type=number].invalid, #sizes input[type=number].invalid { border-color:#bf3838; }
 #sizes #gaugeField label, #sizes #structure label, #opening .inlineChoice {
@@ -291,6 +293,14 @@ aside details[open] summary i { transform:none; }
 #extra[open] summary i { margin-left:auto; }
 #extra[open] .manual + i { margin-left:0; }
 #extra .paramGroup.filtered + .paramGroup { margin-top:0; }
+/* Leave room for a two-row part selector and the first field at 310 × 480. */
+@media (max-width:650px) and (max-height:680px) {
+  #extra summary { min-height:32px; }
+  #paramParts { margin:0 0 5px; padding:2px; gap:2px; }
+  #paramParts button { min-height:26px; }
+  #dust .row { min-height:18px; }
+  #sizes #extra .fields { margin-top:4px; }
+}
 #paramFinder {
   padding:16px;
   margin-block:max(12px,calc(50vh - min(160px,22.5vh) - 80px)) auto;

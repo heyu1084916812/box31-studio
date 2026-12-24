@@ -919,6 +919,28 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       return b.top>=document.querySelector('#sectionLinks').getBoundingClientRect().bottom &&
         b.bottom<=innerHeight && e.scrollWidth<=e.clientWidth;
     }));
+    // Keep the comparison open while editing the fields below it. The
+    // added row must not move the active input, even on a cancelled edit.
+    await host.locator('#basicGroup summary').press('Enter');
+    const tongue=host.locator('#opt-gsgd');
+    await host.waitForFunction(()=>{
+      const rect=document.querySelector('#opt-gsgd').getBoundingClientRect();
+      return rect.height && rect.bottom<=innerHeight;
+    });
+    await tongue.focus();
+    const tongueY=()=>tongue.evaluate(el=>el.getBoundingClientRect().top);
+    const initialY=await tongueY(), initialValue=await tongue.inputValue();
+    await tongue.fill('19');
+    assert.equal(await host.locator('#manualRows > div').count(),2);
+    assert(Math.abs(await tongueY()-initialY)<2,'adding a manual value moved the input');
+    await tongue.fill('');
+    await tongue.press('Enter');
+    assert.equal(await tongue.inputValue(),initialValue);
+    assert.equal(await host.locator('#manualRows > div').count(),1);
+    assert(Math.abs(await tongueY()-initialY)<2,'cancelling an edit moved the input');
+    assert(await host.locator('#toast').evaluate(el=>!el.hidden &&
+      el.getBoundingClientRect().bottom<=document.querySelector('aside').getBoundingClientRect().top));
+    await host.click('#basicGroup summary');
     await host.click('#manualRows [data-restore="zsjg"]');
     assert.equal(await host.inputValue('#opt-zsjg'),'0');
     assert(await host.isHidden('#manualToggle'));

@@ -222,6 +222,7 @@ footer {
   color: #913e0b;
 }
 #toast {
+  pointer-events: none;
   bottom: 42px;
   color: white;
   background: #212b3c;
