@@ -56,7 +56,8 @@ window.Box31.ui.validation = function (app) {
       $(id).disabled = !ready;
     const flatOnly=!!session.model?.flatPlate;
     $('playbar').hidden=flatOnly;
-    $('closeBox').textContent=session.model?.plate?.rig?.[4]===2||session.model?.pillow?'预折':session.model?.bandForm==='loose'?'分件':'成盒';
+    $('closeBox').textContent=session.model?.rig?.stopReason?'对位'
+      :session.model?.plate?.rig?.[4]===2||session.model?.pillow?'预折':session.model?.bandForm==='loose'?'分件':'成盒';
     if (flatOnly) $('play').disabled=true;
     $('modelHeading').textContent=flatOnly?'展开材质预览':'折叠预览';
     $('shotLabel').textContent=flatOnly?'展开材质':'当前折叠视图';

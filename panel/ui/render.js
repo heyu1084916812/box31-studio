@@ -45,6 +45,7 @@ window.Box31.ui.render = function (app) {
               : model.flatPlate
               ? '原展开 '+source+' mm。按整版缩放，含孔位和粘口。未配置装配顺序，可旋转查看展开材质。'
               : model.bandForm==='loose'?'盖面与围条周长不符，仅展示分件卷合，请核实刀线。'
+              : model.rig?.stopReason?'前沿两段压痕之间没有插口刀线。预览停在盖舌对位处，生产前请核对原图。'
               : model.plate.rig?.[4]===2 && / 11203[01]$/.test(model.title)?'底部已合拢，心形盖片停在穿扣前。请用实样确认穿扣方法。'
               : model.plate.rig?.[4]===2?'按原刀线预折，未模拟粘合或完整装配。生产前请打样。'
               : model.rig?.bottomMotion?'原尺寸 '+source+' mm · '+model.rig.bottomMotion.join('%–')+'% 底舌弯曲后回落。点「查看锁底」斜看盒底，生产前请打样。'

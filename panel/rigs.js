@@ -112,6 +112,12 @@
       });
     }
     switch(key) {
+      case 'Box31-a35e74aa': // 128130
+        fitCoffeeSleeve(rig);
+        break;
+      case 'Box31-9bad5d39': // 156410
+        fitPostBox(rig,lines);
+        break;
       case 'Box31-ef849a78': // 微坑吊口挂盒
         fitHanger(rig);
         break;
@@ -385,6 +391,94 @@
   function rankBlanks({groups,starts}){
     const lifts=starts.map(q=>q.lift).sort((a,b)=>a-b);
     groups.map((_,i)=>i).sort((a,b)=>groups[b][2]-groups[a][2]).forEach((i,n)=>starts[i].lift=lifts[n]);
+  }
+
+  function fitCoffeeSleeve(rig){
+    const {panels:p,groups,s,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[1,2,7,2,8,2,11,-1,7,8,9,7,11,12,12,12,15,15,7,18,19,18,8,18,11,27,25,28,7,28];
+    if(p.length!==parents.length || groups.length!==1 || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.g!==0 || q.moves.length!==(i===28?4:0) ||
+         q.rigid?.length || (i!==7 && (q.hinge.length!==4 || !q.track.length))))return;
+    const h=i=>p[i].rect[3],clear=(h(27)-h(15))/2;
+    if(clear<=0 || h(15)<h(11) || !p[28].moves[0][6] || p[28].moves[1][5]!==1)return;
+    const base=groups[0].slice();
+    base[4]=-Q;
+    rig.groups=[base];
+    for(const q of p)q.track=q.track.map(([t,a])=>[t,Math.abs(a/Q-Math.round(a/Q))<.03?Math.round(a/Q)*Q:a]);
+    for(const i of [2,8,11,18])p[i].track=[[0,0],[.1,Q]];
+    for(const i of [3,4,5,6,21,22,23,24]){
+      // Both triangles meet on the 45-degree score while the walls
+      // rise. Once vertical the pair swings together against the wall.
+      p[i].gusset=true;
+      p[i].track=[[.1,1.5*Q],[1/7,i%2?Q:Math.PI]];
+      p[i].stack={start:.1,depth:i%2?2:-1};
+    }
+    for(const i of [1,19])p[i].stack={start:.285714,depth:-1};
+    p[9].stack={start:.428571,depth:-3};
+    p[10].stack={start:.428571,depth:-1};
+    for(const i of [13,14,16,17])p[i].stack={start:.571429,depth:-1};
+    p[26].stack={start:.285714,depth:1};
+    // Panel 28 starts on the floor plane. Lift the sleeve while it
+    // is still beside the tray, before either of the two sliding moves.
+    p[28].moves=p[28].moves.map(move=>move.slice());
+    p[28].moves[0][2]=-Math.PI;
+    p[28].moves[1][2]=-(h(11)+clear)/s;
+    rig.phases=[[1/7,'立起盒壁'],[2/7,'围合外套'],[3/7,'折入内衬'],[4/7,'折入包边'],[6/7,'合上翻盖'],[1,'推入外套']];
+  }
+
+  function fitPostBox(rig,lines){
+    const {panels:p,groups,sx,sy,s}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,2,0,4,5,0,7,7,7,10,10,10,0,14,14,14,17];
+    if(p.length!==parents.length || groups.length!==1 || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.g!==0 || q.moves.length || q.rigid?.length ||
+         (i && (q.hinge.length!==4 || q.track.length<2))))return;
+    const [x,y,dx]=p[17].hinge,edge=x+dx,other=x-p[17].rect[2]-dx;
+    const matches=(v,w)=>Math.abs(v-w)<.001*s;
+    const scores=lines.filter(q=>q.type==='crease' && q.ps.length===2 && q.ps.every(a=>matches(a[0][1],y)));
+    if(!scores.some(q=>q.ps.some(a=>matches(a[0][0],edge))) ||
+       !scores.some(q=>q.ps.some(a=>matches(a[0][0],other))))return;
+    // The source has a gap between the two scores but continuous paper
+    // across it. Never manufacture a slit in the preview or the output.
+    const center=(edge+other)/2;
+    if(lines.some(q=>q.type==='cut' && q.ps.some((a,i)=>{
+      if(!i)return false;
+      const [u,v]=q.ps[i-1][0],[r,w]=a[0];
+      return (u-center)*(r-center)<=0 && Math.min(v,w)<=y+s && Math.max(v,w)>=y-s;
+    })))return;
+    const depth=p[14].hinge[1]-p[7].hinge[1],height=p[7].hinge[1]-p[10].hinge[1]-y+p[14].hinge[1];
+    const reach=p[10].hinge[1]-p[13].hinge[1],length=p[13].hinge[1]-p[13].rect[1];
+    if(reach<=0 || length<=0 || Math.hypot(depth-reach,height)>=length)return;
+    // Solve for the pose where the tip meets the intact front edge.
+    let lo=0,hi=Q;
+    for(let n=0;n<40;n++){
+      const a=(lo+hi)/2;
+      if(Math.hypot(depth-reach*Math.cos(a),height+reach*Math.sin(a))>length)hi=a;
+      else lo=a;
+    }
+    const pitch=Math.atan2(depth-reach*Math.cos(hi),height+reach*Math.sin(hi));
+    const base=groups[0].slice();
+    base[4]=-Q;base[6]=Math.PI;
+    rig.groups=[base];
+    const fold=(ids,a,b,angle=Q)=>{for(const i of ids)p[i].track=[[a,0],[b,angle]];};
+    fold([7,14],0,.14);
+    fold([8,9],.14,.22);
+    fold([15,16],.22,.29);
+    fold([1,4],.29,.36);
+    fold([3],.36,.41);fold([2],.41,.46);
+    fold([6],.46,.51);fold([5],.51,.56);
+    fold([18],.56,.61);fold([17],.61,.73);
+    // The two short projections at the foot of the front lining spring
+    // into the cut-outs only after the side returns have seated.
+    const tab=p[18],l=p[17].rect[0],r=l+p[17].rect[2];
+    const [left,rest]=splitAt(tab.fragments,0,l),[middle,right]=splitAt(rest,0,r);
+    const ears=[shoulderBands(left,0,l,-1,sx/5),shoulderBands(right,0,r,1,sx/5)];
+    tab.fragments=middle.concat(...ears.map(e=>e.bands.flat()));
+    tab.endTuck={ears,middle,begin:.56,ready:.6,stop:.73,end:.78,scale:.2};
+    fold([11,12],.78,.86);
+    fold([13],.78,.86,Q+hi-pitch);
+    fold([10],.86,1,Q-hi);
+    rig.phases=[[.14,'立起盒壁'],[.29,'折入侧耳'],[.56,'收拢侧衬'],[.78,'卡入前衬'],[.86,'预折上盖'],[1,'盖舌对位']];
+    rig.stopReason='待核插口 · 未穿扣';
   }
 
   function fitHanger(rig){
@@ -1714,6 +1808,10 @@
       if(wrap)f=turn(f,at(f,[0,wrap.top]),f.u,sample(wrap.track,t));
       if(h.length){
         let angle=linked?.[i] ?? sample(track,t);
+        if(panels[i].gusset && t<track[0][0]){
+          const rise=sample(panels[parent].track,t);
+          angle=2*Math.atan((1+Math.SQRT2)*Math.tan(rise/2));
+        }
         if(panels[i].catchRoot){
           const {frame,extra}=catchPose(f,panels[i].catchRoot,t);
           f=frame;
@@ -1793,7 +1891,7 @@
       if(panel.spring)return springLip(panel,f,t,emit);
       if(panel.stack && t>=panel.stack.start)return emit({...f,innerLayer:panel.stack.depth},panel.fragments);
       if(panel.endTuck && t>panel.endTuck.begin && t<panel.endTuck.end)
-        return curlShoulders(panel.endTuck,f,t,panel.endTuck.vertical?sy:sx,emit);
+        return curlShoulders(panel.endTuck,f,t,(panel.endTuck.vertical?sy:sx)*(panel.endTuck.scale||1),emit);
       if(panel.tuck && t>panel.tuck.begin && t<1)return curlShoulders(panel.tuck,f,t,sx,emit);
       if(panel.corner && linked && t>5/12 && t<.5){
         // At full deflection the free edge is level with its hinge.

@@ -84,7 +84,7 @@ const rows=[],problems=[];
 const tucks=['胶片自动锁底盒','胶片扣底盒','卡纸扣底盒','胶片管式组合盒','卡纸自动锁底盒'];
 const collars=['360180','36018003','36018004','36018005','36018006'];
 const drawers=['362010','603651','362011','36201103','36201104','36021001'];
-const jackets=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒',
+const jackets=['128130','156410','161012','16101202','16101203','16101204','603950','卡纸抽屉盒',
   '362080','362081','36208001','360110','36011001','361010','361011','36101102','36101105','366012','36601204','36601205'];
 const endTucks=['110090','102010','10201102','10263002'];
 const micro=['微坑手提礼箱','微坑吊口挂盒','微坑安全扣盒'];
@@ -214,7 +214,7 @@ for(const style of styles){
     }
     return spans.map(([a,b])=>a===b?fmt(a):fmt(a)+'–'+fmt(b)).join('、')||'—';
   }
-  rows.push({name:m.title,n,hits:hits.length,wide:wide.length,
+  rows.push({name:m.title,warning:m.rig.stopReason,n,hits:hits.length,wide:wide.length,
     text:'| '+[m.title,n,ranges(wide),ranges(hits),pair||'—'].join(' | ')+' |'});
 }
 const small=rows.filter(r=>r.hits).length,large=rows.filter(r=>r.wide).length;
@@ -229,6 +229,7 @@ if(!process.argv[2]){
     '共检查 '+rows.length+' 款原尺寸刀模、'+count+' 个姿态。优先检查 3 mm 列有进度的 '+large+' 款。0.5 mm 列共有 '+small+' 款，包含前一列命中的款式。','',
     '在工作台搜索名称或编号，拖至对应进度附近，从侧面和底面复核。折片号为程序内部编号，从 1 开始。表中列出首次较大范围交叉的一对折片，未触发时列出首次小范围交叉。','',
     '检查折面相交线和两侧的材料，探测间距用于筛查，不代表穿透深度。进度区间只合并相邻采样点。破折号表示本轮未检出。未评估共面叠层、纸厚、采样点之间的运动以及自定义开窗。240110 弹性插舌另做入孔测试。','',
+    ...rows.filter(r=>r.warning).map(r=>'**需核对原刀模**　'+r.name+' 的两段压痕之间没有插口刀线。预览停在盖舌对位处，未测试穿扣。\n'),
     '| 刀模 | 采样数 | 3 mm 筛查 | 0.5 mm 筛查 | 折片号示例 |',
     '| --- | ---: | --- | --- | --- |',
     ...rows.sort((a,b)=>b.wide/b.n-a.wide/a.n||b.hits/b.n-a.hits/a.n).map(r=>r.text),''

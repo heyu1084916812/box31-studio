@@ -573,6 +573,60 @@ function checkDoorsAndPeak(m,id){
   }
 }
 
+function checkPostAndCoffee(m,coffee){
+  const {panels:p,s,sx,sy}=m.rig,tol=.001*s;
+  if(!coffee){
+    assert(m.rig.stopReason);
+    const [x,y,dx]=p[17].hinge;
+    const center=x-p[17].rect[2]/2;
+    assert(Math.abs(2*(x+dx-center)-51.5*sx)<tol);
+    assert(!m.list.some(q=>q.type==='cut' && q.ps.some((b,i)=>{
+      if(!i)return false;
+      const [u,v]=q.ps[i-1][0],[r,w]=b[0];
+      return (u-center)*(r-center)<=0 && Math.min(v,w)<=y && Math.max(v,w)>=y;
+    })),'check original for updated slot');
+  }
+  for(let n=0;n<=160;n++){
+    const parts=p.map(()=>[]);
+    for(const f of B.rigPieces(m,n/160))parts[f.rigFace].push(f);
+    const face=i=>parts[i][0];
+    const extent=(i,k,max)=>Math[max?'max':'min'](...parts[i].flatMap(f=>f.poly.map(q=>q[k])));
+    if(coffee){
+      for(const i of [3,5,21,23]){
+        const [x,y]=i<20?[254,i===3?111.5:211.5]:[374,i===21?111.5:211.5];
+        for(const offset of [0,16.9706,33.234]){
+          const a=(x+(i<20?-offset:offset))*sx,b=(y+(i===3||i===21?-offset:offset))*sy;
+          assert(dist(point(face(i),a,b),point(face(i+1),a,b))<tol,'opened diagonal '+i);
+        }
+      }
+      if(n>=140){
+        const gap=.5*s;
+        assert(Math.abs(extent(12,1)-extent(28,1)-gap)<tol,'sleeve above lid');
+        assert(Math.abs(extent(25,1)-extent(15,1,true)-gap)<tol,'sleeve below rim');
+        assert(extent(29,2)<extent(11,2) && extent(27,2)>extent(15,2,true));
+        if(n===160)for(const high of [true,false])
+          assert(Math.abs(Math.abs(extent(25,0,high)-extent(12,0,high))-s)<tol,'sleeve off centre');
+      }
+    }else{
+      const seen=new Map();
+      const uvArea=parts[18].reduce((a,q)=>a+area(q.uv),0);
+      assert(Math.abs(uvArea-m.plate.rig[2][18][4].reduce((a,q)=>a+area(q),0)*sx*sy)<tol*s);
+      for(const {uv,poly} of parts[18])for(const [i,q] of uv.entries()){
+        const key=q.map(v=>v.toFixed(6)).join(','),j=(i+1)%uv.length;
+        if(seen.has(key))assert(dist(poly[i],seen.get(key))<tol,'broken front lining');
+        seen.set(key,poly[i]);
+        assert(Math.abs(dist(poly[i],poly[j])-dist(q,uv[j]))<tol,'distorted return');
+      }
+      if(n===160){
+        assert(extent(18,0)<extent(6,0) && extent(18,0,true)>extent(3,0,true));
+        assert(Math.abs(extent(13,1,true)-extent(17,1))<tol && Math.abs(extent(13,2,true)-extent(14,2))<tol);
+        assert(Math.abs(angle(face(10),face(7))-79.741)<.01,'cover must stop before insertion');
+        assert(parts[13].every(f=>f.poly.every(v=>v[1]<=extent(17,1)+tol)),'passed through uncut rim');
+      }
+    }
+  }
+}
+
 function checkMicroFlaps(m){
   const {panels:p,s}=m.rig,tol=.0001*s;
   const safety=m.title==='微坑安全扣盒',hanger=m.title==='微坑吊口挂盒';
@@ -783,12 +837,14 @@ for(const s of styles){
   const tray=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒'].includes(id);
   const endTuck=['110090','102010','10201102','10263002'].includes(id);
   const micro=['微坑手提礼箱','微坑吊口挂盒','微坑安全扣盒'].includes(m.title);
-  if(micro || endTuck || tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const postOrCoffee=id==='156410' || id==='128130';
+  if(postOrCoffee || micro || endTuck || tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(micro)checkMicroFlaps(model);
+      if(postOrCoffee)checkPostAndCoffee(model,id==='128130');
+      else if(micro)checkMicroFlaps(model);
       else if(endTuck)checkEndTucks(model,id==='10263002');
       else if(tray)checkTrayClearance(model,id);
       else if(paired)checkDoorsAndPeak(model,id);

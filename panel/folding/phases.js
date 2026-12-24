@@ -23,6 +23,7 @@
     if (m.rig) {
       const {steps,setup,phases}=m.rig;
       if(!t)return '展开';
+      if(t===1 && m.rig.stopReason)return m.rig.stopReason;
       if(t===1)return m.plate.rig[4]===2?'预折 · 尚未装配':'折叠示意';
       if(t<=setup)return '纸片定位';
       const progress=(t-setup)/(1-setup);
