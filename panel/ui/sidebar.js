@@ -3,6 +3,7 @@ window.Box31.ui.sidebar = function (app) {
   const { $, all } = app;
   const sidebar = document.querySelector('aside');
   const shortcuts = all('#sectionLinks [data-section]');
+  const back=$('paramBack');
   let sectionTarget;
   function markSection() {
     const edge = $('sectionLinks').getBoundingClientRect().bottom + 5;
@@ -12,7 +13,55 @@ window.Box31.ui.sidebar = function (app) {
       atEnd || $(b.dataset.section).getBoundingClientRect().top <= edge);
     for (const b of shortcuts) b.setAttribute('aria-current', b === (current || shortcuts[0]) ? 'location' : 'false');
   }
+  // A jump saves one view, never a parameter snapshot. Controls and review
+  // rows can be rebuilt while editing, so locate the anchor again by id.
+  function captureLocation(){
+    const top=$('sectionLinks').getBoundingClientRect().bottom;
+    const bottom=sidebar.getBoundingClientRect().bottom;
+    const link=shortcuts.find(b=>b.getAttribute('aria-current')==='location') || shortcuts[0];
+    const active=document.activeElement;
+    const trigger=active.matches('#editGauge, #manualRows [id^="manualEdit-"]') &&
+      active.getBoundingClientRect().bottom>top && active.getBoundingClientRect().top<bottom ? active : null;
+    const anchor=trigger || all('aside section, aside section :is(button,details,input,select)[id]').find(el=>{
+      // A collapsed details element may still report its children's old bounds.
+      if(el.matches('details:not([open]) *'))return false;
+      const rect=el.getBoundingClientRect();
+      return rect.height && rect.top>=top-1 && rect.top<bottom;
+    });
+    const manual=!!anchor?.closest('#manualRows');
+    const name=manual?'手动清单':anchor?.closest('[data-part]')?.dataset.part || link.textContent;
+    return {link, name, manual, focus:!!trigger, id:anchor?.id,
+      offset:anchor ? anchor.getBoundingClientRect().top-top : 0, scroll:sidebar.scrollTop};
+  }
+  function clearReturn(){
+    back.hidden=true;
+    back.onclick=null;
+  }
+  function offerReturn(origin, restore){
+    if(!restore && Math.abs(sidebar.scrollTop-origin.scroll)<2)return;
+    back.hidden=false;
+    back.title='返回'+origin.name+'，保留本次修改';
+    back.setAttribute('aria-label',back.title);
+    back.onclick=()=>{
+      clearReturn();
+      if(restore)restore();
+      let anchor=origin.id && $(origin.id);
+      if(!anchor && origin.manual)anchor=$('manualToggle').hidden ? $('autoSize') : $('manualToggle');
+      const visible=anchor && !anchor.matches('details:not([open]) *') && anchor.getClientRects().length;
+      if(visible){
+        sidebar.scrollTop+=anchor.getBoundingClientRect().top-
+          $('sectionLinks').getBoundingClientRect().bottom-origin.offset;
+      }else sidebar.scrollTop=origin.scroll;
+      if(visible && origin.focus){
+        anchor.focus({preventScroll:true});
+        reveal(anchor);
+      }else origin.link.focus({preventScroll:true});
+      sectionTarget={button:origin.link,scroll:sidebar.scrollTop};
+      markSection();
+    };
+  }
   for (const b of shortcuts) b.onclick = () => {
+    clearReturn();
     sidebar.scrollTop += $(b.dataset.section).getBoundingClientRect().top -
       $('sectionLinks').getBoundingClientRect().bottom;
     sectionTarget={button:b,scroll:sidebar.scrollTop};
@@ -55,7 +104,7 @@ window.Box31.ui.sidebar = function (app) {
     const scroll = sidebar.scrollTop;
     app.parameters.form();
     const next = id && $(id);
-    if (reset) { sectionTarget=null; sidebar.scrollTop = 0; }
+    if (reset) { clearReturn(); sectionTarget=null; sidebar.scrollTop = 0; }
     else if (next && next.getClientRects().length) {
       if (active !== next) next.focus({ preventScroll: true });
       sidebar.scrollTop += next.getBoundingClientRect().top - y;
@@ -161,6 +210,8 @@ window.Box31.ui.sidebar = function (app) {
   });
   return {
     openSection,
+    captureLocation,
+    offerReturn,
     reveal,
     revealGroup,
     rebuildSidebar,

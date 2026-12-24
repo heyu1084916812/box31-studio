@@ -129,7 +129,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(await part('插锁').getAttribute('aria-pressed'),'true');
     await page.fill('#opt-ckgd', '4');
     await snap('inspectSlot');
-    assert((await page.locator('#flat .inspect').innerText()).includes('4 mm'));
+    assert.match(await page.locator('#flat .inspect').innerText(),/插锁 › 插孔高度 · 4 mm/);
     await page.keyboard.press('Enter');
     await wait();
     assert(await page.isHidden('#flat .inspect'));
@@ -140,7 +140,10 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await page.locator('#manualRows button').filter({hasText:'插孔高度'}).click();
     assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-ckgd');
     assert.equal(await part('插锁').getAttribute('aria-pressed'),'true');
-    await part('防尘翼').click();
+    await page.click('#paramBack');
+    assert.equal(await part('防尘翼').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'manualEdit-ckgd');
+    await page.click('#manualToggle');
     await page.click('#findParam');
     await page.fill('#paramQuery','手动');
     const manual=page.locator('#paramMatches [role=option]').filter({hasText:'插孔高度'});
@@ -899,7 +902,45 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       return b.left>=0 && b.right<=innerWidth && b.top>document.querySelector('#sectionLinks').getBoundingClientRect().bottom &&
         b.height>=30 && b.bottom<=innerHeight;
     })),'Primary dimensions should be visible in a docked CEP panel');
+    assert(await host.evaluate(()=>{
+      const controls=['#undo','#redo','nav [data-mode="flat"]','nav [data-mode="fold"]','#create','#export'];
+      let right=0;
+      return controls.every(selector=>{
+        const b=document.querySelector(selector).getBoundingClientRect();
+        const fits=b.left>=right && b.width>=28 && b.right<=innerWidth && b.bottom<=document.querySelector('header').getBoundingClientRect().bottom;
+        right=b.right;
+        return fits;
+      });
+    }),'Docked toolbar buttons must remain separate and clickable');
     await host.screenshot({path:'tests/results/docked-panel.png'});
+    // Return to a material control even if changing a select rebuilt the form.
+    const panelScroll=()=>host.locator('aside').evaluate(el=>el.scrollTop);
+    await host.click('#sectionLinks [data-section="materials"]');
+    const materialScroll=await panelScroll();
+    await host.click('#editGauge');
+    assert.equal(await host.evaluate(()=>document.activeElement.id),'opt-zzhd2');
+    await host.locator('#paramBack').press('Enter');
+    assert.equal(await host.evaluate(()=>document.activeElement.id),'editGauge');
+    assert(Math.abs(await panelScroll()-materialScroll)<2);
+    await host.click('#findParam');
+    await host.fill('#paramQuery','开窗');
+    await host.keyboard.press('Enter');
+    assert.equal(await host.evaluate(()=>document.activeElement.id),'opt-hzkc');
+    await host.selectOption('#opt-hzkc','1');
+    assert.match(await host.getAttribute('#paramBack','aria-label'),/返回材质/);
+    assert(await host.locator('#sectionLinks').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await host.click('#paramBack');
+    assert.equal(await host.inputValue('#opt-hzkc'),'1');
+    assert(await host.isHidden('#opt-hzkc'));
+    assert(Math.abs(await panelScroll()-materialScroll)<2);
+    assert.equal(await host.getAttribute('#sectionLinks [data-section="materials"]','aria-current'),'location');
+    await host.click('#undo');
+    assert.equal(await host.inputValue('#opt-hzkc'),'0');
+    await host.click('#redo');
+    assert.equal(await host.inputValue('#opt-hzkc'),'1');
+    await host.click('#undo');
+    assert.equal(await host.inputValue('#opt-hzkc'),'0');
+    assert(await host.isHidden('#paramBack'));
     await host.click('#findParam');
     await host.fill('#paramQuery','防尘翼高');
     assert(await host.locator('#paramFinder').evaluate(el=>{

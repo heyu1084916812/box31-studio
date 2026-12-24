@@ -1,12 +1,12 @@
 /* One continuous inspector with fixed section shortcuts. */
 aside {
   overflow-anchor: none;
-  scroll-padding-block: 50px 12px;
+  --shortcut-clearance:50px;
+  scroll-padding-block:var(--shortcut-clearance) 12px;
   background: #f1f3f7;
 }
 #sectionLinks {
-  display: grid;
-  grid-template-columns:repeat(4,minmax(0,1fr)) 32px;
+  display: flex;
   position: sticky;
   top: 0;
   z-index: 4;
@@ -16,13 +16,31 @@ aside {
   border-bottom: 1px solid var(--line);
 }
 #sectionLinks button {
+  /* The sticky buttons are already above the scrollable form. */
+  scroll-margin-top:calc(-1 * var(--shortcut-clearance));
   height: 41px;
   border-radius: 0;
   color: #606c80;
   font-weight: 500;
   font-size: 13px;
 }
-#sectionLinks #findParam { padding:0; margin-left:3px; }
+#sectionLinks [data-section] { flex:1; padding:0; }
+#sectionLinks #paramBack {
+  gap:3px;
+  padding:0 7px 0 2px;
+  margin-right:4px;
+  color:var(--blue);
+  font-size:12px;
+  position:relative;
+}
+#paramBack::after {
+  content:'';
+  position:absolute;
+  right:0;
+  height:16px;
+  border-right:1px solid var(--line);
+}
+#sectionLinks #findParam { padding:0; width:29px; margin-left:3px; }
 #sectionLinks #findParam:hover { color:var(--blue); }
 #sectionLinks button:focus-visible { outline-offset:-2px; }
 #sectionLinks button[aria-current="location"] {

@@ -62,13 +62,16 @@ window.Box31.ui.fields = function (app) {
       mark = B.inspect(session.model, selected);
       markModel = session.model;
     }
+    let caption='';
+    if (mark) {
+      const label=input.parentElement.firstChild.nodeValue.replace(/ (?:%|mm)$/, '');
+      const part=input.closest('[data-part]')?.dataset.part;
+      const name=part && !label.startsWith(part) ? part+' › '+label : label;
+      caption=name+' · '+(mark.used ? displayValue(input) : '当前样式未使用');
+    }
     for (const tag of all('.inspect')) {
       tag.hidden = !mark || (!mark.used && ['hzkc','hzkc2'].includes(selected));
-      if (mark) {
-        const label = input.parentElement.firstChild.nodeValue.replace(/ (?:%|mm)$/, '');
-        const value=displayValue(input);
-        tag.textContent = label + ' · ' + (mark.used ? value : '当前样式未使用');
-      }
+      if (tag.textContent!==caption) tag.textContent=caption;
     }
     const model = session.problem ? null : session.model;
     const rig = model?.rig, angle = $('angle').value;

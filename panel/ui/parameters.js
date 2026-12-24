@@ -54,6 +54,7 @@ window.Box31.ui.parameters = function (app) {
       const p=session.params,next=B.restoreSize(p,key);
       const row=document.createElement('div'),edit=document.createElement('button'),
         value=document.createElement('span'),reset=document.createElement('button');
+      edit.id='manualEdit-'+key;
       edit.textContent=name;
       value.textContent=app.fields.displayValue(input,p[key]);
       edit.append(value);
@@ -154,15 +155,27 @@ window.Box31.ui.parameters = function (app) {
   }
   function focusField(input) {
     if(!input || input.disabled || input.closest('[hidden]'))return;
-    if(!review.hidden)showReview(false);
-    const part=input.closest('.filtered[data-part]');
+    const origin=app.sidebar.captureLocation(), reviewing=!review.hidden;
+    const part=input.closest('.filtered[data-part]'), previous=activePart;
+    const closed=input.closest('details:not([open])');
+    if(reviewing)showReview(false);
     if(part)choosePart(part.dataset.part);
-    const details=input.closest('details');
-    if(details)details.open=true;
+    if(closed)closed.open=true;
     input.focus({preventScroll:true});
     app.sidebar.reveal(input.closest('label') || input);
+    app.sidebar.offerReturn(origin, reviewing || part || closed ? restoreGroups : null);
     if(input.type==='number' || input.type==='text')input.select();
     return input;
+
+    function restoreGroups(){
+      if(closed)closed.open=false;
+      // The chosen options may have removed the previous part or its manual rows.
+      if(part && Array.from($('paramParts').children).some(b=>b.dataset.part===previous))choosePart(previous);
+      if(reviewing && !toggle.hidden){
+        showReview(true);
+        updateSummaries();
+      }
+    }
   }
   function groupParameters(t) {
     $('basicGroup').hidden=!$('basic').childElementCount;

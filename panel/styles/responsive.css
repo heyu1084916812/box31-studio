@@ -45,8 +45,7 @@
   }
 }
 @media (max-width: 980px) {
-  #split,
-  .history {
+  #split {
     display: none;
   }
   nav {
@@ -198,8 +197,9 @@
   .brand {
     display: none;
   }
-  nav {
-    margin-left: 0;
+  .history {
+    border:0;
+    padding-left:0;
   }
   #export span {
     display: none;
@@ -222,6 +222,10 @@
   .file {
     margin-top: 6px;
   }
+}
+@media (max-width:370px) {
+  nav button { min-width:43px; }
+  nav button svg { display:none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * {

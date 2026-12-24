@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.19</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.20</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="styles/controls.css">
 <link rel="stylesheet" href="styles/workspace.css">
@@ -19,6 +19,7 @@
 <main>
  <aside>
   <div id="sectionLinks" role="navigation" aria-label="参数分区">
+    <button id="paramBack" type="button" data-icon="back" hidden>返回</button>
     <button data-section="die" aria-current="location">结构</button><button data-section="materials">材质</button><button data-section="artwork">图稿</button><button data-section="finishing">工艺</button>
     <button id="findParam" data-icon="search" aria-haspopup="dialog" aria-controls="paramFinder" title="查找结构参数"></button>
   </div>
@@ -157,7 +158,7 @@
     <div id="finishLayers" aria-label="工艺图层"></div>
     <div class="row finishActions" id="finishActions" hidden><button class="text" id="raiseFinish">上移</button><button class="text" id="lowerFinish">下移</button><button class="text" id="deleteFinish">删除本层</button><button class="text" id="plateSave" hidden>导出本层黑版</button></div>
   </section>
-  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.19</span></div>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.20</span></div>
  </aside>
  <div class="workspace">
  <div id="alert" role="alert" hidden></div>
@@ -204,7 +205,7 @@
 <dialog id="guide"><div class="row"><h2>操作说明</h2><button id="dismiss" data-icon="close" title="关闭"></button></div>
  <h3>实时调整</h3><p>在刀模上点击分段尺寸可定位左侧参数，也可沿标注方向拖动数字。输入毫米数值，或按 ↑ ↓ 微调，按住 Shift 加大步长。标尺控制尺寸和顶部信息的显示与输出。输入时两幅图同步高亮对应部位，虚线可透视内折片，高亮不导出。默认仅改预览。勾选「新建后同步」再新建，参数改动会更新这份文档的专用图层和画板。取消同步后再手工改线。红色实线是裁切线，蓝色虚线是压痕线，紫色点线是热封定位线。点击左上角当前结构切换刀模，保留同组尺寸与图稿。扩展刀模与其他刀模可一起按编号或名称搜索。搜「分步折叠」可查看新增动作，保持原图比例即可播放。标有「仅预折」或「分件预览」的刀模只演示部分工序。盖底方向在结构下方修改。中封箱的端墙宽和副摇盖宽填 0 随箱高计算。软袋先合拢再逐渐充填，可用侧视图查看鼓起过程。</p>
  <h3>开窗与工艺</h3><p>软袋和支持开窗的纸盒可在展开图内拖动窗口，双插盒和扣底盒可选跨角波浪窗，选透明亮膜、磨砂膜或无膜。在刀模上按住 Ctrl 并用左键拖框，首次框选自动添加烫金层。新建图层后仍可直接拖动画布。点色板切换箔色、压印底色或光油。图稿取色只决定加工范围。松手后自动识别完整色块，按 Esc 结束。也能指定取色、添加文字或导入蒙版。扩展中选「AI 完整对象」，可按原生路径、文字或编组边界框选。也可上传与整张展开图对齐的黑白蒙版。黑色区域应用工艺。点「新增工艺层」分开编辑，重叠处预览上层效果。选中图层后，用 Ctrl + 鼠标左键连续拖框。松手后选框消失。点「框选移除」后，同一快捷键清除本层局部工艺。再点「框选添加」框住要恢复的元素。文字和蒙版使用「框选恢复」。可逐次撤销移除或导出本层黑版。右上角可切换世界坐标轴。在「材质」选布光方案，展开「灯光微调」调整主光、柔光、补光、轮廓光和环境光，在「工艺」调粗糙度和压边。预览下方可以切换贴图清晰度。</p>
- <h3>结构尺寸</h3><p>先填主尺寸和厚度。点分区栏的放大镜查找参数，输入「手动」可查手动保留的参数。参数较多时可按部件切换，点「全部」查看完整列表。产品名称和出血线在「出血与标注」里设置。点「粘口与盖舌」或「防尘翼与细节」可展开调整，也可点刀模上的标注直接定位。开启「随尺寸推荐」时，标为「手动」的值会保留。点「手动」项数查看对照。点左侧名称可定位，点右侧推荐值可单独恢复。点「重新推荐」可重算当前款式的所有推荐项。送厂前请按实际纸材打样。</p>
+ <h3>结构尺寸</h3><p>先填主尺寸和厚度。点分区栏的放大镜查找参数，输入「手动」可查手动保留的参数。参数较多时可按部件切换，点「全部」查看完整列表。跳转到参数后，点分区栏左侧的「返回」回到刚才的位置，已改的数值会保留。产品名称和出血线在「出血与标注」里设置。点「粘口与盖舌」或「防尘翼与细节」可展开调整，也可点刀模上的标注直接定位。开启「随尺寸推荐」时，标为「手动」的值会保留。点「手动」项数查看对照。点左侧名称可定位，点右侧推荐值可单独恢复。点「重新推荐」可重算当前款式的所有推荐项。送厂前请按实际纸材打样。</p>
  <h3>自定义开窗</h3><p>在扩展中「新建到 AI」，在「盒型工作台 · 开窗」图层画闭合曲线。可跨相邻两面，有内孔可选中轮廓按 Ctrl+8 建立复合路径。展开「结构 → 开窗与覆膜」，点「从 AI 读取开窗」。改稿后再次读取，点「移除」恢复原窗口。</p>
  <h3>材质与装配</h3><p>选择材质会带入参考厚度，也可手动输入实测值。自动档按最长边选择，手动改厚度将退出自动档。材质底色、内衬、瓦楞纹向和反光只在 3D 与折叠 PNG 中显示。纸厚变动后请核对刀线。组合盒左片是底托，右片是上盖、外套或书壳，可在图稿区分片替换；导入整稿或重新取图会清除分片覆盖。组合盒按结构示意装配，不生成灰板包边、裱纸或磁扣工艺。</p>
  <h3>线稿与出血</h3><p>开启「出血线」后设置外扩距离。标尺按钮控制尺寸标注。两项均随 AI 和 SVG 输出，画板四周另留 15 mm。裁切与压痕按段可选，线宽均为 1.2 pt。出血线仅供参考，请将图案自行延伸至绿线。</p>
