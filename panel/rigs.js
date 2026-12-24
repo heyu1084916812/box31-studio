@@ -112,6 +112,15 @@
       });
     }
     switch(key) {
+      case 'Box31-ef849a78': // 微坑吊口挂盒
+        fitHanger(rig);
+        break;
+      case 'Box31-c093a2b3': // 微坑手提礼箱
+        fitHandleSlots(rig);
+        break;
+      case 'Box31-696c7e0d': // 微坑安全扣盒
+        fitSafetyCatch(rig,lines);
+        break;
       case 'Box31-ec079dba': // 110090
         fitHeartTop(rig);
         break;
@@ -376,6 +385,142 @@
   function rankBlanks({groups,starts}){
     const lifts=starts.map(q=>q.lift).sort((a,b)=>a-b);
     groups.map((_,i)=>i).sort((a,b)=>groups[b][2]-groups[a][2]).forEach((i,n)=>starts[i].lift=lifts[n]);
+  }
+
+  function fitHanger(rig){
+    const {panels:p,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,2,3,3,5,6,7,3,9,2,2,1,1,14,1,16,0,0];
+    const ids=[0,1,2,3,4,9,10,11,12,13,14,15,16,17,18,19];
+    if(p.length!==parents.length || rig.groups.length || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.moves.length || q.rigid?.length ||
+         (i && i!==13 && (q.hinge.length!==4 || q.track.length<2))))return;
+    // This blank adds four hanger panels to the same glued bottom.
+    // Use the shared linkage on a local view, retaining real face numbers.
+    const lower=ids.map(i=>({...p[i]}));
+    for(const i of [1,2,3,4,5,6,7,12,13,14]){
+      if(lower[i].track.length!==49)return;
+      lower[i].track=lower[i].track.map(([,a],j)=>[j/96,a]);
+    }
+    fitGluedBottom(lower,sx,sy,false);
+    if(!lower[5].curl)return;
+    const depth=p[6].hinge[1]-p[7].hinge[1],height=p[7].hinge[1]-p[8].hinge[1];
+    const rise=p[14].hinge[1]-p[6].hinge[1],run=Math.hypot(depth,rise);
+    if(run>=height || depth<=0 || rise<=0)return;
+    const beta=Math.atan2(depth,rise),lean=.07;
+    const [extra,outer]=splitAt(p[5].fragments,1,p[6].hinge[1]);
+    const [liner,rim]=splitAt(extra,1,p[7].hinge[1]);
+    const [foot,side]=splitAt(liner,1,p[8].hinge[1]);
+    const [left,rest]=splitAt(p[15].fragments,0,p[15].hinge[0]+10*sx);
+    const [middle,right]=splitAt(rest,0,p[15].hinge[0]+110*sx);
+    const [shoulders,returns]=splitAt(left.concat(right),1,p[15].hinge[1]-sy);
+    if([outer,rim,side,foot,shoulders,returns,middle].some(a=>!a.length))return;
+    for(const [i,j] of ids.entries())p[j]=lower[i];
+    rig.automatic=ids;
+    rig.bottomMotion=[42,58];
+    p[5].fragments=outer;
+    p[6].fragments.push(...rim);
+    p[7].fragments.push(...side);
+    p[8].fragments.push(...foot);
+    // Let the liner touch the back wall at the lid, then follow the
+    // wall down. The printed hanger and its liner share the same hole.
+    const top=p[7].hinge[1]-run;
+    const [tail,upper]=splitAt(p[7].fragments,1,top);
+    p[5].track=[[.6,0],[.76,-lean],[.98,-lean],[1,0]];
+    p[6].track=[[.58,0],[.72,Q]];
+    p[7].track=[[.58,0],[.72,Q+beta]];
+    p[7].roll=[{polys:upper,y:top,angle:-beta},{polys:tail}];
+    p[8].wrap={top,track:[[.58,0],[.72,-beta]]};
+    p[8].track=[[.58,0],[.72,lean],[.98,lean],[1,0]];
+    p[8].stack={start:1,depth:-1};
+    for(const i of [12,19])p[i].track=[[.72,0],[.8,Q]];
+    // The narrow returns above the cut are part of the lid, outside
+    // the two slits. Curl only the free shoulders during insertion.
+    p[14].fragments.push(...returns);
+    p[14].track=[[.8,0],[.98,Q]];
+    const tab=p[15],x=tab.hinge[0];
+    const [l,r]=splitAt(shoulders,0,x+60*sx);
+    const ears=[shoulderBands(l,0,x+10*sx,-1,sx),shoulderBands(r,0,x+110*sx,1,sx)];
+    tab.fragments=middle.concat(...ears.map(e=>e.bands.flat()));
+    tab.track=[[.72,0],[.872,Q],[.9296,Q*1.126],[.98,Q]];
+    tab.endTuck={ears,middle,begin:.817,ready:.91,stop:.98,end:1};
+    rig.phases=[[1/3,'围合盒身'],[7/12,'展开锁底'],[.72,'折回吊口'],[.8,'折入侧翼'],[1,'插入盖舌']];
+  }
+
+  function fitHandleSlots(rig){
+    const {panels:p,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,2,3,3,5,3,7,2,2,1,11,1,13,0,0];
+    if(p.length!==parents.length || rig.groups.length || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.moves.length || q.rigid?.length ||
+         (i && (q.hinge.length!==4 || q.track.length!==2))))return;
+    // The three small rounded ends stay on their side of the vertical
+    // wall scores. Preserve both halves and their original UVs.
+    const [front,rest]=splitAt(p[11].fragments,0,p[1].hinge[0]);
+    const [right,back]=splitAt(rest,0,p[2].hinge[0]);
+    const [corner,left]=splitAt(p[5].fragments,0,p[3].hinge[0]);
+    if([front,back,corner,left,right].some(group=>!group.length))return;
+    p[11].fragments=right;
+    p[5].fragments=left;
+    p[16].fragments.push(...front);
+    p[10].fragments.push(...back,...corner);
+    for(const i of [1,2,3,4,7,9,13,15])p[i].track=p[i].track.map(([t,a])=>[t,Math.sign(a)*Q]);
+    // Depress the lid by 8 degrees while keeping the handles upright.
+    // The two bridges can then pass over the ears and seat in the cutouts.
+    const press=Q*8/90;
+    for(const i of [5,11]){
+      p[i].track=[[.57,0],[.72,Q+press],[.85,Q+press],[1,Q]];
+      p[i+1].track=[[.43,0],[.57,-Q],[.72,-Q-press],[.85,-Q-press],[1,-Q]];
+    }
+    for(const i of [10,16])p[i].track=[[.72,0],[.85,p[i].track[1][1]]];
+    p[4].stack={start:.168,depth:1};
+    for(const i of [7,8])p[i].stack={start:.336,depth:1};
+    for(const i of [9,15])p[i].stack={start:.336,depth:2};
+    rig.phases=[[.168,'围合盒身'],[.43,'收拢盒底'],[.57,'预折提手'],[.72,'压低盒盖'],[.85,'套入提手'],[1,'提手复位']];
+  }
+
+  function fitSafetyCatch(rig,lines){
+    const {panels:p,s,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,2,3,3,3,2,2,1,1,10,1,1,13,0,0];
+    if(p.length!==parents.length || rig.groups.length || Math.abs(sx-sy)>1e-5 ||
+       p.some((q,i)=>q.parent!==parents[i] || q.moves.length || q.rigid?.length ||
+         (i && i!==9 && i!==12 && (q.hinge.length!==4 || q.track.length!==2))))return;
+    const [x,top,w]=p[5].hinge,bottom=p[6].hinge[1];
+    const near=(a,b)=>Math.abs(a-b)<.0001*s;
+    const scoreAt=y=>lines.find(({type,ps})=>type==='crease' && ps.length===2 &&
+      near(ps[0][0][0],x) && near(ps[1][0][0],x+w) && ps.every(q=>near(q[0][1],y)))?.ps[0][0][1];
+    const upper=scoreAt(top+15*sy),lower=scoreAt(bottom-15*sy);
+    if(!upper || !lower || !near(p[6].hinge[0],x) || !near(p[6].hinge[2],w))return;
+    const [left,rest]=splitAt(p[3].fragments,0,x),[strip,right]=splitAt(rest,0,x+w);
+    const [head,tail]=splitAt(strip,1,upper),[middle,foot]=splitAt(tail,1,lower);
+    if([head,middle,foot,left,right].some(a=>!a.length))return;
+    p[3].fragments=left.concat(middle,right);
+    p[3].roots=[];
+    for(const i of [1,2,3,4,7,8,15,16])p[i].track=p[i].track.map(([t,a])=>[t,Math.sign(a)*Q]);
+    p[4].stack={start:1/9,depth:1};
+    for(const [i,j,start,dir,y,polys] of [[10,6,2,-1,lower,foot],[13,5,6,1,upper,head]]){
+      const time=u=>(start+u)/9;
+      p[i].track=[[time(0),0],[time(1),dir*Q]];
+      // Angle the main tuck between the wall and both dust flaps.
+      p[i+1].track=[[time(-.6),0],[time(.4),dir*Q],[time(.72),dir*Q*1.126],[time(1),dir*Q]];
+      const length=Math.abs(p[j].hinge[1]-y);
+      const gap=p[2].rect[2]-p[i].rect[3];
+      const root={y,polys,dir,length,gap,open:time(-.85),hold:time(-.1),aim:time(1.7),stop:time(3)};
+      p[3].roots.push(root);
+      p[j].catchRoot=root;
+      p[j].track=[[time(1),0],[root.aim,dir*Q]];
+    }
+    rig.phases=[[1/9,'围合盒身'],[2/9,'折入底翼'],[3/9,'插入底盖'],[5/9,'扣合底锁'],
+      [6/9,'折入上翼'],[7/9,'插入上盖'],[1,'扣合顶锁']];
+  }
+
+  function catchPose(f,root,t){
+    const {y,dir,length,gap,open,hold,aim,stop}=root;
+    const angle=Math.PI/3*ramp(t,open,hold)*(1-ramp(t,aim,stop));
+    const frame=turn(f,at(f,[0,y]),f.u,-dir*angle);
+    // Aim through the round-ended slot. Let the tongue stay level once
+    // its hinge enters the slot height, then seat both original scores.
+    const rise=Math.max(0,length*(1-Math.cos(angle))-.05*length);
+    const pitch=Math.atan2(rise,gap+length*Math.sin(angle));
+    return {frame,extra:dir*(angle-pitch)};
   }
 
   function fitHeartTop(rig){
@@ -1552,7 +1697,15 @@
       return base;
     });
     t=ramp(t,setup,1);
-    const linked=panels[5]?.curl && t>=1/3 ? linkedAngles(panels,t) : null;
+    const ids=m.rig.automatic;
+    let linked=null;
+    if(t>=1/3 && (ids || panels[5]?.curl)){
+      const angles=linkedAngles(ids?ids.map(i=>panels[i]):panels,t);
+      if(ids){
+        linked={};
+        for(const k of Object.keys(angles))linked[ids[k]]=angles[k];
+      }else linked=angles;
+    }
     function pose(i) {
       if(frames[i])return frames[i];
       const {g,parent,hinge:h,track,moves,rigid,margin}=panels[i];
@@ -1560,7 +1713,13 @@
       const wrap=panels[i].wrap;
       if(wrap)f=turn(f,at(f,[0,wrap.top]),f.u,sample(wrap.track,t));
       if(h.length){
-        const n=axis(f,h[2],h[3]), angle=linked?.[i] ?? sample(track,t);
+        let angle=linked?.[i] ?? sample(track,t);
+        if(panels[i].catchRoot){
+          const {frame,extra}=catchPose(f,panels[i].catchRoot,t);
+          f=frame;
+          angle+=extra*ramp(t,track[0][0],track[1][0]);
+        }
+        const n=axis(f,h[2],h[3]);
         f=turn(f,at(f,h.slice(0,2)),n,margin?angle/2:angle);
         if(margin){
           margins[i]=f;
@@ -1591,7 +1750,7 @@
       }
       // The side seam and both diagonal glue corners are now bonded
       // to coplanar receivers. Preserve all material on both sides.
-      if(linked && (i===4 || i===6 || i===13))return emit({...f,innerGlue:true},panel.fragments);
+      if(linked && (i===4 || i===(ids?ids[6]:6) || i===(ids?ids[13]:13)))return emit({...f,innerGlue:true},panel.fragments);
       if(panel.sections){
         for(const [j,{owner,polys,foot,edge,seat,depth}] of panel.sections.entries()){
           let face=pose(owner);
@@ -1620,6 +1779,14 @@
           // The tucked pieces face backwards when seated.
           if(b===Math.PI/2)swung.innerLayer=-1;
           emit(swung,polys,b?side+2:0);
+        }
+        return;
+      }
+      if(panel.roots){
+        emit(f,panel.fragments);
+        for(const [j,root] of panel.roots.entries()){
+          const {frame}=catchPose(f,root,t);
+          emit(frame,root.polys,j+1);
         }
         return;
       }

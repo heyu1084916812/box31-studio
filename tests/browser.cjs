@@ -166,7 +166,7 @@ const { pathToFileURL } = require('url');
       assert.equal(await page.inputValue('#opt-sheetWidth'),'787.8');
       await page.click('#reset');
       await page.click('#library');
-      const bottoms=['微坑自动锁底盒','卡纸自动锁底盒'];
+      const bottoms=['微坑自动锁底盒','卡纸自动锁底盒','微坑吊口挂盒'];
       if(animated)for(const title of [...bottoms,'胶片自动锁底盒','胶片扣底盒','卡纸扣底盒','胶片管式组合盒']){
         await page.fill('#query', title);
         await page.click('#templates [data-plate]');
@@ -188,10 +188,10 @@ const { pathToFileURL } = require('url');
           assert.equal(await page.innerText('#checkBottom'),'查看锁底');
           await scrub(59);
           assert(await page.isHidden('#checkBottom'));
-          assert.match(await page.innerText('#foldPhase'),/阶段/);
+          assert.match(await page.innerText('#foldPhase'),title==='微坑吊口挂盒'?/折回吊口/:/阶段/);
         }
         await scrub(85);
-        if(title!=='微坑自动锁底盒'){
+        if(title!=='微坑自动锁底盒' && title!=='微坑吊口挂盒'){
           assert.equal(await page.innerText('#checkBottom'),'查看插舌');
           await page.click('#checkBottom');
           assert.equal(await page.inputValue('#angle'),'tuck');
@@ -206,6 +206,9 @@ const { pathToFileURL } = require('url');
       }
       if(animated)for(const [id,phases] of [
         ['36018006',[[28,'折入包边'],[49,'围框合拢'],[58,'包合粘口'],[70,'套入底托'],[95,'合上盒盖']]],
+        ['微坑手提礼箱',[[12,'围合盒身'],[32,'收拢盒底'],[48,'预折提手'],[66,'压低盒盖'],[80,'套入提手'],[92,'提手复位']]],
+        ['微坑安全扣盒',[[18,'折入底翼'],[28,'插入底盖'],[45,'扣合底锁'],[60,'折入上翼'],[72,'插入上盖'],[95,'扣合顶锁']]],
+        ['微坑吊口挂盒',[[22,'围合盒身'],[38,'展开锁底'],[63,'折回吊口'],[75,'折入侧翼'],[95,'插入盖舌']]],
         ['110090',[[20,'围合盒身'],[34,'折入底翼'],[54,'插入底舌'],[68,'底舌复位'],[84,'合拢内盖'],[95,'合拢心形盖']]],
         ['102010',[[24,'围合盒身'],[38,'折入底翼'],[57,'插入底舌'],[73,'底舌复位'],[82,'预折上盖'],[95,'插入盖舌']]],
         ['10263002',[[22,'围合盒身'],[33,'折入左翼'],[43,'插入左舌'],[61,'预折右盖'],[77,'折入右翼'],[95,'插入右舌']]],

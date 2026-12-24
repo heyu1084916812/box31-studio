@@ -87,8 +87,60 @@ const drawers=['362010','603651','362011','36201103','36201104','36021001'];
 const jackets=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒',
   '362080','362081','36208001','360110','36011001','361010','361011','36101102','36101105','366012','36601204','36601205'];
 const endTucks=['110090','102010','10201102','10263002'];
-const adjusted=[...endTucks,...jackets,...collars,...drawers,'12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
+const micro=['微坑手提礼箱','微坑吊口挂盒','微坑安全扣盒'];
+const adjusted=[...micro,...endTucks,...jackets,...collars,...drawers,'12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
   '微坑扣底盒','微坑自动锁底盒',...tucks,'卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
+// Probe the cut edges of the actual moving polygons, not just the
+// panel bounds. UV and hinge constraints are checked in rigs.cjs.
+function checkOpenings(m){
+  const {s}=m.rig;
+  const axis=k=>[0,1,2].map(i=>+(i===k));
+  const slice=(q,k,v,j)=>section(q,{n:axis(k),o:axis(k).map(a=>a*v)},axis(j));
+  if(m.title==='微坑安全扣盒'){
+    for(const [tab,wall,end] of [[6,11,5/9],[5,14,1]]){
+      let started=false,oblique=false;
+      for(let j=0;j<=240;j++){
+        const parts=group(m,end-(240-j)/1440);
+        const q=parts.find(p=>p.i===tab),r=parts.find(p=>p.i===wall);
+        const crossing=slice(q,0,r.o[0],2);
+        if(!crossing){
+          assert(!started && q.hi[0]<=r.o[0]+1e-5,'catch pulled out during release');
+          continue;
+        }
+        started=true;
+        if(Math.abs(q.n[0])>.1)oblique=true;
+        const y=q.o[1]-(r.o[0]-q.o[0])*q.n[0]/q.n[1];
+        const edges=slice(r,1,y,2);
+        assert.equal(edges?.length,2,'missed catch slot');
+        for(const [l,h] of crossing)
+          assert(l>edges[0][1] && h<edges[1][0],'catch clipped slot');
+      }
+      assert(started && oblique,'catch did not enter at an angle');
+    }
+  }else if(m.title==='微坑手提礼箱'){
+    for(let j=0;j<=120;j++){
+      const parts=group(m,.85+j/800);
+      const handles=parts.filter(q=>q.i===6 || q.i===12);
+      for(const wing of parts.filter(q=>q.i===10 || q.i===16)){
+        const y=73.68*s,edges=slice(wing,1,y,0);
+        assert.equal(edges?.length,2,'missing handle slot');
+        const z=wing.o[2]-(y-wing.o[1])*wing.n[1]/wing.n[2];
+        for(const q of handles){
+          assert(q.lo[0]>edges[0][1] && q.hi[0]<edges[1][0],'handle clipped slot');
+          assert(slice(q,1,y,2).some(([l,h])=>l<z && z<h),'empty handle slot');
+        }
+      }
+    }
+  }else{
+    const parts=group(m,1);
+    for(const i of [5,7]){
+      const wall=parts.find(q=>q.i===i);
+      const edges=slice(wall,1,67.25*s,2);
+      assert.equal(edges?.length,2);
+      assert(Math.abs(edges[0][1]+77.5*s)<.001*s && Math.abs(edges[1][0]+42.5*s)<.001*s,'hanger holes out of register');
+    }
+  }
+}
 let count=0, detailCount=0,detailStyles=0;
 for(const style of styles){
   if(process.argv[2])delete style.spec.rigKey; // Compare the supplied pack as recorded.
@@ -101,6 +153,10 @@ for(const style of styles){
     // full sweep below for comparability, including the automatic bottom.
     const end=liner?2/3:1;
     detailStyles++;
+    if(micro.includes(id))for(const scale of [.75,1,1.5]){
+      const p=B.selectStyle(B.defaults,style);
+      checkOpenings(B.sketch(B.changeValue({...p},'sheetWidth',m.w*scale)));
+    }
     for(let i=0;i<=700;i++){
       const t=end*i/700, hit=scan(m,t,.1);
       detailCount++;
@@ -112,7 +168,7 @@ for(const style of styles){
     const windows=[];
     if(automatic)windows.push([.33,540]);
     if(tucks.includes(m.title))windows.push([.74,520]);
-    if(endTucks.includes(id) || jackets.includes(id))windows.push([.1,1800]);
+    if(micro.includes(id) || endTucks.includes(id) || jackets.includes(id))windows.push([.1,1800]);
     if(collars.includes(id))windows.push([.2,800]); // Rim corners and collar joints.
     if(drawers.includes(id))windows.push([.14,1720]); // Sleeve closure, insert and slide.
     for(const [start,n] of windows)

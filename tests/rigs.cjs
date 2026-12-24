@@ -103,7 +103,8 @@ function checkAutomatic(m){
           assert(dist(p,point(face(14),x,y))<tol,'split wing corner');
       }
     }
-    for(const i of [5,12]){
+    const [first,second]=m.title==='微坑吊口挂盒'?[9,16]:[5,12];
+    for(const i of [first,second]){
       const wing=face(i+2),corner=face(i+1);
       const local=corner.poly.map(p=>[wing.u,wing.v,wing.n].map(axis=>
         dot(p.map((v,k)=>v-wing.o[k]),axis)));
@@ -125,7 +126,7 @@ function checkAutomatic(m){
       }
       const vertices=flap.flatMap(f=>f.poly);
       const projection=vertices.map(p=>dot(p,face(1).n));
-      limits.push(i===5?Math.max(...projection):Math.min(...projection));
+      limits.push(i===first?Math.max(...projection):Math.min(...projection));
       if(t>=.5){
         assert(Math.abs(angle(face(parent),face(i))-90)<.001,'tilted bottom');
         const lift=Math.max(...vertices.map(p=>Math.abs(p[1]-y)));
@@ -572,6 +573,57 @@ function checkDoorsAndPeak(m,id){
   }
 }
 
+function checkMicroFlaps(m){
+  const {panels:p,s}=m.rig,tol=.0001*s;
+  const safety=m.title==='微坑安全扣盒',hanger=m.title==='微坑吊口挂盒';
+  const ids=safety?[3,5,6,10,11,13,14]:hanger?[5,6,7,8,14,15]:[5,6,10,11,12,16];
+  const original=ids.reduce((sum,i)=>sum+m.plate.rig[2][i][4].reduce((a,q)=>a+area(q),0),0);
+  for(let j=0;j<=240;j++){
+    const parts=p.map(()=>[]);
+    for(const f of B.rigPieces(m,j/240))parts[f.rigFace].push(f);
+    const face=i=>parts[i][0];
+    let coverage=0;
+    for(const i of ids){
+      const seen=new Map();
+      for(const {poly,uv} of parts[i]){
+        coverage+=area(uv);
+        for(const [k,v] of uv.entries()){
+          const key=v.map(x=>x.toFixed(6)).join(','),next=(k+1)%uv.length;
+          if(seen.has(key) && dist(poly[k],seen.get(key))>=tol){
+            // Each free corner of the lock root shares a UV with the wall
+            // at the end of a real cut. Its other edge must remain hinged.
+            const slit=safety && i===3 && m.list.some(({type,ps})=>type==='cut' && ps.length===2 &&
+              ps.some(q=>dist(q[0],v)<tol) && ps.every(q=>Math.abs(q[0][0]-v[0])<tol) &&
+              Math.abs(dist(ps[0][0],ps[1][0])-16*s)<tol);
+            assert(slit,'unconnected material at '+i+' '+key);
+          }
+          seen.set(key,poly[k]);
+          assert(Math.abs(dist(poly[k],poly[next])-dist(v,uv[next]))<tol,'distorted fold '+i);
+        }
+      }
+      const {parent,hinge:[x,y,u,v]}=p[i];
+      const hinge=safety && (i===5 || i===6)?parts[3].find(f=>f.rigBand===(i===6?1:2))
+        :hanger && i===8?parts[7].at(-1):face(parent);
+      for(const [a,b] of [[x,y],[x+u,y+v]])
+        assert(dist(point(face(i),a,b),point(hinge,a,b))<tol,'detached hinge '+i);
+      if(safety && (i===5 || i===6)){
+        const base=y+(i===5?15:-15)*s;
+        for(const a of [x,x+u])assert(dist(point(face(3),a,base),point(hinge,a,base))<tol);
+        if(j===240){
+          assert(angle(face(3),hinge)<.001,'catch base not seated');
+          assert(Math.abs(angle(face(i),hinge)-90)<.001,'tilted catch');
+        }
+      }
+    }
+    assert(Math.abs(coverage-original*m.rig.sx*m.rig.sy)<tol*s,'lost flap UV');
+    if(j===240){
+      const square=safety?[10,11,13,14]:hanger?[14,15]:[5,6,11,12];
+      for(const i of square)assert(Math.abs(angle(face(i),face(p[i].parent))-90)<.001,'tilted closure '+i);
+      if(hanger)assert(Math.abs(angle(face(8),face(3))-180)<.001,'unseated hanger lining');
+    }
+  }
+}
+
 function checkEndTucks(m,windowed){
   const {panels:p,s,sy,sx}=m.rig,tol=.001*s;
   const carry=m.title.endsWith(' 110090');
@@ -730,12 +782,14 @@ for(const s of styles){
   const paired=['362080','362081','36208001','360110','36011001'].includes(id);
   const tray=['161012','16101202','16101203','16101204','603950','卡纸抽屉盒'].includes(id);
   const endTuck=['110090','102010','10201102','10263002'].includes(id);
-  if(endTuck || tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const micro=['微坑手提礼箱','微坑吊口挂盒','微坑安全扣盒'].includes(m.title);
+  if(micro || endTuck || tray || paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(endTuck)checkEndTucks(model,id==='10263002');
+      if(micro)checkMicroFlaps(model);
+      else if(endTuck)checkEndTucks(model,id==='10263002');
       else if(tray)checkTrayClearance(model,id);
       else if(paired)checkDoorsAndPeak(model,id);
       else if(book || lid)checkGiftCover(model,book);
@@ -745,7 +799,7 @@ for(const s of styles){
       else if(cover)checkCovers(model);
       else if(m.title==='卡纸一体成型盒')checkTurnIns(model);
       else checkTuck(model,slit?.[0]);
-      if(['微坑自动锁底盒','卡纸自动锁底盒'].includes(m.title))checkAutomatic(model);
+      if(['微坑自动锁底盒','卡纸自动锁底盒','微坑吊口挂盒'].includes(m.title))checkAutomatic(model);
       if(slit)checkSlitLid(model,...slit);
     }
     assert.equal(JSON.stringify(s.spec.rig),original,'mutated shared track');
