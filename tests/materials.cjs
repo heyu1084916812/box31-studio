@@ -97,6 +97,61 @@ assert.equal(sized.cskd,18);
 assert.equal(B.sizeToFit({...sized,sizePins:{}}).cskd,37.5);
 console.log(sizedCount,'recommended cartons, outlines and poses OK');
 
+
+// Comparing a single recommendation must not edit the current die, the
+// active history entry or another size family's overrides.
+const manual=(p,key,value)=>B.sizeToFit(B.changeValue({...p},key,value),key);
+let carton=B.sizeToFit({...base,autoSize:true,hzkd2:60});
+carton=manual(manual(carton,'zkkd2',19),'gsgd',22);
+assert.equal(carton.gsbg,10);
+Object.freeze(carton.sizePins);
+Object.freeze(carton.sized);
+Object.freeze(carton);
+const lid=B.restoreSize(carton,'gsgd');
+assert.deepEqual([lid.gsgd,lid.gsbg,lid.zkkd2],[16,8,19]);
+assert.deepEqual(lid.sizePins,{zkkd2:true});
+assert.deepEqual([carton.gsgd,carton.gsbg,carton.zkkd2],[22,10,19]);
+assert.deepEqual(carton.sizePins,{zkkd2:true,gsgd:true});
+const radius=manual(carton,'gsbg',6.5);
+assert.equal(B.restoreSize(radius,'gsgd').gsbg,6.5);
+assert.equal(B.restoreSize(radius,'gsbg').gsbg,10);
+const wider=manual(lid,'hzkd2',72);
+assert.deepEqual([wider.gsgd,wider.zkkd2],[19.2,19]);
+assert.equal(B.restoreSize(wider,'zkkd2').zkkd2,18);
+const matching=manual(lid,'zkkd2',15);
+const released=B.restoreSize(matching,'zkkd2');
+assert(!B.dieChanged(matching,released));
+assert.deepEqual(released.sizePins,{});
+assert.equal(manual(released,'hzkd2',80).zkkd2,20);
+
+const originalKit=B.selectStyle({...B.defaults,autoSize:true},B.families[8].styles[0]);
+const changedKit=manual(originalKit,'lidDrop',24);
+const restoredKit=B.restoreSize(changedKit,'lidDrop');
+assert.equal(restoredKit.lidDrop,0);
+assert.equal(restoredKit.clearance,originalKit.clearance,'single release replaced untouched defaults');
+assert.equal(restoredKit.sized,originalKit.sized);
+const bag=manual(B.selectStyle(carton,B.families[7].styles[0]),'seal',9);
+const fittedBag=B.restoreSize(bag);
+assert.deepEqual(fittedBag.sizePins,carton.sizePins);
+assert.equal(fittedBag.zkkd2,19);
+assert.notEqual(fittedBag.seal,9);
+const returnCarton=B.selectStyle(fittedBag,B.currentStyle(carton));
+assert.deepEqual([returnCarton.gsgd,returnCarton.zkkd2],[22,19]);
+const paused={...carton,autoSize:false};
+assert.equal(B.restoreSize(paused,'gsgd'),paused);
+assert.equal(B.manualSizeKeys(paused).size,0);
+assert.equal(B.restoreSize(paused).autoSize,true);
+assert.equal(B.restoreSize(carton,'seal'),carton);
+const noSizing=B.selectStyle(carton,B.families[8].styles[11]);
+assert.equal(B.restoreSize(noSizing),noSizing);
+const handle=manual(B.selectStyle(carton,B.families[3].styles[1]),'ygbj',3);
+const otherHandle=B.selectStyle(handle,B.families[3].styles[8]);
+assert(B.manualSizeKeys(handle).has('ygbj'));
+assert(!B.manualSizeKeys(otherHandle).has('ygbj'));
+assert.equal(B.restoreSize(otherHandle,'ygbj'),otherHandle);
+assert(B.restoreSize(otherHandle).sizePins.ygbj);
+console.log('Manual sizing: single restore, dependencies, matching values, cross-style overrides and presets OK');
+
 let catalogCases=0;
 for(let t=6;t<12;t++)for(const style of B.families[t].styles){
   for(const scale of [.55,1,1.6]){

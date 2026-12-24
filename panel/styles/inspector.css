@@ -199,6 +199,30 @@ aside details[open] summary i { transform:none; }
 #sizes #basic, #sizes #opening { margin-top:0; }
 #sizing { margin:8px 0 0; color:var(--sub); font-size:12px; }
 #sizing label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+#sizing #manualToggle { gap:1px; padding:0 3px; margin:0; color:var(--blue); font-weight:600; }
+#manualToggle[aria-expanded=true] i { transform:rotate(180deg); }
+#manualReview {
+  margin-top:6px;
+  padding:5px 9px 2px;
+  font-size:12px;
+  background:#f5f8ff;
+  border-radius:6px;
+}
+#manualReview .row { color:var(--sub); padding:0 3px; }
+#manualRows > div {
+  display:grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  align-items:center;
+  gap:4px;
+  padding:4px 0;
+  border-top:1px solid #dfe7f7;
+}
+#manualRows button { font-size:12px; padding:3px; white-space:normal; overflow-wrap:anywhere; }
+#manualRows button:first-child { flex-direction:column; align-items:flex-start; gap:1px; text-align:left; }
+#manualRows button:first-child span { color:var(--sub); }
+#manualRows [data-restore] { color:var(--blue); gap:4px; justify-self:end; text-align:right; font-weight:600; }
+#manualRows [data-restore] svg { width:13px; height:13px; }
+#manualRows button:hover { background:#e5edff; }
 #autoSize { margin:0; width:14px; height:14px; accent-color:var(--blue); }
 #sizes .fields label.pinned { display:grid; grid-template-columns:minmax(0,1fr) auto; color:var(--blue); }
 #sizes .pinned::after { content:'手动'; grid-area:1/2; align-self:center; font-size:11px; }

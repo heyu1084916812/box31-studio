@@ -65,11 +65,14 @@ window.Box31.ui.history = function (app) {
   $('redo').onclick = () => travel(future, history);
   $('reset').onclick = () => {
     // Reset the editable structure, not a different stock/dimension group or the artwork.
-    const next = { ...session.params, customWindow:null, sizePins:{}, sized:{}, autoSize:true },
+    const {sizePins,sized}=session.params;
+    const next = { ...session.params, customWindow:null, sizePins:{...sizePins}, sized:{...sized}, autoSize:true },
       stock = B.stockOf(session.params);
+    delete next.sized[B.dimensionKeys(next.slian,next)[0]];
     for (const input of document.querySelectorAll('aside [id^="opt-"]')) {
       const key = input.id.slice(4);
       if (key in B.defaults) next[key] = B.defaults[key];
+      delete next.sizePins[key];
     }
     for (const suffix of ['Stock', 'Finish', 'Grain'])
       next[stock.key + suffix] = B.defaults[stock.key + suffix];

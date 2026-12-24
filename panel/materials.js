@@ -191,17 +191,15 @@
   // Starting dimensions in mm, constrained by fold clearance and stock.
   // Keep sizing opt-in at the editor boundary: opening a saved dieline,
   // inspecting a field or exporting a drawing must never resize it.
-  function sizeToFit(p, edited) {
+  function sizeValues(p, edited, only) {
     const t=p.slian, j=p[B.styleKeys[t]];
-    if(!canSize(p) || p.autoSize===false) return p;
-    const dims=B.dimensionKeys(t,p), group=dims[0];
-    const [l,w,h]=dims.map(k=>p[k]);
+    const [l,w,h]=B.dimensionKeys(t,p).map(k=>p[k]);
     const gauge=p[stockKey(p)], pins=p.sizePins || {};
-    const triggered=!edited || dims.includes(edited) || edited===stockKey(p);
+    const keep=key=>pins[key] || key===edited || (only && only!==key);
     const values={};
     function set(key, target, limit=Infinity){
       const mm=Math.min(Math.round(target*10),Math.floor((limit+1e-8)*10))/10;
-      values[key]=pins[key] || key===edited ? p[key] : Math.max(0,mm);
+      values[key]=keep(key) ? p[key] : Math.max(0,mm);
       return values[key];
     }
     const extra=p.scsjj?p.csjj4:0;
@@ -234,7 +232,7 @@
       }
       if(t===1 || t===2 || t===4){
         // The two wings must clear one another on short, deep cartons.
-        values.zsjg=pins.zsjg || edited==='zsjg' ? p.zsjg :
+        values.zsjg=keep('zsjg') ? p.zsjg :
           Math.min(0,Math.floor(((l-w)/2-gauge)*10)/10);
         if(t!==4 || !j){
           const edge=Math.min(w*.05,(w/2+values.zsjg)/5);
@@ -272,7 +270,14 @@
         if(p.csk===2)set('cskk4',tongue*.43,tongue+p.ckkdd-1);
       }
     }
-    if(!triggered && edited in values)p.sizePins={...pins,[edited]:true};
+    return values;
+  }
+  function sizeToFit(p, edited) {
+    if(!canSize(p) || p.autoSize===false) return p;
+    const dims=B.dimensionKeys(p.slian,p), group=dims[0];
+    const triggered=!edited || dims.includes(edited) || edited===stockKey(p);
+    const values=sizeValues(p,edited);
+    if(!triggered && edited in values)p.sizePins={...p.sizePins,[edited]:true};
     if(triggered || (p.sized?.[group] && (edited in values ||
       ['csk','ckkdd','csjj4','scsjj','kdhxin','sthxin','zipper','hang'].includes(edited)))){
       Object.assign(p,values);
@@ -280,7 +285,36 @@
     }
     return p;
   }
-  Object.assign(B,{sizeToFit,canSize});
+  // Keys can be shared by styles that do not offer the same recommendations.
+  function manualSizeKeys(p){
+    if(!canSize(p) || !p.sizePins || p.autoSize===false)return new Set();
+    return new Set(Object.keys(sizeValues(p)).filter(key=>p.sizePins[key]));
+  }
+  // This also drives the read-only comparison. Never mutate a history
+  // snapshot, and keep overrides owned by other templates.
+  function restoreSize(p,key) {
+    if(!canSize(p))return p;
+    const sizePins={...p.sizePins};
+    if(key===undefined){
+      for(const k of Object.keys(sizeValues(p)))delete sizePins[k];
+      return sizeToFit({...p,autoSize:true,sizePins});
+    }
+    if(!sizePins[key] || p.autoSize===false)return p;
+    delete sizePins[key];
+    const next={...p,sizePins},group=B.dimensionKeys(p.slian,p)[0];
+    // Before the first resize the template still has its original defaults.
+    // Use the actual parent values and leave that preset intact.
+    const linked=p.sized?.[group];
+    const values=sizeValues(next,undefined,linked?undefined:key);
+    if(!(key in values))return p;
+    next[key]=values[key];
+    if(linked){
+      const before=sizeValues(p);
+      for(const k of Object.keys(values))if(values[k]!==before[k])next[k]=values[k];
+    }
+    return next;
+  }
+  Object.assign(B,{sizeToFit,canSize,manualSizeKeys,restoreSize});
   function dieChanged(a, b) {
     return Object.keys(a).some(
       (k) => !/(Stock|Finish|Grain)$/.test(k) && !['windowFilm', 'fillLevel', 'autoSize', 'sizePins', 'sized'].includes(k) && a[k] !== b[k],

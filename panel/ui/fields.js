@@ -48,11 +48,11 @@ window.Box31.ui.fields = function (app) {
     if (linger) clearHint = setTimeout(() => identify(), 2400);
     app.render.schedule();
   }
-  function displayValue(input) {
-    if(input.tagName==='SELECT')return input.selectedOptions[0]?.textContent || '';
+  function displayValue(input,value) {
+    if(input.tagName==='SELECT')return input.options[value ?? input.selectedIndex]?.textContent || '';
     const key=input.id.slice(4);
     const unit=['scale','fillLevel'].includes(key)?' %':['zbss','hbss','ngjd5','wgjd5','ygjd'].includes(key)?'°':' mm';
-    return B.fmt(input.valueAsNumber)+unit;
+    return B.fmt(value ?? input.valueAsNumber)+unit;
   }
   function updateInspection() {
     const input = selected && $('opt-' + selected);
@@ -98,12 +98,13 @@ window.Box31.ui.fields = function (app) {
     $('sizing').hidden=!B.canSize(session.params);
     if($('sizing').hidden)return app.parameters.updateSummaries();
     $('autoSize').checked=session.params.autoSize!==false;
+    const manual=B.manualSizeKeys(session.params);
     for(const el of $('sizes').querySelectorAll('[id^="opt-"]')){
       const key=el.id.slice(4);
       if(document.activeElement!==el && !el.classList.contains('invalid'))el.value=session.params[key];
-      const pinned=!!session.params.sizePins?.[key] && session.params.autoSize!==false;
+      const pinned=manual.has(key);
       el.parentElement.classList.toggle('pinned',pinned);
-      el.title=pinned?'手动设置，改尺寸时保留。点「重新推荐」可恢复自动计算。':'';
+      el.title=pinned?'手动设置，改尺寸时保留。点「手动」清单可单独恢复推荐值。':'';
     }
     if($('dust').hidden)return app.parameters.updateSummaries();
     for(const key of ['zbss','hbss','zbbg','hbbg']){
@@ -123,7 +124,7 @@ window.Box31.ui.fields = function (app) {
     const next={...session.params,autoSize:$('autoSize').checked};
     app.history.applyParameters(B.sizeToFit(next));
   };
-  $('fitSize').onclick=()=>app.history.applyParameters(B.sizeToFit({...session.params,autoSize:true,sizePins:{}}));
+  $('fitSize').onclick=()=>app.history.applyParameters(B.restoreSize(session.params));
   function field(group, key, label, wide = false, source = session.params) {
     const lab = document.createElement('label');
     lab.textContent = label || custom[key] || B.labels[key] || key;

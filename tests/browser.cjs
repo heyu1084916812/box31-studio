@@ -650,6 +650,56 @@ const { pathToFileURL } = require('url');
       'narrow width',
       await page.evaluate(() => [document.body.scrollWidth, document.body.clientWidth]),
     );
+    // A read-only comparison, including filtered parts. A restore is one
+    // history action even when the saved value equals the recommendation.
+    await page.setViewportSize({width:1140,height:755});
+    await page.reload();
+    await page.click('#fitSize');
+    assert(await page.isHidden('#manualToggle'));
+    await page.click('#basicGroup summary');
+    await page.fill('#opt-zkkd2','18');
+    await page.fill('#opt-gsgd','20');
+    await page.fill('#opt-gsbg','6.5');
+    await page.click('#basicGroup summary');
+    assert.equal(await page.innerText('#manualCount'),'手动 3 项');
+    await page.click('#manualToggle');
+    const restore=key=>page.locator('#manualRows [data-restore="'+key+'"]');
+    assert.equal(await restore('zkkd2').innerText(),'15 mm');
+    assert.equal(await restore('gsbg').innerText(),'10 mm');
+    await restore('gsgd').click();
+    assert.equal(await page.inputValue('#opt-gsgd'),'16');
+    assert.equal(await page.inputValue('#opt-gsbg'),'6.5');
+    assert.equal(await restore('gsbg').innerText(),'8 mm');
+    assert.equal(await page.inputValue('#opt-zkkd2'),'18');
+    await page.click('#undo');
+    assert.equal(await page.inputValue('#opt-gsgd'),'20');
+    assert.equal(await restore('gsbg').innerText(),'10 mm');
+    await page.click('#redo');
+    await page.fill('#opt-hzkd2','72');
+    assert.equal(await restore('zkkd2').innerText(),'18 mm');
+    await restore('zkkd2').press('Enter');
+    assert.equal(await page.innerText('#manualCount'),'手动 1 项');
+    await page.click('#undo');
+    assert.equal(await page.innerText('#manualCount'),'手动 2 项');
+    await page.click('#redo');
+    await page.fill('#opt-hzkd2','80');
+    assert.equal(await page.inputValue('#opt-zkkd2'),'20');
+    await page.locator('#manualRows button').filter({hasText:'盖舌半径'}).click();
+    assert.equal(await focused(),'opt-gsbg');
+    assert(await page.isHidden('#manualReview'));
+    await choose(7,0);
+    await page.fill('#opt-seal','9');
+    await page.click('#fitSize');
+    assert(await page.isHidden('#manualToggle'));
+    await page.click('#reset');
+    await choose(1,0);
+    assert.equal(await page.inputValue('#opt-gsbg'),'6.5');
+    await page.click('#manualToggle');
+    await restore('gsbg').click();
+    assert(await page.isHidden('#manualToggle'));
+    assert(await page.isHidden('#manualReview'));
+    assert.equal(await page.inputValue('#opt-gsbg'),'10');
+    console.log('Individual sizing recommendations, undo, dependent values and cross-template retention OK');
     assert(!errors.length);
     console.log('Browser OK');
   } finally {

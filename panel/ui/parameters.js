@@ -21,14 +21,65 @@ window.Box31.ui.parameters = function (app) {
     summary.textContent=location==='无'?'未开窗':[location,film?.selectedOptions[0]?.textContent].filter(Boolean).join(' · ');
     summary.title=summary.textContent;
   }
+  const toggle=$('manualToggle'),review=$('manualReview'),rows=$('manualRows');
+  function showReview(open){
+    review.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+    if(!open)rows.replaceChildren();
+  }
+  toggle.onclick=()=>{
+    showReview(review.hidden);
+    if(!review.hidden){
+      updateSummaries();
+      toggle.scrollIntoView({block:'start'});
+    }
+  };
+  function restore(key,name){
+    const next=B.restoreSize(session.params,key);
+    if(next===session.params)return;
+    app.history.applyParameters(next);
+    app.notice(name+'已恢复随尺寸推荐。');
+    // Return to a stable control. Never place focus on another reset action.
+    (toggle.hidden?$('autoSize'):toggle).focus();
+  }
+  function updateReview(manual){
+    toggle.hidden=!manual.length;
+    if(toggle.hidden)return showReview(false);
+    $('manualCount').textContent='手动 '+manual.length+' 项';
+    if(review.hidden)return;
+    rows.replaceChildren();
+    for(const input of manual){
+      const key=input.id.slice(4),name=input.parentElement.firstChild.nodeValue.trim();
+      const p=session.params,next=B.restoreSize(p,key);
+      const row=document.createElement('div'),edit=document.createElement('button'),
+        value=document.createElement('span'),reset=document.createElement('button');
+      edit.textContent=name;
+      value.textContent=app.fields.displayValue(input,p[key]);
+      edit.append(value);
+      edit.title='定位到'+name;
+      edit.onclick=()=>focusField(input);
+      const auto=['lidDrop','endDepth','wingDepth'].includes(key) && !next[key];
+      const target=auto?'自动':app.fields.displayValue(input,next[key]);
+      reset.textContent=target;
+      reset.dataset.restore=key;
+      reset.title='恢复'+name+'的推荐值 '+target;
+      reset.setAttribute('aria-label',reset.title);
+      app.icons.icon(reset,'reset');
+      reset.onclick=()=>restore(key,name);
+      row.append(edit,reset);
+      rows.append(row);
+    }
+  }
   function updateSummaries() {
     const p=session.params;
     updateWindow(p);
+    const overrides=[];
     for (const [id,summary] of [['basicGroup','basicSummary'],['extra','extraSummary']]) {
       const group=$(id), out=$(summary);
       if(group.hidden)continue;
       const fields=Array.from(group.querySelectorAll('[id^="opt-"]')).filter(el=>!el.parentElement.hidden);
       const manual=fields.filter(el=>el.parentElement.classList.contains('pinned'));
+      overrides.push(...manual);
       const value=el=>el.tagName==='SELECT' ? el.selectedOptions[0]?.textContent :
         B.fmt(p[el.id.slice(4)])+(el.id==='opt-fillLevel'?'%':'');
       let caption;
@@ -51,6 +102,7 @@ window.Box31.ui.parameters = function (app) {
         button.setAttribute('aria-label',button.textContent+(changed?'，含手动设置':''));
       }
     }
+    updateReview(overrides);
   }
   // Filter existing controls in place. Hidden parts still participate in
   // sizing, validation, undo and the collapsed manual-value summary.
@@ -72,7 +124,10 @@ window.Box31.ui.parameters = function (app) {
     bar.replaceChildren();
     bar.hidden=groups.length<2 || $('extra').querySelectorAll('label').length<=8;
     bar.classList.toggle('long',groups.length>=5);
-    if(style!==partStyle)activePart=null;
+    if(style!==partStyle){
+      activePart=null;
+      showReview(false);
+    }
     partStyle=style;
     if(bar.hidden){
       choosePart('');
@@ -95,6 +150,7 @@ window.Box31.ui.parameters = function (app) {
   }
   function focusField(input) {
     if(!input || input.disabled || input.closest('[hidden]'))return;
+    if(!review.hidden)showReview(false);
     const part=input.closest('.filtered[data-part]');
     if(part)choosePart(part.dataset.part);
     const details=input.closest('details');

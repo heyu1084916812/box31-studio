@@ -135,6 +135,12 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert(await page.isHidden('#flat .inspect'));
     await part('防尘翼').click();
     assert.equal(await page.locator('#paramParts .manual').innerText(),'插锁');
+    await page.click('#manualToggle');
+    assert.equal(await page.innerText('#manualRows [data-restore="ckgd"]'),'3 mm');
+    await page.locator('#manualRows button').filter({hasText:'插孔高度'}).click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-ckgd');
+    assert.equal(await part('插锁').getAttribute('aria-pressed'),'true');
+    await part('防尘翼').click();
     await page.click('#findParam');
     await page.fill('#paramQuery','手动');
     const manual=page.locator('#paramMatches [role=option]').filter({hasText:'插孔高度'});
@@ -906,6 +912,17 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       return document.activeElement===el && rect.top>=document.querySelector('#sectionLinks').getBoundingClientRect().bottom &&
         rect.bottom<=innerHeight;
     }));
+    await host.fill('#opt-zsjg','-2');
+    await host.click('#manualToggle');
+    assert(await host.locator('#manualReview').evaluate(e=>{
+      const b=e.getBoundingClientRect();
+      return b.top>=document.querySelector('#sectionLinks').getBoundingClientRect().bottom &&
+        b.bottom<=innerHeight && e.scrollWidth<=e.clientWidth;
+    }));
+    await host.click('#manualRows [data-restore="zsjg"]');
+    assert.equal(await host.inputValue('#opt-zsjg'),'0');
+    assert(await host.isHidden('#manualToggle'));
+    assert.equal(await host.evaluate(()=>window.calls.length),0);
     await host.click('#extra summary');
     await host.click('#guides summary');
     const longName='印刷样品'.repeat(7);
