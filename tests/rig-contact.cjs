@@ -83,7 +83,7 @@ const fmt=x=>+(100*x).toFixed(2)+'%';
 const rows=[],problems=[];
 const tucks=['胶片自动锁底盒','胶片扣底盒','卡纸扣底盒','胶片管式组合盒','卡纸自动锁底盒'];
 const collars=['360180','36018003','36018004','36018005','36018006'];
-const drawers=['362011','36201103','36201104','36021001'];
+const drawers=['362010','603651','362011','36201103','36201104','36021001'];
 const adjusted=[...collars,...drawers,'12802001','112090','605360','16016001','603675','603674','615309','603673','615313','615311',
   '微坑扣底盒','微坑自动锁底盒',...tucks,'卡纸一体成型盒','15001103','15001104','603663','603668','603652'];
 let count=0, detailCount=0,detailStyles=0;
@@ -110,7 +110,7 @@ for(const style of styles){
     if(automatic)windows.push([.33,540]);
     if(tucks.includes(m.title))windows.push([.74,520]);
     if(collars.includes(id))windows.push([.2,800]); // Rim corners and collar joints.
-    if(drawers.includes(id))windows.push([.2,1600]); // Sleeve closure, insert and slide.
+    if(drawers.includes(id))windows.push([.14,1720]); // Sleeve closure, insert and slide.
     for(const [start,n] of windows)
       for(let i=0;i<=n;i++){
         const t=start+i/2000,hit=scan(m,t,.01);
@@ -121,7 +121,7 @@ for(const style of styles){
   const collar=/ 360180(0[3-6])?$/.test(m.title);
   const magnetic=/ 361011(02|05)?$/.test(m.title);
   const drawer=m.title==='卡纸抽屉盒';
-  const wrapped=/ (362080|362081|36208001|366012(04|05)?|362011(03|04)?|36021001)$/.test(m.title);
+  const wrapped=/ (362080|362081|36208001|366012(04|05)?|362010|603651|362011(03|04)?|36021001)$/.test(m.title);
   const n=lid||collar||magnetic||drawer||wrapped?500:200;
   const hits=[],wide=[];
   for(let j=1;j<=n;j++){

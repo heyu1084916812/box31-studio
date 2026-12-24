@@ -112,6 +112,12 @@
       });
     }
     switch(key) {
+      case 'Box31-7509a263': // 362010
+        fitJewelDrawer(rig);
+        break;
+      case 'Box31-7fc8de6f': // 603651
+        fitHardDrawer(rig,lines);
+        break;
       case 'Box31-bfb438f7': // 36021001
         fitSlidePair(rig);
         break;
@@ -325,6 +331,133 @@
     }
   }
 
+  // Lead the seam into the space behind the wall. From the instant
+  // the tip reaches the opening, counter-rotate to keep the lip upright.
+  function foldSeam(lip,bottom,start,end){
+    const Q=Math.PI/2,lead=Math.asin(lip.rect[3]/bottom.rect[3]);
+    bottom.track=[[start,0],[end,Q]];
+    lip.track=[[start,0],[end-(end-start)*lead/Q,Q+lead],[end,Q]];
+  }
+
+  // Short tray liners and a moving sleeve, without a loose lining board.
+  function fitJewelDrawer(rig){
+    const {steps,groups:g,panels:p,sx,sy}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,2,0,4,5,0,7,8,7,7,10,11,0,14,15,14,14,17,18,
+      -1,21,22,21,21,24,22,23,23,23,22,21,24,30,31,32,33];
+    if(steps!==6 || !drawerLayout(rig,parents,21,-Q,Q) || p[21].moves[0][0]<=.74)return;
+    const setback=p[3].rect[1]-p[0].rect[1],rim=p[8].rect[3];
+    if(Math.abs(setback-2*sy)>1e-4 || Math.abs(rim-2.5*sy)>1e-4 ||
+       p[29].rect[3]<=0 || p[29].rect[3]>=p[23].rect[3] ||
+       ![30,32].every(i=>Math.abs(p[i].rect[2]-2.5*sx)<1e-4 && p[i].hinge[3]>0))return;
+    const turn=(ids,x,y,v=Q)=>{for(const i of ids)p[i].track=[[x,0],[y,v]];};
+    rig.groups=g.map((row,i)=>{const copy=row.slice();copy[4]=i?Q:-Q;return copy;});
+    turn([30,31,32,33,34,35,36,37],0,.1);
+    for(const i of [30,32])miter(p[i],p[i+4],true);
+    turn([26,27,28],.1,.2,Math.PI);
+    turn([22],.2,.32);
+    foldSeam(p[29],p[23],.2,.46);
+    // The 20 mm lip bridges the 0.6 mm difference in side heights.
+    // Leave room for the bottom corner until it has passed the return.
+    p[24].track=[[.2,0],[.32,Q-.002],[.46,Q-.002],[.5,Q]];
+    turn([25],.5,.65);
+    for(const i of [26,27,28])p[i].stack={start:.2,depth:-2};
+    for(const i of [31,33])p[i].stack={start:.1,depth:2};
+    p[29].stack={start:.5,depth:1};
+
+    // Seat the long returns at the actual setback of the short ones.
+    const tilt=Math.acos(setback/rim);
+    turn([10,11,17,18],.18,.25);
+    turn([7,14],.25,.32);
+    turn([1,4],.32,.39);
+    turn([12,13,19,20],.39,.46,Math.PI);
+    turn([9,16],.46,.55,Q-tilt);
+    turn([8,15],.55,.65,Q+tilt);
+    turn([3,6],.65,.74);
+    turn([2,5],.74,p[21].moves[0][0]);
+    for(const i of [10,11,17,18])p[i].stack={start:.39,depth:1};
+    for(const i of [12,13,19,20])p[i].stack={start:.46,depth:-2};
+    rig.phases=[[.1,'折入套口'],[.2,'收拢粘边'],[.39,'立起盒壁'],[.5,'围合外套'],
+      [.65,'合上端盖'],[p[21].moves[0][0],'折入内衬'],[1,'套合抽屉']];
+  }
+
+  // Require the same two blanks and hinge graph before interpreting the
+  // corner cuts. Keep the source travel of the moving blank.
+  function drawerLayout({groups,panels,sx,sy},parents,second,firstAngle,secondAngle){
+    return groups.length===2 && Math.abs(sx-sy)<1e-5 &&
+      groups.every((row,i)=>row.length===7 && Math.abs(row[4]-(i?secondAngle:firstAngle))<1e-5 && !row[5] && !row[6]) &&
+      panels.length===parents.length && panels.every((q,i)=>q.parent===parents[i] && q.g===+(i>=second) &&
+        !q.rigid?.length && (q.parent<0 || q.hinge.length===4) && q.moves.length===(i===second?1:0));
+  }
+
+  // 603651 has eight L-shaped paper margins. Each diagonal slit divides
+  // two narrow strips carried by different walls, not one rigid corner.
+  function fitHardDrawer(rig,lines){
+    const {panels:p,groups:g,s,steps}=rig,Q=Math.PI/2;
+    const parents=[-1,0,1,1,0,4,4,0,0,-1,9,10,10,10,9,14,14,14,9,18,9,20];
+    if(steps!==4 || !drawerLayout(rig,parents,9,Math.PI,-Q) || p[9].moves[0][0]<=.61)return;
+    const corners=[];
+    for(const [i,across] of [[2,7],[3,8],[5,7],[6,8],[12,18],[13,20],[16,18],[17,20]]){
+      const [x,y]=p[i].hinge;
+      // The lower slit endpoints differ from the score by 0.0036 mm.
+      const near=([u,v])=>Math.hypot(u-x,v-y)<.005*s;
+      const slit=lines.find(({type,ps})=>type==='cut' && ps.length===2 &&
+        ps.some(([q])=>near(q)) && ps.some(([[u,v]])=>Math.abs(u-x)>.1*s && Math.abs(v-y)>.1*s));
+      if(!slit)return;
+      const [u,v]=slit.ps.find(([q])=>!near(q))[0];
+      const alongX=[],alongY=[];
+      for(const poly of p[i].fragments){
+        const side=poly.map(([a,b])=>(b-y)/(v-y)-(a-x)/(u-x));
+        if(Math.min(...side)<-1e-5 && Math.max(...side)>1e-5)return;
+        (Math.max(...side)>1e-5?alongY:alongX).push(poly);
+      }
+      if(!alongX.length || !alongY.length)return;
+      corners.push({i,across,x,y,dx:Math.sign(u-x),dy:Math.sign(v-y),alongX,alongY});
+    }
+    const walls=[[1,-1,0],[4,1,0],[7,1,1],[8,-1,1],[10,-1,0],[14,1,0],[18,1,1],[20,-1,1]];
+    if(walls.some(([i,,k])=>i>9 && p[i+1].rect[2+k]<=p[i].rect[2+k]))return;
+    rig.groups=g.map((row,i)=>{const copy=row.slice();copy[4]=i?-Q:Math.PI;return copy;});
+    const returns=new Map();
+    for(const [i,sign,k] of walls){
+      p[i].track=k?[[.35,0],[.48,sign*Q]]:[[.2,0],[.35,sign*Q]];
+      if(i<9)continue;
+      // The liner is longer than the wall. Wrap only that surplus onto
+      // the floor, beginning the bend before the liner starts descending.
+      const [start,end]=k?[.61,p[9].moves[0][0]]:[.48,.61];
+      const liner=p[i+1],h=liner.hinge.slice(),dir=Math.sign(h[k]-p[i].hinge[k]);
+      liner.track=[[start,0],[end,sign*Math.PI]];
+      h[k]+=dir*p[i].rect[2+k];
+      const foot={h,track:[[start,0],[(start+end)/2,-sign*Q]]};
+      function wrap(polys,edge){
+        const halves=splitAt(polys,k,h[k]);
+        const [body,tip]=dir<0?halves.reverse():halves;
+        // On the floor, the second pair lies over the first. Use the
+        // same bends on the margin and the liner along their shared edge.
+        const layer=k?4:2,owner=i+1;
+        return [{owner,polys:body,edge,seat:end,depth:edge?2:-3},
+          {owner,polys:tip,edge,foot,seat:end,depth:edge?layer-1:-layer}];
+      }
+      returns.set(i,wrap);
+      liner.sections=wrap(liner.fragments);
+    }
+    for(const {i,across,x,y,dx,dy,alongX,alongY} of corners){
+      const tray=i>9,parts=p[i].sections=[];
+      const side={h:[x,y,1,0],track:[[.1,0],[.2,-dy*(tray?Math.PI:Q)]]};
+      const end={h:[x,y,0,1],track:[[0,0],[.1,dx*Math.PI]]};
+      for(const [owner,k,polys,edge] of [[p[i].parent,0,alongX,side],[across,1,alongY,end]]){
+        if(!tray){
+          parts.push({owner,polys,edge,seat:.48,depth:k?-1:2});
+          continue;
+        }
+        const crease=p[owner+1].hinge[k];
+        const halves=splitAt(polys,k,crease);
+        const [wall,lining]=crease<p[owner].hinge[k]?halves.reverse():halves;
+        parts.push({owner,polys:wall,edge,seat:.2,depth:-1},...returns.get(owner)(lining,edge));
+      }
+    }
+    rig.phases=[[.2,'收拢包边'],[.35,'立起侧壁'],[.48,'围合盒身'],[.61,'折入侧衬'],
+      [p[9].moves[0][0],'内衬贴底'],[1,'推入抽屉']];
+  }
+
   // Sleeve, tray and separate lining board. The perfume carton lays
   // the same three blanks out in reverse order on the source sheet.
   function fitDrawer(rig,offset){
@@ -419,12 +552,8 @@
       const turn=(panel,x,y,v=Q)=>{panel.track=[[x,0],[y,v]];};
       for(const f of [r1,r2,r3,r4,t1,t2,t3,t4])turn(f,0,.12,Q*d);
       for(const f of [end,ear,tab])turn(f,.15,.24,-Q*d);
-      turn(bottom,.25,.5);
       turn(wall,.25,.36);
-      // When the free edge reaches the wall, keep the lip upright as
-      // the bottom turns. It slips between the printed wall and liner.
-      const lead=Math.asin(lip.rect[3]/bottom.rect[3]);
-      lip.track=[[.25,0],[.5-.25*lead/Q,Q+lead],[.5,Q]];
+      foldSeam(lip,bottom,.25,.5);
       // Leave about 0.1 mm at the mouth for the returning bottom corner.
       const open=-Q+.001;
       side.track=[[.25,0],[.36,open],[.5,open],[.56,-Q]];
@@ -925,6 +1054,20 @@
       // The side seam and both diagonal glue corners are now bonded
       // to coplanar receivers. Preserve all material on both sides.
       if(linked && (i===4 || i===6 || i===13))return emit({...f,innerGlue:true},panel.fragments);
+      if(panel.sections){
+        for(const [j,{owner,polys,foot,edge,seat,depth}] of panel.sections.entries()){
+          let face=pose(owner);
+          for(const bend of [foot,edge]){
+            if(!bend)continue;
+            const {h,track}=bend;
+            face=turn(face,at(face,h.slice(0,2)),axis(face,h[2],h[3]),sample(track,t));
+          }
+          const tucked=edge && t>=edge.track[1][0] && Math.abs(edge.track[1][1])===Math.PI;
+          const innerLayer=t>=seat?depth:tucked?-1:0;
+          emit({...face,innerLayer},polys,j);
+        }
+        return;
+      }
       if(panel.miter){
         emit(f,panel.fragments);
         for(const {side,pivot,dir,vertical,polys,track} of panel.miter){

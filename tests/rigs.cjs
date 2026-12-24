@@ -277,7 +277,7 @@ function checkCorners(m,corners,vertical,gap){
   const {panels,s,sx,sy}=m.rig, tol=.001*s;
   const bent=new Set(corners.flat());
   const original=panels.map((_,i)=>m.plate.rig[2][i][4].reduce((sum,q)=>sum+area(q),0)*sx*sy);
-  const offsets=[0,.2,...Array.from({length:50},(_,i)=>.2+(i+1)*.008),.7,.8,.9,1];
+  const offsets=[0,.15,.17,.19,.2,...Array.from({length:50},(_,i)=>.2+(i+1)*.008),.7,.8,.9,1];
   for(const t of offsets){
     const fs=B.rigPieces(m,t),parts=panels.map(()=>[]);
     for(const f of fs)parts[f.rigFace].push(f);
@@ -398,6 +398,80 @@ function checkDrawer(m,id){
     }
   }
 }
+// 603651 keeps both edges of each slit. Non-cut neighbours must remain
+// joined through the wall, the liner turn and the return onto the floor.
+function checkHardCorners(m,parts){
+  const {panels,s,sx,sy}=m.rig,tol=.001*s;
+  const slits=[2,3,5,6,12,13,16,17];
+  const points=new Map();
+  for(const [i,faces] of parts.entries()){
+    const [x,y]=panels[i].hinge;
+    const original=m.plate.rig[2][i][4].reduce((a,q)=>a+area(q),0)*sx*sy;
+    assert(Math.abs(faces.reduce((a,f)=>a+area(f.uv),0)-original)<tol*s,'lost material '+i);
+    const regions=new Set();
+    for(const {uv,poly,rigBand} of faces){
+      regions.add(rigBand);
+      for(const [j,[u,v]] of uv.entries()){
+        const k=(j+1)%uv.length;
+        assert(Math.abs(dist(poly[j],poly[k])-dist(uv[j],uv[k]))<tol,'stretched corner '+i);
+        // The free end of the diagonal cut occurs on two independent faces.
+        const slit=slits.includes(i) && Math.abs(u-x)>tol && Math.abs(v-y)>tol;
+        const wing=slit?1+Number(rigBand>=(i<9?1:3)):0;
+        const key=[u.toFixed(5),v.toFixed(5),wing].join(',');
+        if(points.has(key))assert(dist(points.get(key),poly[j])<tol,'torn margin '+i+' at '+key);
+        points.set(key,poly[j]);
+      }
+    }
+    if(slits.includes(i))assert.equal(regions.size,i<9?2:6,'undivided slit '+i);
+  }
+}
+
+function checkFittedDrawer(m,jewel){
+  const {panels,s}=m.rig,tol=.001*s;
+  if(jewel)checkCorners(m,[[30,34],[32,36]],true);
+  let last=-Infinity;
+  for(let j=0;j<=100;j++){
+    const t=j/100,parts=panels.map(()=>[]);
+    for(const f of B.rigPieces(m,t))parts[f.rigFace].push(f);
+    const range=(i,k)=>{
+      const vs=parts[i].flatMap(f=>f.poly.map(q=>q[k]));
+      return [Math.min(...vs),Math.max(...vs)];
+    };
+    const near=(x,y)=>Math.abs(x-y)<tol;
+    if(jewel){
+      if(t<.52)continue;
+      const [lip,tip]=range(29,2),wall=range(24,2);
+      assert(lip>range(37,2)[1] && tip<=wall[0]+tol && range(29,1)[0]<range(24,1)[1],'missed glue seam');
+      if(t>=.58)assert(near(lip,wall[1]),'seam not seated');
+      if(t<.86)continue;
+      for(const i of [3,6])for(const k of [0,1]){
+        assert(near(range(i,2)[k],range(k?9:16,2)[0]),'short liner missed long return');
+      }
+      assert(range(2,1)[0]>range(36,1)[1] && range(0,1)[1]<range(34,1)[0],'sleeve height');
+      assert(range(14,2)[0]>range(35,2)[1] && range(7,2)[1]<range(37,2)[0],'sleeve width');
+      if(t===1)for(const k of [0,1])assert(near(Math.abs(range(0,0)[k]-range(21,0)[k]),1.45*s),'sleeve inset');
+    }else{
+      checkHardCorners(m,parts);
+      const base=range(9,1)[0];
+      if(t>=.59)for(const i of [11,15,19,21]){
+        assert(range(i,1)[1]<=base+tol,'liner penetrated floor');
+        if(t<.81)continue;
+        const foot=parts[i].find(f=>f.rigBand===1);
+        assert(foot && foot.poly.every(q=>near(q[1],base)),'liner tip not flat');
+        assert(angle(parts[i][0],parts[i-1][0])>179.99,'unseated liner');
+      }
+      if(t<.81)continue;
+      for(const f of parts.slice(9).flat())for(const [x,y] of f.poly){
+        assert(x>range(1,0)[1] && x<range(4,0)[0] && y>range(7,1)[1] && y<range(8,1)[0],'tray clearance');
+      }
+      if(t===1)assert(near(range(0,2)[0]-range(9,2)[1],1.78515*s),'tray seat');
+    }
+    const at=jewel?range(21,0)[0]:range(9,2)[0];
+    assert(at>last,'reversed or stalled slide');
+    last=at;
+  }
+}
+
 const collarGaps={360180:11.55,36018003:.15,36018004:11.55,36018005:.15,36018006:.6};
 let frames=0,panels=0;
 for(const s of styles){
@@ -409,12 +483,14 @@ for(const s of styles){
   const slit=slits[m.title];
   const id=m.title.split(' ').at(-1),collarGap=collarGaps[id];
   const drawer=['362011','36201103','36201104','36021001'].includes(id);
-  if(cover || slit || drawer || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const fitted=id==='362010' || id==='603651';
+  if(cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
       if(collarGap)checkCorners(model,[8,15,29,36,46,52].map(i=>[i,i+1]),false,collarGap);
+      else if(fitted)checkFittedDrawer(model,id==='362010');
       else if(drawer)checkDrawer(model,id);
       else if(cover)checkCovers(model);
       else if(m.title==='卡纸一体成型盒')checkTurnIns(model);
