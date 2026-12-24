@@ -442,6 +442,40 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
             }
           }
         }
+        // Sample the printed end over the ears, and both sleeve walls
+        // over their glue seams, before sliding and after seating.
+        for(const [key,hidden,visible,angle,times] of [
+          ['Box31-9621b231',[36,37,40,41],[30],'side',[.85,.95,1]],
+          ['Box31-bfb438f7',[0,17],[14,32],'front',[.65,.8,1]],
+        ]){
+          const drawer=sheets.find(s=>s.spec.rigKey===key);
+          if(!drawer)continue;
+          const box=B.prepare(B.sketch(B.selectStyle(B.defaults,drawer)),{enabled:false});
+          const ink=box.atlas.getContext('2d'),view=B.preset(angle);
+          ink.fillStyle='#06d250';
+          ink.fillRect(0,0,box.w,box.h);
+          ink.fillStyle='#f000e0';
+          for(const i of hidden)ink.fillRect(...box.rig.panels[i].rect);
+          const zoom=angle==='front'?.6:.75; // Fit both separated sleeves in frame.
+          for(const t of times){
+            c.clearRect(0,0,N,N);
+            B.folded(c,box,box.atlas,N,N,view,t,zoom);
+            const camera=B.camera(box,N,N,view,t,zoom);
+            for(const i of visible){
+              const f=camera.faces.find(q=>q.rigFace===i);
+              const [x,y,w,h]=box.rig.panels[i].rect;
+              const xs=angle==='side'?[12,32,52]:[w-24,w-16,w-8];
+              const ys=angle==='side'?[6,11,h-6,h-11]:[h-6,h-12,h-18];
+              for(const dx of xs)for(const dy of ys){
+                const p=f.o.map((v,j)=>v+f.u[j]*(x+dx)+f.v[j]*(y+dy));
+                const [u,v]=camera.toScreen(p).map(Math.round);
+                const [r,g,b,a]=c.getImageData(u,v,1,1).data;
+                if(a<240 || g<=r || g<=b)throw Error(`drawer face ${i} ${backend} at ${t} ${dx},${dy}`);
+                checks++;
+              }
+            }
+          }
+        }
         Box31.hasWebGL = hardware;
         return checks;
       }, backend);

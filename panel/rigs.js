@@ -112,6 +112,14 @@
       });
     }
     switch(key) {
+      case 'Box31-bfb438f7': // 36021001
+        fitSlidePair(rig);
+        break;
+      case 'Box31-40ade041': // 362011
+      case 'Box31-17e5cdb1': // 36201103
+      case 'Box31-9621b231': // 36201104
+        fitDrawer(rig,key==='Box31-40ade041'?26:0);
+        break;
       case 'Box31-a2b2ad69': // 360180
       case 'Box31-5b618d81': // 36018003
       case 'Box31-1e72d6ab': // 36018004
@@ -317,6 +325,120 @@
     }
   }
 
+  // Sleeve, tray and separate lining board. The perfume carton lays
+  // the same three blanks out in reverse order on the source sheet.
+  function fitDrawer(rig,offset){
+    const {panels:p,groups:g,sx,sy,steps}=rig,Q=Math.PI/2;
+    if(steps!==4 || p.length!==43 || g.length!==3 || Math.abs(sx-sy)>1e-5)return;
+    const tray=offset?1:17,board=p[offset?0:42];
+    const a=p.slice(offset,offset+17),b=p.slice(tray,tray+25);
+    const matches=(base,group,parents)=>parents.every((parent,i)=>{
+      const q=p[base+i];
+      return q.parent===(parent<0?-1:base+parent) && q.g===group && (!q.rigid?.length) &&
+        (parent<0 || q.hinge.length===4) && q.moves.length===(q===board || q===b[0]?1:0);
+    });
+    if(!matches(offset,offset?2:0,[3,0,-1,2,2,0,3,2,1,2,3,0,1,9,10,11,12]) ||
+      !matches(tray,1,[-1,0,1,2,3,0,5,6,7,0,9,10,11,0,13,14,15,1,17,1,19,5,21,5,23]) ||
+      !matches(offset?0:42,offset?0:2,[-1]))return;
+    const near=(x,y)=>Math.abs(x-y)<1e-4;
+    const travel=b[0].moves[0][2];
+    if(g.some((row,i)=>!near(row[4],i===1?-Q:Q) || row[5] || row[6]) ||
+      ![b[0],board].every(q=>near(q.moves[0][2],travel) && q.moves[0][3]===-1))return;
+    const tall=a[1].rect[3],short=a[3].rect[3],depth=a[0].rect[3],run=depth-a[12].rect[2];
+    const setback=b[11].rect[1]-b[0].rect[1],rim=b[2].rect[3];
+    if(!near(tall-short,.6*sy) || run<=0 || !near(setback,2*sy) || !near(rim,2.5*sy) ||
+      ![9,11].every(i=>near(a[i].rect[2],2.5*sx) && a[i].hinge[3]>0 && a[i+4].hinge[3]>0))return;
+
+    // Form the opening before wrapping the sleeve. At contact the height
+    // of the long side obeys tall*cos(pitch) = short + run*sin(pitch).
+    const pitch=Math.atan2(tall,run)-Math.asin(short/Math.hypot(run,tall));
+    const turn=(q,x,y,v=Q)=>{q.track=[[x,0],[y,v]];};
+    for(let i=9;i<=16;i++)turn(a[i],0,.08);
+    for(const i of [9,11])miter(a[i],a[i+4],true);
+    for(const i of [6,8])turn(a[i],.08,.12);
+    for(const i of [5,7])turn(a[i],.12,.16);
+    turn(a[0],.16,.25,-Q+pitch);
+    turn(a[1],.16,.22);
+    // The deep sleeve needs a little more lead for the seam to enter.
+    turn(a[3],tall>depth/2 ? .19 : .16,.25);
+    turn(a[4],.16,.25);
+    for(const i of [6,8])a[i].stack={start:.16,depth:2};
+    a[7].stack={start:.16,depth:1};
+    for(const i of [10,12])a[i].stack={start:.08,depth:2};
+
+    // Incline the long rim to the actual setback of the short liner.
+    // Its two bends add to 180 degrees, leaving the lining upright.
+    const tilt=Math.acos(setback/rim);
+    const fold=(ids,step,angle=Q)=>{
+      for(const i of ids)turn(b[i],.2+step*.0525,.2+(step+1)*.0525,angle);
+    };
+    fold([17,19,21,23],0);
+    fold([1,5],1);
+    fold([9,13],2);
+    fold([4,8,12,16],3,-Q);
+    fold([18,20,22,24],3,Math.PI);
+    fold([3,7],4,Q-tilt);
+    fold([2,6],5,Q+tilt);
+    fold([11,15],6);
+    fold([10,14],7);
+    for(const i of [17,19,21,23])b[i].stack={start:b[9].track[1][0],depth:1};
+    for(const i of [18,20,22,24])b[i].stack={start:b[i].track[1][0],depth:-2};
+
+    // Stage the flat tray beyond the unfolded sleeve mouth. Its board
+    // waits above the raised liners, then travels with the tray.
+    const groups=rig.groups=g.map(row=>row.slice());
+    for(const row of groups)row[4]=Math.sign(row[4])*Q;
+    const lip=a[13].rect;
+    const right=g[a[2].g][1]+(lip[0]+lip[2])/sx-g[a[2].g][0];
+    const extra=right+rim/sy-g[b[0].g][1];
+    for(const q of [b[0],board]){
+      groups[q.g][1]+=extra;
+      q.moves=[[.75,1,travel+extra,-1,0,0,0]];
+    }
+    const lift=2*b[1].rect[3]/sy+12;
+    groups[board.g][2]+=lift;
+    board.moves.unshift([.62,.75,lift,0,0,1,0]);
+    rig.phases=[[.08,'折入套口'],[.25,'围合外套'],[.41,'立起抽屉'],[.62,'折入内衬'],[.75,'放入底板'],[1,'推入抽屉']];
+  }
+
+  // Two opposite sleeves. Match the second blank by role, since its
+  // opening is on the left and its source faces are numbered in reverse.
+  function fitSlidePair(rig){
+    const {panels:p,groups:g,sx,sy,steps}=rig,Q=Math.PI/2;
+    if(steps!==4 || p.length!==34 || g.length!==2 || Math.abs(sx-sy)>1e-5)return;
+    const parents=[2,2,8,2,3,8,8,6,12,12,12,10,-1,14,12,14,15,
+      20,19,20,24,20,23,24,28,24,27,28,-1,28,31,32,28,32];
+    if(p.some((q,i)=>q.parent!==parents[i] || q.g!==(i<17?0:1) || q.rigid?.length ||
+       (q.parent>=0 && q.hinge.length!==4) || q.moves.length!==(q.parent<0?2:0)) ||
+       g.some(row=>row.length!==10 || Math.abs(row[4]+Q)>1e-5))return;
+    const inner=[17,21,20,19,18,25,23,22,24,29,27,26,28,33,32,31,30].map(i=>p[i]);
+    if([p,inner].some(([lip,,bottom])=>!(lip.rect[3]>0 && lip.rect[3]<bottom.rect[3])))return;
+    rig.groups=g.map(row=>{const local=row.slice();local[4]=-Q;return local;});
+    for(const [q,d] of [[p,1],[inner,-1]]){
+      const [lip,end,bottom,r1,t1,ear,r2,t2,wall,cap,r3,t3,,tab,side,r4,t4]=q;
+      const turn=(panel,x,y,v=Q)=>{panel.track=[[x,0],[y,v]];};
+      for(const f of [r1,r2,r3,r4,t1,t2,t3,t4])turn(f,0,.12,Q*d);
+      for(const f of [end,ear,tab])turn(f,.15,.24,-Q*d);
+      turn(bottom,.25,.5);
+      turn(wall,.25,.36);
+      // When the free edge reaches the wall, keep the lip upright as
+      // the bottom turns. It slips between the printed wall and liner.
+      const lead=Math.asin(lip.rect[3]/bottom.rect[3]);
+      lip.track=[[.25,0],[.5-.25*lead/Q,Q+lead],[.5,Q]];
+      // Leave about 0.1 mm at the mouth for the returning bottom corner.
+      const open=-Q+.001;
+      side.track=[[.25,0],[.36,open],[.5,open],[.56,-Q]];
+      turn(cap,.56,.75,-Q*d);
+      miter(r1,t1,true);
+      miter(r3,t3,true);
+      for(const f of [r2,r4])f.stack={start:.12,depth:2};
+      for(const f of [ear,tab])f.stack={start:.5,depth:2};
+      end.stack={start:.5,depth:1};
+      lip.stack={start:.56,depth:1};
+    }
+    rig.phases=[[.12,'折入套口'],[.25,'收拢侧耳'],[.56,'围合盒身'],[.75,'合上端盖'],[1,'推入抽屉']];
+  }
+
   // Four blanks: two trays and two L-shaped halves of a collar. Only
   // apply the schedule to this partition, including the narrow rim folds.
   function fitCollar(rig){
@@ -373,23 +495,30 @@
   // Fold the existing surplus under each corner. A diagonal on the
   // rim meets a vertical bend on the lining at the original score.
   // The sheet is split for the preview only, without adding any cuts.
-  function miter(rim,liner){
-    const [lo,,w]=rim.rect,hi=lo+w;
-    const y=rim.hinge[1],dir=-Math.sign(rim.hinge[2]);
-    const width=dir*(liner.hinge[1]-y);
+  function miter(rim,liner,vertical=false){
+    // Use a local frame with X along the rim, Y across its width.
+    const local=(polys,k)=>vertical ? polys.map(q=>q.map(([x,y])=>[k*y,-k*x])) : polys;
+    const u=vertical?1:0,lo=rim.rect[u],hi=lo+rim.rect[u+2];
+    const across=p=>vertical?-p.hinge[0]:p.hinge[1];
+    const y=across(rim),dir=-Math.sign(rim.hinge[u+2]*rim.track[1][1]),edgeY=across(liner);
+    const width=dir*(edgeY-y);
+    let top=local(rim.fragments,1),inside=local(liner.fragments,1);
     rim.miter=[];
     liner.miter=[];
     for(const side of [1,-1]){
       const x=side===1?lo:hi,edge=x+side*width;
       const shear=(polys,k)=>polys.map(poly=>poly.map(([u,v])=>[u+k*side*dir*(v-y),v]));
-      const across=splitAt(shear(rim.fragments,-1),0,x);
-      const along=splitAt(liner.fragments,0,edge);
+      const halves=splitAt(shear(top,-1),0,x);
+      const along=splitAt(inside,0,edge);
       const j=side===1?0:1;
-      rim.fragments=shear(across[1-j],1);
-      liner.fragments=along[1-j];
-      rim.miter.push({side,x,y,dir,polys:shear(across[j],1),track:liner.track});
-      liner.miter.push({side,x:edge,y:liner.hinge[1],polys:along[j],track:liner.track});
+      top=shear(halves[1-j],1);
+      inside=along[1-j];
+      const band=(x,y,polys,dir)=>({side,pivot:vertical?[-y,x]:[x,y],dir,vertical,polys:local(polys,-1),track:liner.track});
+      rim.miter.push(band(x,y,shear(halves[j],1),dir));
+      liner.miter.push(band(edge,edgeY,along[j]));
     }
+    rim.fragments=local(top,-1);
+    liner.fragments=local(inside,-1);
   }
 
   // Three tiny returns in the tube blank were split diagonally between
@@ -798,13 +927,15 @@
       if(linked && (i===4 || i===6 || i===13))return emit({...f,innerGlue:true},panel.fragments);
       if(panel.miter){
         emit(f,panel.fragments);
-        for(const {side,x,y,dir,polys,track} of panel.miter){
-          const b=sample(track,t);
+        for(const {side,pivot,dir,vertical,polys,track} of panel.miter){
+          // dir already accounts for a left-facing opening.
+          const b=Math.abs(sample(track,t));
           // The two rotations must agree on the common edge for every
           // liner angle b. Half-angle tangents are √2 tan(b) and sin(b).
           const a=dir ? -dir*side*2*Math.atan2(Math.SQRT2*Math.sin(b),Math.cos(b))
             : -side*2*Math.atan(Math.sin(b));
-          const swung=turn(f,at(f,[x,y]),dir?axis(f,side,dir):f.v,a);
+          const normal=vertical ? (dir?axis(f,-dir,side):mul(f.u,-1)) : (dir?axis(f,side,dir):f.v);
+          const swung=turn(f,at(f,pivot),normal,a);
           // The tucked pieces face backwards when seated.
           if(b===Math.PI/2)swung.innerLayer=-1;
           emit(swung,polys,b?side+2:0);

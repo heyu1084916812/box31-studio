@@ -204,10 +204,14 @@ const { pathToFileURL } = require('url');
         }else assert(await page.isHidden('#checkBottom'));
         await page.click('#library');
       }
-      if(animated){
-        await page.fill('#query','36018006');
+      if(animated)for(const [id,phases] of [
+        ['36018006',[[28,'折入包边'],[49,'围框合拢'],[58,'包合粘口'],[70,'套入底托'],[95,'合上盒盖']]],
+        ['36201104',[[25,'折入套口'],[37,'围合外套'],[48,'立起抽屉'],[65,'折入内衬'],[75,'放入底板'],[90,'推入抽屉']]],
+        ['36021001',[[25,'折入套口'],[37,'收拢侧耳'],[50,'围合盒身'],[65,'合上端盖'],[90,'推入抽屉']]]
+      ]){
+        await page.fill('#query',id);
         await page.click('#templates [data-plate]');
-        for(const [t,phase] of [[28,'折入包边'],[49,'围框合拢'],[58,'包合粘口'],[70,'套入底托'],[95,'合上盒盖'],[100,'折叠示意']]){
+        for(const [t,phase] of [...phases,[100,'折叠示意']]){
           await page.locator('#progress').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'));},t);
           await wait();
           assert.equal(await page.innerText('#foldPhase'),phase);

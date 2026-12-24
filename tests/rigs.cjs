@@ -273,9 +273,9 @@ function checkCovers(m){
 }
 // Tray and collar corners bend at the same material point. Check the
 // joint all along the shared edge, including poses between the track keys.
-function checkCollar(m,gap){
+function checkCorners(m,corners,vertical,gap){
   const {panels,s,sx,sy}=m.rig, tol=.001*s;
-  const rims=[8,15,29,36,46,52];
+  const bent=new Set(corners.flat());
   const original=panels.map((_,i)=>m.plate.rig[2][i][4].reduce((sum,q)=>sum+area(q),0)*sx*sy);
   const offsets=[0,.2,...Array.from({length:50},(_,i)=>.2+(i+1)*.008),.7,.8,.9,1];
   for(const t of offsets){
@@ -286,7 +286,7 @@ function checkCollar(m,gap){
       if(parent<0)continue;
       for(const [u,v] of [[x,y],[x+dx,y+dy]])
         assert(dist(point(face(i),u,v),point(face(parent),u,v))<tol,'disconnected hinge '+i);
-      if(!rims.includes(i) && !rims.includes(i-1))continue;
+      if(!bent.has(i))continue;
       const seen=new Map();
       let covered=0;
       for(const f of parts[i]){
@@ -297,24 +297,26 @@ function checkCollar(m,gap){
           assert(Math.abs(dist(poly[k],poly[j])-dist(uv[k],uv[j]))<tol,'corner stretch');
           if(seen.has(key))assert(dist(poly[k],seen.get(key))<tol,'open corner '+i);
           seen.set(key,poly[k]);
-          if(Math.abs(y-v)<tol){
+          if(Math.abs(vertical?x-u:y-v)<tol){
             const support=parts[parent].find(q=>q.rigBand===rigBand)||face(parent);
             // Rounded cut samples can sit a fraction of a micron off the hinge.
-            assert(dist(point(f,u,y),point(support,u,y))<tol,'detached rim '+i);
+            const hinge=vertical?[x,v]:[u,y];
+            assert(dist(point(f,...hinge),point(support,...hinge))<tol,'detached rim '+i);
           }
         }
       }
       assert(Math.abs(covered-original[i])<tol*s,'changed rim area '+i);
     }
     if(t<.6)continue;
-    for(const i of rims){
-      assert(Math.abs(angle(face(i),face(i+1))-90)<.001);
+    for(const [i,j] of corners){
+      assert(Math.abs(angle(face(i),face(j))-90)<.001);
       for(const band of [1,3]){
         const end=j=>parts[j].find(f=>f.rigBand===band);
         assert(angle(face(i),end(i))>179.99,'rim corner did not tuck under');
-        assert(Math.abs(angle(face(i+1),end(i+1))-90)<.001,'liner corner not seated');
+        assert(Math.abs(angle(face(j),end(j))-90)<.001,'liner corner not seated');
       }
     }
+    if(gap===undefined)continue;
     // Both glue tabs must actually reach the mating wall.
     for(const [ear,wall] of [[43,51],[45,50]]){
       const mate=face(wall);
@@ -337,6 +339,65 @@ function checkCollar(m,gap){
       insert[1][1]>bottom[1][0] && insert[1][1]<bottom[1][1],'collar missed one tray');
   }
 }
+// The mirrored sleeves have an exposed end. The other three carry a
+// separate board that must descend inside the tray before sliding.
+function checkDrawer(m,id){
+  const {panels,s}=m.rig,tol=.001*s;
+  const pair=id==='36021001',perfume=id==='362011';
+  const a=perfume?26:0,b=perfume?1:17,board=perfume?0:42;
+  const corners=pair?[[3,4],[10,11],[19,18],[27,26]]:[[a+9,a+13],[a+11,a+15]];
+  checkCorners(m,corners,true);
+  let previous=Infinity;
+  for(let j=0;j<=100;j++){
+    const t=.2+.8*j/100,fs=B.rigPieces(m,t);
+    const faces=panels.map(()=>[]);
+    for(const f of fs)faces[f.rigFace].push(f);
+    const range=(i,k)=>{
+      const values=faces[i].flatMap(f=>f.poly.map(p=>p[k]));
+      return [Math.min(...values),Math.max(...values)];
+    };
+    if(pair && j>=48){
+      for(const [lip,wall,liner] of [[0,14,16],[17,32,30]]){
+        const [lo,hi]=range(lip,2),[front,edge]=range(wall,2);
+        assert(range(lip,1)[0]<range(wall,1)[1],'lip missed the wall');
+        assert(lo>range(liner,2)[1] && hi<=front+tol,'lip outside the seam');
+        if(j>=56)assert(Math.abs(lo-edge)<tol,'seam not seated');
+      }
+    }
+    if(!pair && t>=.4){
+      const roof=range(a+2,1)[0];
+      assert(Math.abs(range(a+16,1)[0]-roof)<tol,'inner rim missed roof');
+      if(t<.8)assert(range(b,0)[0]>range(a+2,0)[1],'tray started inside sleeve');
+      if(t<=.696){
+        const top=Math.min(...faces.slice(b,b+25).flatMap(arr=>arr.flatMap(f=>f.poly.map(p=>p[1]))));
+        assert(range(board,1)[0]<top,'board swept through raised lining');
+      }else{
+        const [l,r]=range(board,0),[u,v]=range(board,2);
+        assert(l>range(b+11,0)[1] && r<range(b+15,0)[0],'board caught short liner');
+        assert(u>range(b+7,2)[1] && v<range(b+3,2)[0],'board caught long liner');
+      }
+    }
+    if(t<.8)continue;
+    const shell=range(pair?12:a+2,0),tray=range(pair?28:b,0);
+    const travel=tray[0]-shell[0];
+    assert(travel<previous,'drawer reversed or stalled');
+    previous=travel;
+    if(pair){
+      assert(range(28,1)[0]>range(11,1)[1] && range(20,1)[1]<range(4,1)[0]);
+      assert(range(24,2)[0]>range(7,2)[1] && range(32,2)[1]<range(16,2)[0]);
+    }else{
+      assert(range(b+2,1)[0]>range(a+13,1)[1] && range(b,1)[1]<range(a+15,1)[0]);
+      assert(range(b+5,2)[0]>range(a+16,2)[1] && range(b+1,2)[1]<range(a+14,2)[0]);
+      const inset=range(board,0),rise=range(b,1)[0]-range(board,1)[0];
+      assert(Math.abs(rise-(perfume?3.425:3.45)*s)<tol,'board offset');
+      assert(Math.abs(inset[0]+inset[1]-tray[0]-tray[1])<tol,'board slid out of tray');
+    }
+    if(j===100){
+      assert(Math.abs(travel-(pair?2.5:1.45)*s)<tol,'drawer seat');
+      assert(Math.abs(tray[1]-shell[1]-(pair?32.5:-1.45)*s)<tol,'changed exposed end');
+    }
+  }
+}
 const collarGaps={360180:11.55,36018003:.15,36018004:11.55,36018005:.15,36018006:.6};
 let frames=0,panels=0;
 for(const s of styles){
@@ -346,13 +407,15 @@ for(const s of styles){
   assert.deepEqual(m.list,s.sheet.list);
   const cover=/ (1500110[34]|603663|603668|603652)$/.test(m.title);
   const slit=slits[m.title];
-  const collarGap=collarGaps[m.title.split(' ').at(-1)];
-  if(cover || slit || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const id=m.title.split(' ').at(-1),collarGap=collarGaps[id];
+  const drawer=['362011','36201103','36201104','36021001'].includes(id);
+  if(cover || slit || drawer || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(collarGap)checkCollar(model,collarGap);
+      if(collarGap)checkCorners(model,[8,15,29,36,46,52].map(i=>[i,i+1]),false,collarGap);
+      else if(drawer)checkDrawer(model,id);
       else if(cover)checkCovers(model);
       else if(m.title==='卡纸一体成型盒')checkTurnIns(model);
       else checkTuck(model,slit?.[0]);
