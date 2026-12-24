@@ -445,6 +445,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
         // Sample the printed end over the ears, and both sleeve walls
         // over their glue seams, before sliding and after seating.
         for(const [key,hidden,visible,angle,times,zoom] of [
+          ['Box31-adb0f361',[63,66],[31],'side',[1],.8],
           ['Box31-9621b231',[36,37,40,41],[30],'side',[.85,.95,1],.75],
           ['Box31-bfb438f7',[0,17],[14,32],'front',[.65,.8,1],.6],
           ['Box31-7509a263',[29],[24],'front',[.62,.94,1],.42],
@@ -466,7 +467,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
             for(const i of visible){
               const f=camera.faces.find(q=>q.rigFace===i);
               const [x,y,w,h]=box.rig.panels[i].rect;
-              const xs=angle==='top'?[.55,w-.55]:angle==='side'?[12,32,52]:[w-24,w-16,w-8];
+              const xs=key==='Box31-adb0f361'?[8,16,24,32,38]:angle==='top'?[.55,w-.55]:angle==='side'?[12,32,52]:[w-24,w-16,w-8];
               const ys=angle==='side'?[6,11,h-6,h-11]:[h-6,h-12,h-18];
               for(const dx of xs)for(const dy of ys){
                 const p=f.o.map((v,j)=>v+f.u[j]*(x+dx)+f.v[j]*(y+dy));

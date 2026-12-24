@@ -112,6 +112,15 @@
       });
     }
     switch(key) {
+      case 'Box31-5c5d03f1': // 362080
+      case 'Box31-adb0f361': // 362081
+      case 'Box31-5105ff93': // 36208001
+        fitDoors(rig,key==='Box31-adb0f361');
+        break;
+      case 'Box31-22094b8e': // 360110
+      case 'Box31-e2cbfcc0': // 36011001
+        fitPeaked(rig,key==='Box31-e2cbfcc0');
+        break;
       case 'Box31-55085d29': // 361011
       case 'Box31-d8fe211f': // 36101105
       case 'Box31-1b255579': // 36101102
@@ -342,6 +351,158 @@
     }
   }
 
+  function rankBlanks({groups,starts}){
+    const lifts=starts.map(q=>q.lift).sort((a,b)=>a-b);
+    groups.map((_,i)=>i).sort((a,b)=>groups[b][2]-groups[a][2]).forEach((i,n)=>starts[i].lift=lifts[n]);
+  }
+
+  // Flatten the first return before turning the adjacent margin. The
+  // corner beyond the next score must follow both folds at the seam.
+  function fitDoors(rig,board){
+    const {panels:all,groups,sx,sy}=rig,Q=Math.PI/2;
+    if(all.length!==(board?69:68) || groups.length!==4 || Math.abs(sx-sy)>1e-5)return;
+    const p=board?all.slice(0,25).concat(all.slice(26)):all;
+    const parents=[-1,0,0,1,1,4,5,1,7,8,2,2,11,12,2,14,15,0,17,0,19,10,3,20,18,
+      -1,25,26,25,28,25,30,31,32,33,32,31,36,37,36,25,40,41,42,43,42,41,46,47,46,
+      41,50,42,52,46,54,31,56,32,58,36,60,63,64,-1,66,67,-1];
+    if(p.some((q,i)=>q.parent!==parents[i]+(board && parents[i]>=25?1:0) ||
+       q.g!==(i<25?0:i<62?1:i<65?2:3) || q.rigid?.length || (q.parent>=0 && q.hinge.length!==4)) ||
+       (board && (all[25].parent!==0 || all[25].moves.length!==4)))return;
+    const inset=p[23].rect[1]-p[0].rect[1],rim=p[3].rect[3];
+    if(inset<=0 || inset>rim)return;
+    const g=rig.groups=groups.map((row,i)=>{const copy=row.slice();copy[4]=i<2?-Q:Q;return copy;});
+    const fold=(ids,x,y,a=Q)=>{for(const i of ids)p[i].track=[[x,0],[y,a]];};
+    const tuck=(ids,x,y,depth)=>{
+      fold(ids,x,y,Math.PI);
+      for(const i of ids){
+        p[i+1].track=[];
+        for(const j of [i,i+1])p[j].stack={start:y,depth};
+      }
+    };
+    fold([4,7,11,14],0,.06);
+    fold([1,2],.06,.12);
+    fold([17,19],.12,.18);
+    for(const i of [4,7,11,14])p[i].stack={start:.18,depth:1};
+    tuck([5,8,12,15],.18,.25,-2);
+    const tilt=Math.acos(inset/rim);
+    fold([21,22],.25,.31,Q-tilt);
+    fold([3,10],.31,.37,Q+tilt);
+    fold([23,24],.37,.43);
+    fold([18,20],.43,.5);
+
+    tuck([26,28,33,37,43,47],0,.08,-1);
+    tuck([50,52,54,56,58,60],.08,.17,-3);
+    fold([35,39,45,49],.17,.25,Math.PI);
+    for(const i of [35,39,45,49])p[i].stack={start:.25,depth:-4};
+    fold([32,36,42,46],.25,.42);
+    // Form the L-shaped doors first. With the outer hinges still open,
+    // the bottom corners stay on their own side of the centre plane.
+    fold([31,41],.48,.72);
+    fold([30,40],.72,1);
+    // Only 362081 seats the hinge lining flush against the side wall.
+    if(board)for(const i of [62,65])p[i].stack={start:1,depth:-1};
+    fold([62,65],.35,.5,-Q);
+    // Keep the two hinge strips clear of the end returns, then bring
+    // them back to their original positions before raising the doors.
+    const lift=p[27].rect[3]/sy+8;
+    for(const i of [64,67]){
+      g[p[i].g][2]+=lift;
+      p[i].moves=[[.17,.29,lift,0,0,1,0]];
+    }
+    for(const [i,j] of [[34,58],[38,60],[44,52],[48,54]]){
+      const owner=i+(board?1:0),h=p[j].hinge;
+      const halves=splitAt(p[i].fragments,0,h[0]);
+      const [main,corner]=i>40?halves.reverse():halves;
+      const edge={h,track:[[.08,0],[.17,-Math.PI]]};
+      p[i].sections=[{owner,polys:main,seat:.08,depth:-1},{owner,polys:corner,edge,seat:.17,depth:2}];
+    }
+    rig.phases=[[.18,'立起内托'],[.5,'折入包边'],[.72,'放入内托'],[1,'合拢双门']];
+  }
+
+  // Two versions of the peaked magnetic cover share the outer sheet
+  // and the three-sided tray. Only one has a full inner floor.
+  function fitPeaked(rig,partial){
+    const {panels:all,groups,s,sx,sy}=rig,Q=Math.PI/2;
+    const offset=partial?4:0;
+    if(all.length!==53+offset || groups.length!==4 || Math.abs(sx-sy)>1e-5)return;
+    const p=all.slice(0,27).concat(all.slice(27+offset));
+    const parents=[1,2,-1,4,5,9,5,8,9,13,9,12,13,-1,13,16,17,13,17,20,21,17,21,
+      24,25,26,-1,29,30,33,33,33,31,38,33,34,37,38,43,38,39,42,43,48,43,44,47,48,-1,48,49,48,51];
+    if(all.some((q,i)=>q.rigid?.length || (q.parent>=0 && q.hinge.length!==4) ||
+       q.g!==(i<3?0:i<23?1:i<27+offset?2:3)) ||
+       p.some((q,i)=>q.parent!==(partial && i===26?27:parents[i]+(parents[i]>=27?offset:0))) ||
+       (partial && (all[27].parent!==28 || all[28].parent!==29 || all[29].parent!==-1 || all[30].parent!==29)))return;
+    // Sheet height can round independently. Identify scores in the
+    // original millimetres of each axis before computing the assembly.
+    const close=(value,mm)=>Math.abs(value/sy-mm)<1e-4;
+    if(!close(p[48].rect[3],109) || !close(p[13].rect[3],42.7) || Math.abs(p[9].rect[2]/sx-104.7)>1e-4 ||
+       !close(p[43].rect[3],47) || !close(p[24].hinge[1]-p[23].hinge[1],partial?Math.SQRT2:105))return;
+    const g=rig.groups=groups.map(row=>{const copy=row.slice();copy[4]=Math.round(copy[4]/Q)*Q;return copy;});
+    const fold=(ids,x,y,a=Q)=>{for(const i of ids)p[i].track=[[x,0],[y,a]];};
+    const layer=(ids,start,depth)=>{for(const i of ids)p[i].stack={start,depth};};
+    g[3][6]=Math.PI;
+    const lift=72,level=-21.2,origin=p[13].rect[1]/s+p[13].rect[3]/s+level;
+    const spine=p[43].rect[3]/s,back=-p[48].rect[3]/(2*s);
+    g[1][2]=g[0][2]=origin+lift;
+    g[0][3]=-p[9].rect[2]/(2*s)-24;
+    const lower=[.46,.62,lift,0,1,0,0];
+    p[13].moves=[lower];
+    p[2].moves=[[.34,.45,24,0,0,-1,0],lower];
+    fold([1,4,8,12,16,20],0,.1,Math.PI);
+    for(const i of [0,3,7,11,15,19,29,30,52])p[i].track=[];
+    fold([5],.1,.18,-Q);
+    fold([21],.1,.18);
+    fold([9],.18,.32,-Q);
+    fold([17],.18,.32);
+    fold([6,14,22],.32,.38,-Q);
+    fold([10,18],.38,.44,-Q);
+    layer([3,4,7,8,11,12,15,16,19,20],.1,-1);
+    layer([0,1],.1,-1);
+    layer([2],.45,-3);
+    layer([6,14,22],.38,1);
+
+    // The two diagonal flaps fold on the outside scores and meet at
+    // the apex. Their narrow supporting strips share the centre edge.
+    fold([51],0,.09,-Math.PI);
+    fold([27,28],0,.09,Math.PI);
+    layer([27,28,51],.09,-1);
+    for(const [i,j,sign] of [[31,32,-1],[34,35,1],[37,36,-1],[39,40,1],
+                             [42,41,-1],[44,45,1],[47,46,-1],[49,50,1]]){
+      fold([i],.09,.24,sign*Math.PI);
+      p[j].track=[];
+      layer([i,j],.24,-3);
+    }
+    const [x,,w]=p[48].rect,owner=52+offset;
+    const [left,rest]=splitAt(p[52].fragments,0,x),[middle,right]=splitAt(rest,0,x+w);
+    const end=(i,polys,sign)=>({owner,polys,seat:.24,depth:2,
+      edge:{h:p[i].hinge,track:[[.09,0],[.24,sign*Math.PI]]}});
+    p[52].sections=[{owner,polys:middle,seat:.09,depth:-1},end(47,left,1),end(49,right,-1)];
+    fold([43],.64,.76);
+    fold([38],.76,.91);
+    fold([33],.91,1);
+
+    const [u,,width]=p[23].rect;
+    if(!partial){
+      g[2]=[u/s,-width/(2*s),level+20,back+2-p[25].hinge[1]/s,Q,0,0];
+      p[26].moves=[[.25,.42,20,0,0,1,0]];
+      fold([25],.64,.76,-Q);
+      fold([24],.76,.91,-Q);
+      fold([23],.91,1,-Q);
+      layer([26],.62,-2);
+    }else{
+      g[2]=[u/s,-width/(2*s),g[3][2]+28,back-spine-all[27].hinge[1]/s,Q,0,0,0,g[3][2],back];
+      all[26].moves=[];
+      all[29].moves=[[.25,.42,28,0,0,1,0],[.64,.76,Q,1,0,0,1]];
+      for(const i of [23,25,26,28])all[i].track=[];
+      all[30].track=[[0,0],[.18,Math.PI]];
+      all[27].track=[[.76,0],[.91,-Q]];
+      all[24].track=[[.91,0],[1,-Q]];
+      for(let i=23;i<=30;i++)all[i].stack={start:.42,depth:i===30?4:-5};
+    }
+    rankBlanks(rig);
+    rig.phases=[[.24,'折入包边'],[.46,'围合内框'],[.64,'放入内框'],[.76,'立起书脊'],[.91,'合上翻盖'],[1,'扣合尖盖']];
+  }
+
   // The jacket and inner paper have the same distance between spine
   // and flap scores. Laminate while open, then turn about common axes.
   function fitBookCover(rig,short){
@@ -419,8 +580,7 @@
     batch([18,19],7);
     for(const i of order.slice(0,4))p[i].stack={start:.165,depth:1};
     for(const i of order.slice(8,12))p[i].stack={start:.22,depth:-2};
-    const lifts=rig.starts.map(q=>q.lift).sort((a,b)=>a-b);
-    g.map((_,i)=>i).sort((a,b)=>g[b][2]-g[a][2]).forEach((i,n)=>rig.starts[i].lift=lifts[n]);
+    rankBlanks(rig);
     rig.phases=[[.24,'折入包边'],[.44,'收拢内托'],[.64,'贴合内衬'],[.76,'立起书脊'],[.91,'合上翻盖'],[1,'扣合前盖']];
   }
 

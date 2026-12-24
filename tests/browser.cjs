@@ -149,7 +149,7 @@ const { pathToFileURL } = require('url');
         await page.click('#unfold');
         await page.locator('#progress').evaluate(e=>{e.value=82;e.dispatchEvent(new Event('input'));});
         await snap('double-doors-82');
-        assert.match(await page.innerText('#foldPhase'),/阶段/);
+        assert.equal(await page.innerText('#foldPhase'),'合拢双门');
         await page.click('#closeBox');
         await snap('double-doors-closed');
         await page.selectOption('#opt-keepRatio','0');
@@ -206,6 +206,8 @@ const { pathToFileURL } = require('url');
       }
       if(animated)for(const [id,phases] of [
         ['36018006',[[28,'折入包边'],[49,'围框合拢'],[58,'包合粘口'],[70,'套入底托'],[95,'合上盒盖']]],
+        ['362081',[[30,'立起内托'],[52,'折入包边'],[65,'放入内托'],[90,'合拢双门']]],
+        ['36011001',[[25,'折入包边'],[45,'围合内框'],[60,'放入内框'],[72,'立起书脊'],[87,'合上翻盖'],[96,'扣合尖盖']]],
         ['361011',[[45,'收拢内托'],[66,'贴合内衬'],[78,'立起书脊'],[89,'合上翻盖'],[96,'扣合前盖']]],
         ['36601204',[[25,'折入侧耳'],[35,'立起盒壁'],[47,'收拢包边'],[66,'折入内衬'],[90,'套入上盖']]],
         ['362010',[[20,'折入套口'],[39,'立起盒壁'],[52,'围合外套'],[64,'合上端盖'],[80,'折入内衬'],[92,'套合抽屉']]],

@@ -526,6 +526,52 @@ function checkGiftCover(m,book){
   }
 }
 
+// A planar overlap across the door gap will not register as a
+// crossing. Measure all four corners as well as the two centre edges.
+function checkDoorsAndPeak(m,id){
+  const {panels:p,s,sx,sy}=m.rig,tol=.001*s;
+  const doors=id.startsWith('362'),d=doors?p.length-68:p.length-53;
+  const corners=(doors?[34,38,44,48]:[52]).map(i=>i+d);
+  assert(m.rig.phases,'missing assembly '+id);
+  for(let step=0;step<=100;step++){
+    const parts=p.map(()=>[]);
+    for(const f of B.rigPieces(m,step/100))parts[f.rigFace].push(f);
+    const range=(i,k)=>{
+      const v=parts[i].flatMap(f=>f.poly.map(q=>q[k]));
+      return [Math.min(...v),Math.max(...v)];
+    };
+    for(const i of corners){
+      const seen=new Map();
+      const orig=m.plate.rig[2][i][4].reduce((a,q)=>a+area(q),0);
+      assert(Math.abs(parts[i].reduce((a,q)=>a+area(q.uv),0)-orig*sx*sy)<tol*s);
+      assert.equal(new Set(parts[i].map(f=>f.rigBand)).size,doors?2:3);
+      for(const {uv,poly} of parts[i])for(const [j,q] of uv.entries()){
+        const k=(j+1)%uv.length,key=q.map(x=>x.toFixed(5)).join(',');
+        if(seen.has(key))assert(dist(poly[j],seen.get(key))<tol,'detached wrap '+i);
+        seen.set(key,poly[j]);
+        assert(Math.abs(dist(poly[j],poly[k])-dist(q,uv[k]))<tol,'stretched wrap '+i);
+      }
+    }
+    if(doors && step>=80){
+      const left=range(41+d,0)[1],right=range(31+d,0)[0];
+      const gap=(id==='36208001'?2.3:1.5)*s;
+      assert(right-left>=gap-tol && Math.abs(left+right-m.w)<tol,'asymmetric doors');
+      const mid=m.w/2;
+      for(const i of [32,34,36,38,42,44,46,48]){
+        const [lo,hi]=range(i+d,0);
+        assert(i<40?lo>=mid+gap/2-tol:hi<=mid-gap/2+tol,'corner crossed seam');
+      }
+      if(step===100)assert(Math.abs(right-left-gap)<tol,'doors did not close');
+    }
+    if(!doors && step===100){
+      for(const i of [33+d,38+d,43+d])assert(Math.abs(angle(parts[i][0],parts[p[i].parent][0])-90)<.001);
+      assert(range(13,2)[1]<range(23,2)[0] && range(13,1)[0]>range(38+d,1)[1],'frame outside shell');
+      assert(Math.abs(range(27+d,0)[0]-range(28+d,0)[1])<tol,'open peak');
+      assert(Math.abs(range(48+d,1)[0]-range(13,1)[1]-2.3*s)<tol,'frame not seated');
+    }
+  }
+}
+
 const collarGaps={360180:11.55,36018003:.15,36018004:11.55,36018005:.15,36018006:.6};
 let frames=0,panels=0;
 for(const s of styles){
@@ -540,12 +586,14 @@ for(const s of styles){
   const fitted=id==='362010' || id==='603651';
   const book=['361010','361011','36101102','36101105'].includes(id);
   const lid=['366012','36601204','36601205'].includes(id);
-  if(book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
+  const paired=['362080','362081','36208001','360110','36011001'].includes(id);
+  if(paired || book || lid || cover || slit || drawer || fitted || collarGap || ['卡纸一体成型盒','微坑扣底盒','微坑自动锁底盒'].includes(m.title)){
     const original=JSON.stringify(s.spec.rig);
     for(const scale of [.75,1,1.5]){
       const params=B.changeValue({...p},'sheetWidth',m.w*scale);
       const model=B.sketch(params);
-      if(book || lid)checkGiftCover(model,book);
+      if(paired)checkDoorsAndPeak(model,id);
+      else if(book || lid)checkGiftCover(model,book);
       else if(collarGap)checkCorners(model,[8,15,29,36,46,52].map(i=>[i,i+1]),false,collarGap);
       else if(fitted)checkFittedDrawer(model,id==='362010');
       else if(drawer)checkDrawer(model,id);
