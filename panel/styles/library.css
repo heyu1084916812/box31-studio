@@ -7,6 +7,10 @@ dialog {
   color: var(--ink);
   box-shadow: 0 20px 80px #11223325;
 }
+#outputRisk { width:min(360px,94vw); padding:18px; }
+#outputRisk p { margin-top:8px; }
+#riskMessage { color:#833809; white-space:pre-line; }
+#outputRisk form { justify-content:flex-end; gap:8px; margin-top:16px; flex-wrap:wrap; }
 #library {
   width: 100%;
   margin-top: 8px;

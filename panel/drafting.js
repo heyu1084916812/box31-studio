@@ -94,17 +94,68 @@
     }
     return { type: 'bleed', closed: true, ps: exterior(points).map(point) };
   }
+  // Distances between the same exterior polylines used by offset(). Neither
+  // the bounding boxes nor a nominal sheetGap describe nested/rotated blanks.
+  function pointGap(p, a, b) {
+    const x=b[0]-a[0], y=b[1]-a[1], u=p[0]-a[0], v=p[1]-a[1];
+    const t=Math.max(0,Math.min(1,(x*u+y*v)/(x*x+y*y || 1)));
+    return Math.hypot(u-t*x,v-t*y);
+  }
+  function blankGap(rings) {
+    let gap=Infinity;
+    for(let i=1;i<rings.length;i++) for(let j=0;j<i;j++){
+      const first=rings[i], second=rings[j];
+      for(let k=0;k<first.length;k++){
+        const a=first[k], b=first[(k+1)%first.length], ab=sub(b,a);
+        for(let l=0;l<second.length;l++){
+          const c=second[l], d=second[(l+1)%second.length];
+          if(Math.max(a[0],b[0])+gap<=Math.min(c[0],d[0]) || Math.max(c[0],d[0])+gap<=Math.min(a[0],b[0]) ||
+             Math.max(a[1],b[1])+gap<=Math.min(c[1],d[1]) || Math.max(c[1],d[1])+gap<=Math.min(a[1],b[1]))continue;
+          const cd=sub(d,c);
+          if(cross(ab,sub(c,a))*cross(ab,sub(d,a))<0 && cross(cd,sub(a,c))*cross(cd,sub(b,c))<0)return 0;
+          gap=Math.min(gap,pointGap(a,c,d),pointGap(b,c,d),pointGap(c,a,b),pointGap(d,a,b));
+          if(gap<eps)return 0;
+        }
+      }
+    }
+    return gap;
+  }
   const cache = new WeakMap();
+  function checkOutput(m, bleed=0) {
+    const saved=cache.get(m);
+    if(saved?.bleed===bleed)return saved;
+    const result={bleed,paths:[],error:'',warning:''};
+    try {
+      if(bleed!==0 && (!Number.isFinite(bleed) || bleed<0.1 || bleed>20 || Math.abs(bleed*10-Math.round(bleed*10))>eps))
+        throw Error('出血位须为 0.1 至 20 mm，步长 0.1 mm。');
+      // Raw reference sheets also need plate-style separation of holes and blanks.
+      const outline=m.outline || B.outline(m.product==='reference' ? {...m,p:{},plate:true} : m);
+      const count=outline.blanks || m.kit?.sheets.length || m.pouch?.sheets.length || 1;
+      if(!(outline.ratio>0.1) || outline.rings.length<count){
+        result.error='刀模外轮廓未闭合，请调整尺寸或更换款式。';
+      }
+      else if(bleed){
+        result.field='bleedMM';
+        const rings=outline.rings.slice(0,count);
+        result.paths=rings.map(ring=>offset(ring,bleed));
+        const gap=blankGap(rings);
+        if(gap+eps<2*bleed){
+          const limit=Math.floor((gap+eps)*5)/10;
+          const overlap=2*bleed-gap;
+          result.summary='出血重叠'+(overlap<0.001 ? '不足 0.001' : ' '+B.fmt(overlap))+' mm';
+          result.detail='最小间距 '+B.fmt(gap)+' mm。'+
+            (limit ? '单侧请设为 '+B.fmt(limit)+' mm 或更小。' : '请增大间距或关闭出血。');
+          result.warning=result.summary+'，'+result.detail;
+        }
+      }
+    } catch(e) { result.error=e.message; }
+    cache.set(m,result);
+    return result;
+  }
   function bleeds(m, distance) {
-    if (!distance) return [];
-    if (cache.get(m)?.distance === distance) return cache.get(m).paths;
-    const outline = m.outline || B.outline(m);
-    const count = outline.blanks || m.kit?.sheets.length || m.pouch?.sheets.length || 1;
-    if (outline.ratio <= 0.1 || outline.rings.length < count)
-      throw Error('请先闭合刀模外轮廓，再开启出血线。');
-    const paths = outline.rings.slice(0, count).map((ring) => offset(ring, distance));
-    cache.set(m, { distance, paths });
-    return paths;
+    const check=checkOutput(m,distance);
+    if(check.error)throw Error(check.error);
+    return check.paths;
   }
 
   // Sheet coordinates are millimetres. Shared measurements feed the canvas,
@@ -373,6 +424,9 @@
   B.referenceSheet = referenceSheet;
   function drawing(m, options = {}) {
     const { dims=true,bleed=0 }=options;
+    const check=checkOutput(m,bleed);
+    if(check.error)throw Error(check.error);
+    if(check.warning && options.confirmedOverlap!==check)throw Error(check.warning);
     const {list,labels,margin=15+bleed+pt,topMargin=margin,bottom=margin}=
       dims ? dimensions(m,bleed,null,options) : {list:[],labels:[]};
     const windows = B.windowPaths(m);
@@ -385,7 +439,7 @@
         list.push({ type, opening, closed: false, ps: [[a, a, out], [b, into, b]] });
       }
     }
-    list.push(...bleeds(m, bleed));
+    list.push(...check.paths);
     return { w:m.w,h:m.h,margin,topMargin,bottom,list,labels,pens,windows,
       registration: m.product==='reference' ? null : B.registration(m) };
   }
@@ -414,5 +468,5 @@ ${groups.join('\n')}
 <g id="LAYER_ARTWORK"/>
 </svg>`;
   }
-  Object.assign(B, { pens, bleeds, dimensions, sheetInfo, drawing, drawingSVG, exportName });
+  Object.assign(B, { pens, bleeds, checkOutput, dimensions, sheetInfo, drawing, drawingSVG, exportName });
 })(globalThis.Box31);

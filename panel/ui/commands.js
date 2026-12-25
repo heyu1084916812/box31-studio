@@ -29,7 +29,12 @@ window.Box31.ui.commands = function (app) {
       if (session.dirty) app.render.paint();
       if ($('export').disabled || session.problem || !session.model) return;
       const name = B.exportName(session.model, kind, plan);
-      if (kind === '刀模') return await host.save(B.drawingSVG(session.model, plan), name + '.svg');
+      if (kind === '刀模') {
+        const model=session.model;
+        const options=await app.validation.outputOptions(model,'导出 SVG');
+        if(options)await host.save(B.drawingSVG(model,options), name + '.svg');
+        return;
+      }
       if (!session.model.ready) return;
       let a;
       if (kind === '图稿') a = B.cropped(app.finishes.exportSheet());

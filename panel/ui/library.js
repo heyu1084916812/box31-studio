@@ -1,6 +1,6 @@
 window.Box31.ui.library = function (app) {
   'use strict';
-  const { $, B, host, notice, plan, session } = app;
+  const { $, B, host, notice, session } = app;
   // Keep one canonical selector. Each thumbnail comes from the same parameters
   // that will be used on selection. No network, preview bitmaps or extra atlases.
   function thumbnail(model) {
@@ -119,8 +119,9 @@ window.Box31.ui.library = function (app) {
     const button = event.currentTarget;
     button.disabled = true;
     try {
-      const options = {dims:plan.dims,bleed:plan.bleed,productName:plan.productName};
       const original=B.sketch(B.selectStyle(B.defaults,plateStyles.get(reference),true));
+      const options=await app.validation.outputOptions(original,button.id==='refAI'?'新建到 AI':'导出 SVG');
+      if(!options)return;
       if (button.id==='refAI') {
         if(app.sync.linkedDie)app.sync.endDie('新建了其他文档，原刀模已结束同步。');
         await host.create(original, options);

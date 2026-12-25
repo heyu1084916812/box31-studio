@@ -1183,6 +1183,65 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     }
     console.log('CEP UI: opt-in document push, measurements, stop OK');
     console.log('CEP UI: bind, refresh, preserve alignment, detach and compound opening OK');
+    await host.reload();
+    await host.click('#library');
+    await host.selectOption('#category','7');
+    await host.click('#templates [data-style="7-0"]');
+    await host.check('#pushDie');
+    await host.click('#guides summary');
+    await host.check('#bleed');
+    await host.fill('#bleedMM','5');
+    await host.click('#create');
+    const status=text=>host.waitForFunction(text=>document.querySelector('#pushStatus').textContent.includes(text),text,{timeout:4000});
+    const writes=()=>host.evaluate(()=>window.calls.filter(s=>/^Box31Host\.(create|release|update)\(/.test(s)).map(s=>s.split('(')[0]));
+    await status('已关联');
+    if(await host.locator('#referenceData').evaluate(el=>el.textContent.length>2)){
+      await host.click('#library');
+      await host.click('#toggleRefs');
+      await host.fill('#query','精装折叠书型盒');
+      await host.click('#templates button');
+      await host.click('#refAI');
+      await host.click('#outputRisk [value="cancel"]');
+      await host.waitForSelector('#refAI:enabled');
+      assert.deepEqual(await writes(),['Box31Host.create'],'library cancellation must not release a live document');
+      await host.click('#backRef');
+      await host.click('#closeCatalog');
+    }
+    await host.fill('#bleedMM','6');
+    await status('同步已暂停');
+    await host.click('#create');
+    await host.waitForSelector('#outputRisk');
+    await host.keyboard.press('Escape');
+    await host.waitForSelector('#outputRisk',{state:'hidden'});
+    assert(await host.isChecked('#pushDie'));
+    assert.deepEqual(await writes(),['Box31Host.create'],'cancel must keep the original binding');
+    await host.fill('#bleedMM','5');
+    await status('已同步');
+    assert.equal(await updates(),0,'returning to last safe drawing should not rewrite it');
+    await host.fill('#bleedMM','6');
+    await status('同步已暂停');
+    await host.fill('#productName','待确认');
+    await host.waitForTimeout(500);
+    assert.equal(await updates(),0);
+    await host.fill('#bleedMM','4');
+    await status('已同步');
+    assert.equal(await updates(),1);
+    await host.fill('#bleedMM','6');
+    await status('同步已暂停');
+    await host.click('#create');
+    await host.click('#acceptRisk');
+    await host.waitForFunction(()=>window.calls.filter(s=>s.startsWith('Box31Host.create(')).length===2);
+    await host.waitForSelector('#create:enabled');
+    await status('同步已暂停');
+    await host.fill('#bleedMM','7');
+    await host.waitForTimeout(500);
+    assert.equal(await updates(),1,'one-off confirmation leaked into live updates');
+    await host.uncheck('#bleed');
+    await status('已同步');
+    assert.equal(await updates(),2);
+    await host.uncheck('#pushDie');
+    assert(!errors.length, errors.join(','));
+    console.log('CEP UI: overlapping bleeds pause writes, preserve links and resume only when safe OK');
   } finally {
     await browser.close();
   }

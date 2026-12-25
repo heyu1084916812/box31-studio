@@ -1,6 +1,6 @@
 window.Box31.ui.validation = function (app) {
   'use strict';
-  const { $, B, session } = app;
+  const { $, B, plan, session } = app;
   const issue=(key,message)=>({key,message});
   function validate(p = session.params) {
     const t=p.slian, keys=B.dimensionKeys(t,p);
@@ -71,10 +71,39 @@ window.Box31.ui.validation = function (app) {
     document.body.classList.remove('focus3d');
     app.parameters.focusField(marked);
   };
+  // Manual actions get a private snapshot. Never pass an acknowledgement
+  // back to the live plan, another drawing, or a subsequent export.
+  async function outputOptions(model, action) {
+    const field=$('bleedMM');
+    if(field.classList.contains('invalid'))throw Error(rangeMessage(field));
+    const {dims,bleed,productName}=plan;
+    const options={dims,bleed,productName};
+    const check=B.checkOutput(model,bleed);
+    if(check.error)throw Error(check.error);
+    if(!check.warning)return options;
+    const dialog=$('outputRisk');
+    $('riskTitle').textContent=check.summary;
+    $('riskMessage').textContent=model.title+' · 单侧 '+B.fmt(bleed)+' mm\n'+check.detail;
+    $('acceptRisk').textContent='仍然'+action;
+    dialog.returnValue='';
+    dialog.showModal();
+    await new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+    if(dialog.returnValue!=='continue')return null;
+    options.confirmedOverlap=check;
+    return options;
+  }
   function updateWarnings() {
     const bad=document.querySelector('input.invalid');
-    const reason=bad ? rangeMessage(bad) : session.problem;
-    const target=bad || (reason && session.problemKey ? $('opt-'+session.problemKey) : null);
+    const check=!session.problem && session.model ? B.checkOutput(session.model,plan.bleed) : null;
+    const reason=bad ? rangeMessage(bad) : session.problem || check?.error;
+    const warning=check?.warning;
+    const text=reason || check?.summary || '';
+    const target=bad || (session.problemKey ? $('opt-'+session.problemKey) :
+      check?.field && text ? $(check.field) : null);
+    const note=$('bleedNote');
+    note.hidden=!plan.bleed || !check;
+    note.classList.toggle('warning',!!(check?.error || warning));
+    note.textContent=check?.error || warning || '沿外轮廓向外偏移，随 AI 和 SVG 输出。';
     // A structural conflict is a valid numeric edit. Keep it editable and
     // undoable, separate from incomplete numbers that revert on blur.
     if(marked && marked!==target){
@@ -83,14 +112,15 @@ window.Box31.ui.validation = function (app) {
     }
     marked=target;
     if(target){
-      target.setAttribute('aria-invalid','true');
+      target.setAttribute('aria-invalid',String(!!reason));
       target.setAttribute('aria-describedby','alertMessage');
     }
-    $('alert').hidden=!reason;
-    if(message.textContent!==reason)message.textContent=reason;
+    $('alert').hidden=!text;
+    if(message.textContent!==text)message.textContent=text;
     locate.hidden=!target || target.disabled || !!target.closest('[hidden]') || (!!bad && bad.id!=='bleedMM');
     if(!locate.hidden)locate.textContent='调整'+fieldName(target);
     for (const id of ['create', 'export', 'grab']) $(id).disabled = !!reason;
+    $('saveSVG').disabled=!!reason;
     if (app.sync.busy) $('grab').disabled = true;
     if ($('pushDie').disabled) $('create').disabled=true;
     const ready = !!session.model?.ready && !reason;
@@ -108,6 +138,7 @@ window.Box31.ui.validation = function (app) {
   }
   return {
     validate,
+    outputOptions,
     updateWarnings,
   };
 };

@@ -95,11 +95,22 @@ window.Box31.ui.sync = function (app) {
     if(!token||state!==linkedDie||!state.needsArt)return;
     clearTimeout(timer);
     timer=setTimeout(()=>{
-      if(!token||state!==linkedDie||!state.needsArt||session.problem||document.querySelector('input.invalid'))return;
+      if(!token||state!==linkedDie||!state.needsArt||state.paused||session.problem||document.querySelector('input.invalid'))return;
       if(busy||session.dirty||state.busy||state.pending||state.scheduled||state.editTimer)return refreshLinkedArt(state);
       state.needsArt=false;
       grab('refresh');
     },350);
+  }
+  const synced='已同步至 AI · 专用层锁定中，取消同步即可编辑。';
+  function pauseDie(state) {
+    const invalid=session.problem || !session.model || document.querySelector('input.invalid');
+    const check=invalid ? null : B.checkOutput(session.model,plan.bleed);
+    if(!invalid && !check.error && !check.warning)return false;
+    state.paused=true;
+    $('pushStatus').textContent=check?.warning
+      ? '出血重叠，同步已暂停。调整间距或出血位后自动恢复。'
+      : '同步已暂停，修正刀模或出血设置后自动恢复。';
+    return true;
   }
   function queueDie() {
     const state=linkedDie;
@@ -107,11 +118,16 @@ window.Box31.ui.sync = function (app) {
     state.scheduled=true;
     requestAnimationFrame(async ()=>{
       state.scheduled=false;
-      if(state!==linkedDie || state.editTimer || session.problem || !session.model || document.querySelector('input.invalid'))return;
+      if(state!==linkedDie || state.editTimer)return;
       if(session.dirty || state.busy){state.pending=true;return;}
       state.pending=false;
+      if(pauseDie(state))return;
       try {
         const data=B.drawing(session.model,plan), key=JSON.stringify(data);
+        if(state.paused){
+          state.paused=false;
+          if(key===state.key)$('pushStatus').textContent=synced;
+        }
         if(key===state.key)return;
         state.busy=true;
         $('pushStatus').textContent='正在同步刀模…';
@@ -125,7 +141,7 @@ window.Box31.ui.sync = function (app) {
             state.needsArt=true;
           }else unbind('自动取图未关联这份刀模，请核对后重新开启。');
         }
-        $('pushStatus').textContent='已同步至 AI · 专用层锁定中，取消同步即可编辑。';
+        if(!pauseDie(state))$('pushStatus').textContent=synced;
       } catch(e){
         if(state===linkedDie)endDie('同步已停止 · '+e.message);
       } finally {
@@ -176,17 +192,21 @@ window.Box31.ui.sync = function (app) {
     };
     $('create').onclick = async () => {
       if (session.dirty) app.render.paint();
-      if (session.problem) return;
+      if (session.problem || !session.model || $('create').disabled) return;
       const b = $('create');
       b.disabled = true;
       try {
-        unbind();
+        const model=session.model;
+        const options=await app.validation.outputOptions(model,'新建到 AI');
+        if(!options)return;
+        if(model!==session.model || session.dirty)return notice('刀模已更新，请重新确认。');
         const id=$('pushDie').checked ? String(Date.now())+'-'+Math.random() : '';
+        const key=id && JSON.stringify(B.drawing(model,options));
+        unbind();
         if(linkedDie)endDie('已结束上一个文档的同步。');
         $('pushDie').checked=!!id;
         $('pushDie').disabled=true;
-        const key=id && JSON.stringify(B.drawing(session.model,plan));
-        notice(await host.create(session.model, plan,id));
+        notice(await host.create(model, options,id));
         if(id){
           linkedDie={id,key};
           $('pushStatus').textContent='已关联 · 改动参数自动同步，取消后可编辑专用层。';

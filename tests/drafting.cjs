@@ -2,6 +2,40 @@ const assert = require('node:assert/strict');
 for (const k of ['engine', 'paper', 'materials', 'catalog', 'assembly', 'contour', 'drafting', 'surfaces', 'fold'])
   require('../panel/' + k);
 const B = Box31;
+{
+  const pouch=B.sketch({...B.defaults,slian:7,pouchStyle:0,doubleCut:5});
+  const before=B.svg(pouch), issue=B.checkOutput(pouch,6);
+  assert.match(issue.warning,/出血重叠.*10 mm.*5 mm/);
+  assert.equal(issue.paths.length,2,'retain preview paths');
+  for(const output of [B.drawing,B.drawingSVG]){
+    assert.throws(()=>output(pouch,{bleed:6}),/出血重叠/);
+    assert.throws(()=>output(pouch,{bleed:3.05,confirmedOverlap:issue}),/步长/);
+    assert.throws(()=>output(pouch,{bleed:NaN}),/出血位/);
+    assert.throws(()=>output({...pouch,outline:{ratio:0,rings:[]}}),/轮廓未闭合/);
+  }
+  assert.throws(()=>B.drawing(pouch,{bleed:6,confirmedOverlap:issue}),/出血重叠/);
+  const current=B.checkOutput(pouch,6);
+  assert(B.drawingSVG(pouch,{bleed:6,confirmedOverlap:current}).includes('id="bleed_2"'));
+  assert.throws(()=>B.drawing(pouch,{bleed:6}),/出血重叠/);
+  assert.throws(()=>B.drawing(pouch,{bleed:7,confirmedOverlap:current}),/出血重叠/);
+  assert.throws(()=>B.drawing(B.sketch(pouch.p),{bleed:6,confirmedOverlap:current}),/出血重叠/);
+  assert.equal(B.checkOutput(pouch,5).warning,'','touching offsets are allowed');
+  assert.equal(B.svg(pouch),before);
+  for(const j of [0,3,14]){
+    const kit=B.sketch({...B.defaults,slian:8,kitStyle:j,sheetGap:12});
+    assert.equal(B.checkOutput(kit,6).warning,'');
+    assert.throws(()=>B.drawing(kit,{bleed:6.1,dims:false}),/出血重叠/);
+  }
+  const single=B.sketch({...B.defaults,slian:7,pouchStyle:1});
+  assert.equal(B.checkOutput(single,20).warning,'');
+  // Two triangular blanks share a bounding box region but have a 7.07 mm gap.
+  const diagonal={outline:{ratio:.3,blanks:2,rings:[
+    [[0,0],[30,0],[0,30]], [[30,10],[30,30],[10,30]]
+  ]}};
+  assert.equal(B.checkOutput(diagonal,3.5).warning,'');
+  assert.match(B.checkOutput(diagonal,3.6).warning,/7.071 mm/);
+  console.log('Output checks: two and three blanks, holes, tangent edges, oblique gaps and one-sheet confirmation OK');
+}
 const filenames=new Set();
 function checkName(m) {
   const name=B.exportName(m,'刀模');
@@ -159,7 +193,12 @@ if (fs.existsSync('panel/refs.json')) {
     B.changeValue(p,first,+(p[first]*1.15).toFixed(3));
     const m=B.sketch(p), outline=B.outline(m);
     assert(m.w>original.w && outline.ratio>.1,style.label);
-    const output=B.drawing(m,{bleed:3});
+    const check=B.checkOutput(m,3);
+    if(check.warning){
+      assert.equal(style.label,'精装折叠书型盒');
+      assert.throws(()=>B.drawing(m,{bleed:3}),/出血重叠/);
+    }
+    const output=B.drawing(m,{bleed:3,confirmedOverlap:check});
     checkPlateSize(m,output);
     assert(output.registration && output.registration!==B.registration(original));
     assert.equal(output.list.filter(it=>it.type==='bleed').length,outline.blanks);
