@@ -104,7 +104,7 @@ window.Box31.ui.sidebar = function (app) {
     const scroll = sidebar.scrollTop;
     app.parameters.form();
     const next = id && $(id);
-    if (reset) { clearReturn(); sectionTarget=null; sidebar.scrollTop = 0; }
+    if (reset) { clearReturn(); lastFind=null; sectionTarget=null; sidebar.scrollTop = 0; }
     else if (next && next.getClientRects().length) {
       if (active !== next) next.focus({ preventScroll: true });
       sidebar.scrollTop += next.getBoundingClientRect().top - y;
@@ -124,7 +124,8 @@ window.Box31.ui.sidebar = function (app) {
   // Re-index the current style when opening. A collapsed section or a
   // filtered part is searchable, an unavailable control is not.
   const finder=$('paramFinder'),query=$('paramQuery'),matches=$('paramMatches');
-  let results=[],cursor=-1;
+  const scope=$('paramScope'), clear=$('clearParamQuery'), elsewhere=$('findElsewhere');
+  let fields=[],results=[],cursor=-1,lastFind=null;
   function indexField(input){
     const label=input.closest('label'),part=input.closest('[data-part]');
     const key=input.id.slice(4),manual=!!label?.classList.contains('pinned');
@@ -136,29 +137,48 @@ window.Box31.ui.sidebar = function (app) {
     const alias=({zsjg:'防尘翼高',hzcd2:'盒长 长度',hzkd2:'盒宽 宽度',hzgd2:'盒高 高度'})[key];
     // A shared heading like “粘口与盖舌” should not turn every glue
     // dimension into a match for “盖舌”. Only index actual part names.
-    const scope=part?group+' '+part.dataset.part:input.closest('#opening')?'开窗':
+    const context=part?group+' '+part.dataset.part:input.closest('#opening')?'开窗':
       input.id==='productName'?'标注':input.closest('#dims')?'尺寸':'';
     const direct=[name,app.B.labels[key],alias,manual?'手动':''].join(' ').toLowerCase();
-    return {input,name,group,value,manual,direct,terms:direct+' '+scope};
+    return {input,name,group,bucket:part?.dataset.part || group,value,manual,direct,terms:direct+' '+context};
+  }
+  function indexGroups(){
+    fields=all('#sizes [id^="opt-"], #bleed, #bleedMM, #productName')
+      .filter(input=>!input.disabled && !input.closest('[hidden]'))
+      .map(indexField);
+    const counts=new Map();
+    for(const {bucket} of fields)counts.set(bucket,(counts.get(bucket) || 0)+1);
+    scope.replaceChildren(new Option('全部参数',''));
+    const manual=fields.filter(item=>item.manual).length;
+    if(manual)scope.add(new Option('手动设置 ('+manual+')','manual'));
+    for(const [bucket,count] of counts)scope.add(new Option(bucket+' ('+count+')',bucket));
   }
   function highlight(index){
     matches.children[cursor]?.setAttribute('aria-selected','false');
     cursor=index;
     const row=matches.children[index];
+    $('findStatus').textContent=row?(index+1)+' / '+results.length+' 项　↑ ↓ 选择　Enter 定位':
+      elsewhere.hidden?'当前款式没有匹配项，换个关键词试试':'当前范围没有匹配项';
     if(!row)return query.removeAttribute('aria-activedescendant');
     row.setAttribute('aria-selected','true');
     query.setAttribute('aria-activedescendant',row.id);
     if(finder.open)row.scrollIntoView({block:'nearest'});
   }
-  function find(){
-    const words=query.value.toLowerCase().trim().split(/\s+/);
-    results=all('#sizes [id^="opt-"], #bleed, #bleedMM, #productName')
-      .filter(input=>!input.disabled && !input.closest('[hidden]'))
-      .map(indexField)
-      .filter(item=>words.every(word=>item.terms.includes(word)));
-    const rank=item=>words.filter(word=>item.direct.includes(word)).length;
+  function find(resumeId){
+    const bucket=scope.value;
+    const words=query.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const byGroup=bucket!=='' && bucket!=='manual';
+    const hits=fields.filter(item=>words.every(word=>item.terms.includes(word)));
+    results=bucket ? hits.filter(item=>byGroup ? item.bucket===bucket : item.manual) : hits;
+    elsewhere.hidden=results.length>0 || !hits.length;
+    if(!elsewhere.hidden)elsewhere.textContent='查看其他 '+hits.length+' 项';
+    // Prefer the named part over another part's field that mentions it.
+    const rank=item=>words.reduce((score,word)=>score+(item.bucket===word?2:item.direct.includes(word)?1:0),0);
     results.sort((a,b)=>rank(b)-rank(a));
     matches.replaceChildren();
+    matches.classList.toggle('byGroup',byGroup);
+    clear.hidden=!bucket && !query.value;
+    query.placeholder=bucket?'在所选范围中查找':'输入参数名、部件或「手动」';
     cursor=-1;
     for(const [i,item] of results.entries()){
       const row=document.createElement('div'),name=document.createElement('span'),
@@ -167,7 +187,7 @@ window.Box31.ui.sidebar = function (app) {
       row.setAttribute('role','option');
       row.setAttribute('aria-selected','false');
       name.textContent=item.name;
-      group.textContent=item.group+(item.manual?' · 手动':'');
+      group.textContent=byGroup?(item.manual?'手动':''):item.group+(item.manual?' · 手动':'');
       value.textContent=item.value;
       value.title=item.value;
       row.append(name,group,value);
@@ -175,23 +195,44 @@ window.Box31.ui.sidebar = function (app) {
       matches.append(row);
     }
     matches.scrollTop=0;
-    highlight(results.length?0:-1);
-    $('findStatus').textContent=results.length?results.length+' 项　↑ ↓ 选择　Enter 定位':'当前款式没有匹配项，换个关键词试试';
+    const index=results.findIndex(item=>item.input.id===resumeId);
+    highlight(results.length?Math.max(0,index):-1);
   }
   function go(i){
     const item=results[i];
     if(!item)return;
+    // Keep only the chosen search, never a stale DOM node or parameter value.
+    lastFind={term:query.value.trim(),bucket:scope.value,id:item.input.id};
     finder.close();
     app.parameters.focusField(item.input);
   }
-  $('findParam').onclick=()=>{
+  function clearSearch(){
+    lastFind=null;
+    scope.value='';
     query.value='';
     find();
-    finder.showModal();
+    query.focus();
+  }
+  clear.onclick=clearSearch;
+  elsewhere.onclick=()=>{
+    scope.value='';
+    find();
     query.focus();
   };
+  $('findParam').onclick=()=>{
+    indexGroups();
+    scope.value=lastFind?.bucket || '';
+    query.value=lastFind?.term || '';
+    finder.showModal();
+    find(lastFind?.id);
+    // A change to the structure or undo may have removed the last group.
+    if(scope.selectedIndex<0 || !results.length)clearSearch();
+    query.focus();
+    query.select();
+  };
   $('closeFinder').onclick=()=>finder.close();
-  query.oninput=find;
+  scope.onchange=()=>{find();query.focus();};
+  query.oninput=()=>find();
   query.onkeydown=e=>{
     if(e.isComposing || e.keyCode===229)return;
     if(e.key==='Enter'){
@@ -204,6 +245,7 @@ window.Box31.ui.sidebar = function (app) {
   };
   finder.addEventListener('close',()=>{
     if(finder.open)return;
+    fields=[];
     results=[];
     matches.replaceChildren();
     query.removeAttribute('aria-activedescendant');

@@ -64,6 +64,17 @@ const { pathToFileURL } = require('url');
     assert.notEqual(await page.getAttribute('#paramQuery','aria-activedescendant'),firstMatch);
     await page.keyboard.press('ArrowUp');
     assert.equal(await page.getAttribute('#paramQuery','aria-activedescendant'),firstMatch);
+    // A part filter is exact. Broaden it without losing the keywords.
+    await page.selectOption('#paramScope','防尘翼');
+    assert.equal(await page.locator('#paramMatches [role=option]').count(),0);
+    assert.equal(await page.getAttribute('#paramQuery','aria-activedescendant'),null);
+    await page.keyboard.press('Enter');
+    assert(await page.isVisible('#paramFinder'));
+    assert.match(await page.innerText('#findElsewhere'),/2 项/);
+    await page.click('#findElsewhere');
+    assert.equal(await page.inputValue('#paramScope'),'');
+    assert.equal(await page.inputValue('#paramQuery'),'盖舌');
+    assert.equal(await page.locator('#paramMatches [role=option]').count(),2);
     await page.keyboard.press('Escape');
     assert(await page.isHidden('#paramFinder'));
     assert(await page.isHidden('#opt-gsgd'));
@@ -698,10 +709,17 @@ const { pathToFileURL } = require('url');
     assert.match(await page.innerText('#manualEdit-gsbg'),/6 mm/);
     await page.click('#undo');
     assert.match(await page.innerText('#manualEdit-gsbg'),/6\.5 mm/);
-    await page.click('#manualEdit-gsbg');
+    await page.click('#findParam');
+    await page.selectOption('#paramScope','manual');
+    await page.fill('#paramQuery','盖舌');
+    await page.keyboard.press('Enter');
     assert(await page.isVisible('#paramBack'));
     await choose(7,0);
     assert(await page.isHidden('#paramBack'),'style changes must discard the return location');
+    await page.click('#findParam');
+    assert.equal(await page.inputValue('#paramScope'),'');
+    assert.equal(await page.inputValue('#paramQuery'),'');
+    await page.keyboard.press('Escape');
     await page.fill('#opt-seal','9');
     await page.click('#fitSize');
     assert(await page.isHidden('#manualToggle'));
@@ -715,6 +733,18 @@ const { pathToFileURL } = require('url');
     assert.equal(await page.inputValue('#opt-gsbg'),'10');
     console.log('Individual sizing recommendations, undo, dependent values and cross-template retention OK');
 
+    // Resume even an unfiltered lookup at the bottom of the current list.
+    await page.click('#findParam');
+    await page.locator('#paramMatches [role=option]').filter({hasText:'产品名称'}).click();
+    assert.equal(await focused(),'productName');
+    await page.click('#findParam');
+    const selectedRow=page.locator('#paramMatches [aria-selected=true]');
+    assert.match(await selectedRow.innerText(),/产品名称/);
+    assert(await selectedRow.evaluate(el=>{
+      const row=el.getBoundingClientRect(), list=el.parentElement.getBoundingClientRect();
+      return row.top>=list.top && row.bottom<=list.bottom+1;
+    }));
+    await page.click('#closeFinder');
     // Dock a wide panel mid-edit, then open a two-row part selector at the bottom edge.
     await choose(2,2);
     await page.click('#basicGroup summary');

@@ -123,6 +123,11 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-zsjg');
     assert.equal(await part('防尘翼').getAttribute('aria-pressed'),'true');
     await page.click('#findParam');
+    await page.fill('#paramQuery','插锁');
+    assert.doesNotMatch(await page.innerText('#paramMatches [aria-selected=true]'),/防尘翼/);
+    await page.selectOption('#paramScope','插锁');
+    assert.equal(await page.locator('#paramMatches [role=option]').count(),7);
+    assert.doesNotMatch(await page.innerText('#paramMatches'),/插锁避让/);
     await page.fill('#paramQuery','插孔 高度');
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-ckgd');
@@ -133,6 +138,22 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await page.keyboard.press('Enter');
     await wait();
     assert(await page.isHidden('#flat .inspect'));
+    await page.click('#findParam');
+    assert.equal(await page.inputValue('#paramScope'),'插锁');
+    assert.equal(await page.inputValue('#paramQuery'),'插孔 高度');
+    const chosenRow=page.locator('#paramMatches [aria-selected=true]');
+    assert.match(await chosenRow.innerText(),/插孔高度.*手动.*4 mm/s);
+    await page.keyboard.insertText('高度');
+    assert.equal(await page.inputValue('#paramQuery'),'高度','the previous keywords should be selected');
+    await page.locator('#paramMatches [role=option]').filter({hasText:'插孔高度'}).click();
+    await page.click('#findParam');
+    assert.match(await chosenRow.innerText(),/插孔高度/);
+    await page.keyboard.press('ArrowUp');
+    assert.match(await chosenRow.innerText(),/插舌高度/);
+    await page.click('#clearParamQuery');
+    assert.equal(await page.inputValue('#paramQuery'),'');
+    assert.equal(await page.inputValue('#paramScope'),'');
+    await page.keyboard.press('Escape');
     await part('防尘翼').click();
     assert.equal(await page.locator('#paramParts .manual').innerText(),'插锁');
     await page.click('#manualToggle');
@@ -145,6 +166,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(await page.evaluate(()=>document.activeElement.id),'manualEdit-ckgd');
     await page.click('#manualToggle');
     await page.click('#findParam');
+    await page.selectOption('#paramScope','manual');
     await page.fill('#paramQuery','手动');
     const manual=page.locator('#paramMatches [role=option]').filter({hasText:'插孔高度'});
     assert.match(await manual.innerText(),/4 mm/);
@@ -152,6 +174,11 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(await page.evaluate(()=>document.activeElement.id),'opt-ckgd');
     await page.click('#undo');
     assert.equal(await page.locator('#paramParts .manual').count(),0);
+    await page.click('#findParam');
+    assert.equal(await page.locator('#paramScope option[value="manual"]').count(),0);
+    assert.equal(await page.inputValue('#paramScope'),'');
+    assert.equal(await page.inputValue('#paramQuery'),'');
+    await page.keyboard.press('Escape');
     await page.click('#redo');
     assert.equal(await page.inputValue('#opt-ckgd'),'4');
     assert(await page.isVisible('#opt-ckgd'));
@@ -942,6 +969,10 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     assert.equal(await host.inputValue('#opt-hzkc'),'0');
     assert(await host.isHidden('#paramBack'));
     await host.click('#findParam');
+    await host.click('#clearParamQuery');
+    await host.selectOption('#paramScope','防尘翼');
+    assert(await host.locator('#paramMatches').evaluate(el=>el.children.length>=7 &&
+      el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1));
     await host.fill('#paramQuery','防尘翼高');
     assert(await host.locator('#paramFinder').evaluate(el=>{
       const rect=el.getBoundingClientRect();

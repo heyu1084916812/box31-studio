@@ -327,7 +327,13 @@ aside details[open] summary i { transform:none; }
   border-radius:10px;
 }
 #paramFinder[open] { display:flex; flex-direction:column; }
-#paramFinder .row { margin-bottom:10px; }
+#paramFinder .row { margin-bottom:10px; gap:6px; }
+#finderTitle { margin-right:auto; white-space:nowrap; }
+#paramScope { width:124px; height:30px; font-size:12px; background-color:var(--quiet); }
+#clearParamQuery { color:var(--blue); padding:0 4px; margin-right:-4px; font-size:12px; }
+@media (max-width:360px) {
+  #finderTitle { font-size:15px; }
+}
 #closeFinder { margin-right:-6px; color:var(--sub); }
 .paramQuery {
   display:flex;
@@ -356,7 +362,30 @@ aside details[open] summary i { transform:none; }
 #paramMatches span,#paramMatches small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 #paramMatches span:first-child { font-weight:600; }
 #paramMatches span:last-child { grid-area:1/2/3/3; text-align:right; font-variant-numeric:tabular-nums; }
-#findStatus { margin-top:10px; padding-top:9px; border-top:1px solid var(--line); font-size:12px; color:var(--sub); }
+/* The selected part already names the group, so its fields fit on one line. */
+#paramMatches.byGroup { max-height:min(320px,50vh); }
+#paramMatches.byGroup [role=option] {
+  grid-template-columns:minmax(0,1fr) auto minmax(0,42%);
+  column-gap:4px;
+  min-height:36px;
+}
+#paramMatches.byGroup span:last-child { grid-area:auto; }
+#paramMatches.byGroup small { color:var(--blue); font-size:11px; }
+@media (max-height:600px) {
+  #paramMatches.byGroup [role=option] { min-height:30px; padding-block:5px; }
+}
+.findFooter {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin-top:10px;
+  padding-top:9px;
+  border-top:1px solid var(--line);
+  font-size:12px;
+  color:var(--sub);
+  line-height:1.75;
+}
+#findElsewhere { color:var(--blue); font-size:12px; padding:0 5px; }
 
 #finishTone { margin-top:12px; color:var(--sub); font-size:12px; }
 #toneName { width:auto; font-size:12px; color:var(--ink); }
