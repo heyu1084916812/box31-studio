@@ -55,25 +55,27 @@ window.Box31.ui.fields = function (app) {
     return B.fmt(value ?? input.valueAsNumber)+unit;
   }
   function updateInspection() {
-    const input = selected && $('opt-' + selected);
-    if (!input || session.problem || !session.model) {
+    const key=session.held ? session.conflictKey : selected;
+    const input = key && $('opt-' + key);
+    if (!input || (session.problem && !session.held) || !session.model) {
       mark = null;
-    } else if (markModel !== session.model || mark?.key !== selected) {
-      mark = B.inspect(session.model, selected);
+    } else if (markModel !== session.model || mark?.key !== key || mark.conflict!==session.held) {
+      mark = B.inspect(session.model, key, session.held);
+      mark.conflict=session.held;
       markModel = session.model;
     }
     let caption='';
-    if (mark) {
+    if (mark && !session.held) {
       const label=input.parentElement.firstChild.nodeValue.replace(/ (?:%|mm)$/, '');
       const part=input.closest('[data-part]')?.dataset.part;
       const name=part && !label.startsWith(part) ? part+' › '+label : label;
       caption=name+' · '+(mark.used ? displayValue(input) : '当前样式未使用');
     }
     for (const tag of all('.inspect')) {
-      tag.hidden = !mark || (!mark.used && ['hzkc','hzkc2'].includes(selected));
+      tag.hidden = !caption || (!mark.used && ['hzkc','hzkc2'].includes(selected));
       if (tag.textContent!==caption) tag.textContent=caption;
     }
-    const model = session.problem ? null : session.model;
+    const model = session.problem || session.held ? null : session.model;
     const rig = model?.rig, angle = $('angle').value;
     const during = range => range && session.progress >= range[0]/100 && session.progress <= range[1]/100;
     const check = during(rig?.bottomReview || rig?.bottomMotion);

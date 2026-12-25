@@ -98,10 +98,12 @@ const { pathToFileURL } = require('url');
     await length.pressSequentially('3500');
     assert(await page.isDisabled('#export'));
     assert.match(await page.innerText('#alertMessage'),/长 L.*10 至 3000 mm/);
+    assert.match(await page.innerText('#heldCaption'),/上次有效预览.*长 L/);
     assert(await page.isHidden('#locateProblem'),'incomplete edits roll back on blur');
     await length.blur();
     await wait();
     assert.equal(await length.inputValue(),'120');
+    assert(await page.isHidden('#heldCaption'));
     assert.equal(await page.innerText('#basicSummary'),beforeEdit);
     assert(await page.isEnabled('#export'));
     assert(await page.isDisabled('#undo'));
@@ -784,11 +786,28 @@ const { pathToFileURL } = require('url');
     // A structural conflict survives blur. Reach it even with the wrong part
     // selected and the containing group collapsed. Navigation must not edit it.
     await page.click('#paramParts [data-part="插锁"]');
+    const lastSlot=await page.inputValue('#opt-ckgd');
+    const heldPixels=selector=>page.locator(selector).evaluate(c=>{
+      const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      let ink=0,orange=0;
+      for(let i=0;i<data.length;i+=4){
+        if(data[i+3]>200)ink++;
+        if(data[i]===218 && data[i+1]===81 && data[i+2]===6)orange++;
+      }
+      return {ink,orange};
+    });
     await page.fill('#opt-ckgd','0.2');
     await page.click('#paramParts [data-part="防尘翼"]');
     await page.click('#extra summary');
     await page.click('#sectionLinks [data-section="materials"]');
     assert.equal(await page.innerText('#alertMessage'),'插孔高度须大于纸厚 0.5 mm。');
+    assert.equal(await page.innerText('#heldCaption'),'上次有效预览 · 插孔高度 '+lastSlot+' mm');
+    assert(await page.isHidden('#toast'),'an earlier notification obscured the conflicting part');
+    assert(await page.isHidden('#sheetMeta') && await page.isHidden('#sheetNotes'));
+    const flatConflict=await heldPixels('#plan');
+    assert(flatConflict.ink>1000 && flatConflict.orange>5,JSON.stringify(flatConflict));
+    assert(await page.isDisabled('#saveSVG') && await page.isDisabled('#plateSave'));
+    await snap('held-slot');
     assert(await page.isDisabled('#export'));
     await page.click('#locateProblem');
     assert.equal(await focused(),'opt-ckgd');
@@ -802,8 +821,16 @@ const { pathToFileURL } = require('url');
     await page.click('#undo');
     await wait();
     assert(await page.isHidden('#alert'));
+    assert(await page.isHidden('#heldCaption') && await page.isEnabled('#export'));
     await page.click('#redo');
     await wait();
+    await page.click('nav [data-mode="fold"]');
+    await wait();
+    const foldConflict=await heldPixels('#model');
+    assert(foldConflict.ink>1000 && foldConflict.orange>5,JSON.stringify(foldConflict));
+    assert(await page.isDisabled('#play') && await page.isDisabled('#save3D'));
+    await snap('held-slot3d');
+    await page.click('nav [data-mode="flat"]');
     await page.selectOption('#finish','matte');
     await wait();
     assert.equal(await page.getAttribute('#opt-ckgd','aria-invalid'),'true');
@@ -815,7 +842,40 @@ const { pathToFileURL } = require('url');
     assert(await page.isEnabled('#export'));
     assert.equal(await page.getAttribute('#opt-ckgd','aria-describedby'),null);
     assert.equal(await page.getAttribute('#opt-ckgd','aria-invalid'),null);
+    assert(await page.isHidden('#heldCaption') && await page.isEnabled('#play'));
+    assert.equal((await heldPixels('#plan')).orange,0);
     console.log('Actionable validation, filtered part navigation and conflict undo OK');
+    // The default body framing clips both open lid slots at 35% in front view.
+    await page.setViewportSize({width:1190,height:635});
+    await page.reload();
+    await choose(1,2);
+    await page.click('#findParam');
+    await page.fill('#paramQuery','插孔高度');
+    await page.keyboard.press('Enter');
+    const correctSlot=await page.inputValue('#opt-ckgd');
+    for(const progress of [35,82,100]){
+      await page.locator('#progress').evaluate((el,v)=>{
+        el.value=v;
+        el.dispatchEvent(new Event('input'));
+      },progress);
+      await page.fill('#opt-ckgd','0.2');
+      await page.waitForSelector('#heldCaption');
+      for(const angle of ['front','iso','under']){
+        await page.selectOption('#angle',angle);
+        await wait();
+        for(const selector of ['#plan','#model']){
+          const pixels=await heldPixels(selector);
+          assert(pixels.ink>1000 && pixels.orange>4,selector+' conflict at '+progress+'% '+angle);
+        }
+        assert.equal(Number(await page.inputValue('#progress')),progress);
+        assert(await page.isDisabled('#export'));
+        if(progress===82 && angle==='iso')await snap('held-preview-82');
+      }
+      await page.fill('#opt-ckgd',correctSlot);
+      await page.waitForSelector('#alert',{state:'hidden'});
+      assert(await page.isEnabled('#export'));
+    }
+    console.log('Held previews keep orange markers in frame across nine poses and angles');
     await page.reload();
     await page.setViewportSize({width:310,height:480});
     await choose(7);

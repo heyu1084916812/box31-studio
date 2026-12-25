@@ -9,6 +9,8 @@
       params: { ...B.defaults, slian: 1, autoSize: true },
       model: null,
       problem: '',
+      held: false,
+      conflictKey: '',
       mode: 'both',
       progress: 1,
       fitKey: null,

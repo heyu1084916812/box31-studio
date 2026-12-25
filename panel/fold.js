@@ -60,7 +60,7 @@
         c.strokeStyle = 'white';
         c.lineWidth = 4;
         c.stroke();
-        c.strokeStyle = '#3746eb';
+        c.strokeStyle = mark.conflict ? '#da5106' : '#3746eb';
         c.lineWidth = 2;
         c.stroke();
         c.restore();

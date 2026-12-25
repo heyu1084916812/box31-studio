@@ -988,6 +988,7 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.click('#sectionLinks [data-section="materials"]');
     assert(await host.isDisabled('#create') && await host.isDisabled('#grab') && await host.isDisabled('#export'));
     assert.match(await host.innerText('#alertMessage'),/防尘翼高 0 mm.*纸厚 0.5 mm/);
+    assert.match(await host.innerText('#heldCaption'),/上次有效预览.*防尘翼高 30 mm/);
     assert(await host.locator('#alert').evaluate(el=>{
       const rect=el.getBoundingClientRect();
       return rect.left>=0 && rect.right<=innerWidth && rect.bottom<=document.querySelector('aside').getBoundingClientRect().top;
@@ -1242,6 +1243,41 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
     await host.uncheck('#pushDie');
     assert(!errors.length, errors.join(','));
     console.log('CEP UI: overlapping bleeds pause writes, preserve links and resume only when safe OK');
+    await host.reload();
+    await host.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('374.5'));
+    await host.check('#pushDie');
+    await host.click('#create');
+    await status('已关联');
+    await host.click('#findParam');
+    await host.fill('#paramQuery','防尘翼高');
+    await host.keyboard.press('Enter');
+    await host.fill('#opt-zsjg','-30');
+    await status('同步已暂停');
+    assert(await host.isVisible('#heldCaption'));
+    await host.click('#dimensions');
+    await host.waitForTimeout(420);
+    assert.deepEqual(await writes(),['Box31Host.create']);
+    await host.fill('#opt-zsjg','-2');
+    await status('已同步');
+    assert.equal(await updates(),1);
+    assert(await host.isHidden('#heldCaption'));
+    await host.uncheck('#pushDie');
+    await host.fill('#opt-zsjg','-30');
+    await host.waitForSelector('#heldCaption');
+    await host.click('#library');
+    await host.selectOption('#category','2');
+    await host.click('#templates [data-style="2-2"]');
+    await host.waitForFunction(()=>document.querySelector('#metrics').textContent.includes('等待有效尺寸'));
+    assert(await host.isHidden('#heldCaption') && await host.isDisabled('#create'));
+    assert(await host.locator('#plan').evaluate(c=>!c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(Boolean)),
+      'a different style must not inherit a stale preview');
+    await host.click('#undo');
+    await host.waitForSelector('#heldCaption');
+    await host.click('#undo');
+    await host.waitForSelector('#heldCaption',{state:'hidden'});
+    assert(await host.isEnabled('#create'));
+    assert(!errors.length, errors.join(','));
+    console.log('CEP UI: held geometry cannot sync, switching invalid styles clears unrelated preview OK');
   } finally {
     await browser.close();
   }

@@ -7,7 +7,7 @@ window.Box31.ui.drawing = function (app) {
     return app.parameters.focusField(measureInput(key));
   }
   function measureHit(e){
-    if(session.problem || !plan.dims || e.ctrlKey || e.shiftKey || app.finishes.picking)return;
+    if(session.held || session.problem || !plan.dims || e.ctrlKey || e.shiftKey || app.finishes.picking)return;
     const area=$('plan').getBoundingClientRect();
     return planHits.find(hit=>Math.abs(e.clientX-area.left-hit.x)<=hit.w/2 &&
       Math.abs(e.clientY-area.top-hit.y)<=hit.h/2);
@@ -46,9 +46,9 @@ window.Box31.ui.drawing = function (app) {
     }
   }
   function flat(c, W, H) {
-    const { model } = session;
+    const { model, held } = session;
     planHits.length=0;
-    const pad = plan.dims ? Math.min(51, Math.max(44, W * 0.084)) : 22,
+    const pad = held ? Math.min(22,H*.1) : plan.dims ? Math.min(51, Math.max(44, W * 0.084)) : 22,
       s = Math.max(0.001, Math.min((W - 2 * pad) / (model.w + 2 * plan.bleed), (H - 2 * pad) / (model.h + 2 * plan.bleed)) * plan.z),
       x = (W - model.w * s) / 2 + plan.x,
       y = (H - model.h * s) / 2 + plan.y;
@@ -66,7 +66,10 @@ window.Box31.ui.drawing = function (app) {
     }
     // One point is 96/72 CSS pixels at 100% workbench zoom.
     const unit = 96 / 72 * plan.z / s;
-    sheetHeader(y-plan.bleed*s-Math.max(0,plan.z-1)*44);
+    if(held){
+      $('sheetNotes').hidden=$('sheetMeta').hidden=true;
+      $('flatHeading').hidden=false;
+    }else sheetHeader(y-plan.bleed*s-Math.max(0,plan.z-1)*44);
     function stroke(type, path, hot=false) {
       const pen = B.pens[type];
       c.lineWidth = (hot?1.4:pen.width) * unit;
@@ -74,15 +77,15 @@ window.Box31.ui.drawing = function (app) {
       c.setLineDash(pen.dash.map((n) => n * unit));
       c.stroke(path);
     }
-    if (plan.lines || !model.ready) {
+    if (held || plan.lines || !model.ready) {
       c.fillStyle = 'rgba(47,59,84,.34)';
       for (const it of model.slots) c.fill(new Path2D(B.path(it)));
       for (const { type, path } of model.lines) stroke(type, path);
     }
-    if (plan.bleed) {
+    if (!held && plan.bleed) {
       for (const it of B.checkOutput(model,plan.bleed).paths) stroke(it.type, new Path2D(B.path(it)));
     }
-    if (plan.dims) {
+    if (!held && plan.dims) {
       const { list, labels } = B.dimensions(model, plan.bleed, unit);
       for (const it of list) stroke(it.type, new Path2D(B.path(it)), !!it.key && app.fields.selected===it.key);
       c.textAlign = 'center';
@@ -106,8 +109,12 @@ window.Box31.ui.drawing = function (app) {
       }
     }
     c.setLineDash([]);
+    if(held){
+      c.fillStyle='rgba(250,251,253,.38)';
+      c.fillRect(-x/s,-y/s,W/s,H/s);
+    }
     if (app.fields.mark) B.highlight(c, model, app.fields.mark, s);
-    if(app.finishes.marquee){
+    if(!held && app.finishes.marquee){
       c.lineWidth=1.25/s;
       c.setLineDash([5/s,3/s]);
       c.strokeStyle=app.finishes.picking==='erase'?'#ba4236':'#2459dc';

@@ -174,13 +174,13 @@ window.Box31.ui.sync = function (app) {
     $('clearOpening').onclick = () => app.history.applyParameters({...session.params,customWindow:null});
     $('readOpening').onclick = async () => {
       if (session.dirty) app.render.paint();
-      if (session.problem || !session.model) return notice(session.problem || '请先检查刀模。');
+      if (session.held || session.problem || !session.model) return notice(session.problem || '请先检查刀模。');
       const source=session.model, documentId=art.documentId;
       $('readOpening').disabled=true;
       try {
         const customWindow=await host.readWindows(source,documentId);
         if(art.documentId!==documentId)throw Error('图稿来源已变化，请重新读取开窗。');
-        if (source!==session.model || session.dirty) throw Error('参数已改变，请重新读取。');
+        if (source!==session.model || session.dirty || session.problem || session.held) throw Error('参数已改变，请重新读取。');
         const next={...session.params,customWindow};
         B.sketch(next); // Validate the entire compound before touching the current sheet.
         app.history.applyParameters(next);

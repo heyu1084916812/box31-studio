@@ -1,7 +1,7 @@
 // Screen-only inspection overlays. Never paint the artwork atlas or alter exported paths.
 (function (B) {
   'use strict';
-  function inspect(m, key) {
+  function inspect(m, key, conflict=false) {
     const { p, xs, ys, w, h } = m,
       type = p.slian,
       [a, b] = type === 0 ? ys.slice(2) : ys,
@@ -258,6 +258,14 @@
         /* An alternate style may be invalid at this box size. */
       }
     }
+    // At full closure the lid covers the wing. Keep a screen-space locator
+    // on the previous wing, projected from its actual hinge in sheet mm.
+    if(conflict && key==='zsjg' && used){
+      for(const {dust,sign} of m.lids)for(const side of [1,3]){
+        if(!Number.isFinite(dust?.[side]))continue;
+        pins.push([(xs[side]+Math.min(w,xs[side+1]))/2,dust[side]+sign*(p.hzkd2/2+p.zsjg)/2]);
+      }
+    }
     return { stroke, fill, used, xray, key, pins };
   }
   function highlight(c, m, mark, s, ghost = false) {
@@ -269,7 +277,7 @@
     if (!ghost) {
       c.save();
       c.clip(m.clip, 'evenodd');
-      c.fillStyle = 'rgba(49,84,255,.20)';
+      c.fillStyle = mark.conflict ? 'rgba(255,120,15,.32)' : 'rgba(49,84,255,.20)';
       c.fill(mark.fill);
       c.restore();
     } else {
@@ -279,9 +287,20 @@
     c.strokeStyle = 'rgba(255,255,255,.95)';
     c.lineWidth = (ghost ? 3.2 : 5) / s;
     c.stroke(mark.stroke);
-    c.strokeStyle = '#3746eb';
+    c.strokeStyle = mark.conflict ? '#da5106' : '#3746eb';
     c.lineWidth = (ghost ? 1.6 : 2.5) / s;
     c.stroke(mark.stroke);
+    // Folded views draw pins in screen space after projection.
+    if(mark.conflict && !ghost && c.canvas.isConnected)for(const [x,y] of mark.pins){
+      const pin=new Path2D();
+      pin.arc(x,y,7/s,0,Math.PI*2);
+      c.lineWidth=3.5/s;
+      c.strokeStyle='#fff';
+      c.stroke(pin);
+      c.lineWidth=1.75/s;
+      c.strokeStyle='#da5106';
+      c.stroke(pin);
+    }
     c.restore();
   }
   Object.assign(B, { inspect, highlight });

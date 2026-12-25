@@ -31,12 +31,12 @@ window.Box31.ui.gestures = function (app) {
       };
       if(id==='model'&&!dolly&&!drag.pan&&!app.viewport.space&&!app.viewport.objectMode)
         drag.anchor={yaw:view.yaw,pitch:view.pitch,x:e.clientX,y:e.clientY};
-      const leftPlan=id==='plan' && !session.problem && session.model?.ready && !e.button && !e.shiftKey;
+      const leftPlan=id==='plan' && !session.held && !session.problem && session.model?.ready && !e.button && !e.shiftKey;
       if (leftPlan && app.finishes.beginSelection(e, el, area, drag)) {
         drag = null;
         return;
       }
-      if (!app.finishes.marquee && id==='plan' && !session.problem && session.model?.shift && !e.button && !e.shiftKey) {
+      if (!app.finishes.marquee && id==='plan' && !session.held && !session.problem && session.model?.shift && !e.button && !e.shiftKey) {
         const ctx=el.getContext('2d');
         ctx.save();
         ctx.resetTransform();

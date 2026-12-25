@@ -100,6 +100,28 @@ window.Box31.ui.validation = function (app) {
     const text=reason || check?.summary || '';
     const target=bad || (session.problemKey ? $('opt-'+session.problemKey) :
       check?.field && text ? $(check.field) : null);
+    // Incomplete numbers can be rolled back on blur. Keep their last valid
+    // geometry visible too, without turning a temporary edit into a new model.
+    const held=!!((session.problem || bad?.closest('#sizes')) && session.model?.ready &&
+      B.currentStyle(session.model.p)===B.currentStyle(session.params));
+    const key=held && target?.id.startsWith('opt-') ? target.id.slice(4) : '';
+    if(session.held!==held || session.conflictKey!==key){
+      session.held=held;
+      session.conflictKey=key;
+      $('alert').parentElement.classList.toggle('held',held);
+      $('heldCaption').hidden=!held;
+      if(held){
+        $('toast').hidden=true;
+        app.playback.stop();
+      }
+      app.render.schedule();
+    }
+    if(held){
+      const p=session.model.p, value=key==='zsjg' ? p.hzkd2/2+p.zsjg : p[key];
+      const prior=target?.type==='number' && Number.isFinite(value) ?
+        ' · '+(key==='zsjg'?'防尘翼高':fieldName(target))+' '+app.fields.displayValue(target,value) : '';
+      $('heldCaption').textContent='上次有效预览'+prior;
+    }
     const note=$('bleedNote');
     note.hidden=!plan.bleed || !check;
     note.classList.toggle('warning',!!(check?.error || warning));
@@ -119,8 +141,7 @@ window.Box31.ui.validation = function (app) {
     if(message.textContent!==text)message.textContent=text;
     locate.hidden=!target || target.disabled || !!target.closest('[hidden]') || (!!bad && bad.id!=='bleedMM');
     if(!locate.hidden)locate.textContent='调整'+fieldName(target);
-    for (const id of ['create', 'export', 'grab']) $(id).disabled = !!reason;
-    $('saveSVG').disabled=!!reason;
+    for (const id of ['create', 'export', 'grab', 'saveSVG', 'plateSave']) $(id).disabled = !!reason;
     if (app.sync.busy) $('grab').disabled = true;
     if ($('pushDie').disabled) $('create').disabled=true;
     const ready = !!session.model?.ready && !reason;

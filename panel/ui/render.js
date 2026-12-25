@@ -19,9 +19,14 @@ window.Box31.ui.render = function (app) {
       const issue = app.validation.validate();
       session.problem = issue?.message || '';
       session.problemKey = issue?.key;
+      // Retain the completed sheet and its own parameter snapshot, never
+      // a partially prepared atlas or a sheet belonging to another style.
+      const previous=session.model;
       if (!session.problem)
         try {
           const model = B.prepare(B.sketch(session.params), art);
+          if(!model.ready && previous?.ready && B.currentStyle(previous.p)===B.currentStyle(model.p))
+            throw Error(B.checkOutput(model).error);
           session.model = model;
           $('metrics').textContent = `展开尺寸  ${B.fmt(model.w)} × ${B.fmt(model.h)} mm`;
           $('dieIcon').innerHTML = app.library.thumbnail(model);
@@ -93,15 +98,18 @@ window.Box31.ui.render = function (app) {
             v = model.atlas.height / model.h;
           tc.drawImage(model.atlas, x * u, y * v, (model.xs[1] - x) * u, (model.ys[1] - y) * v, 0, 0, 96, 96);
         } catch (e) {
-          session.problem = e.message;
-          console.error(e);
+          if(session.model!==previous)console.error(e);
+          session.model=previous;
+          session.problem = e.message || '无法生成刀模，请检查当前参数。';
         }
       app.validation.updateWarnings();
       if (session.problem) {
         $('sheetNotes').hidden=$('sheetMeta').hidden=true;
         $('flatHeading').hidden=false;
-        $('metrics').textContent = '等待有效尺寸';
-        $('dieIcon').replaceChildren();
+        $('metrics').textContent = session.held ?
+          '上次展开尺寸  '+B.fmt(previous.w)+' × '+B.fmt(previous.h)+' mm' : '等待有效尺寸';
+        if(!session.held)$('dieIcon').replaceChildren();
+        else if(!$('dieIcon').firstElementChild)$('dieIcon').innerHTML=app.library.thumbnail(previous);
         $('netHint').hidden = true;
       } else $('netHint').hidden = session.params.slian < 6;
       if (session.problem || !session.model?.ready || session.model.flatPlate) app.playback.stop();
@@ -121,14 +129,22 @@ window.Box31.ui.render = function (app) {
       }
       c.setTransform(cn.width / W, 0, 0, cn.height / H, 0, 0);
       c.clearRect(0, 0, W, H);
-      if (session.problem || !model) continue;
+      if (!model || (session.problem && !session.held)) continue;
       if (id === 'plan') app.drawing.flat(c, W, H);
       else if (model.ready) {
         if (view.wide && session.fitKey && (session.fitKey.model !== model || session.fitKey.W !== W || session.fitKey.H !== H)) {
           Object.assign(view, B.fitFrame(model, W, H, view));
           session.fitKey = { model, W, H };
         }
-        B.folded(c, model, model.atlas, W, H, view, session.progress, view.z, app.fields.mark);
+        // An open lid may extend past a body-framed camera. Fit this pose
+        // temporarily, without overwriting hand zoom, pan or the saved view.
+        let preview=view;
+        if(session.held && !view.wide && view.z===1 && !view.x && !view.y &&
+          !view.panX && !view.panY && view.position.every(v=>v===0)){
+          const frame=B.fitFrame(model,W,H,view,session.progress);
+          if(frame.z<1)preview={...view,...frame};
+        }
+        B.folded(c, model, model.atlas, W, H, preview, session.progress, preview.z, app.fields.mark);
       }
     }
   }
