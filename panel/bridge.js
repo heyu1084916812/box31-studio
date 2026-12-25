@@ -33,18 +33,20 @@
     const png = name.endsWith('.png');
     if (cep) {
       const path = await call('destination', name);
-      if (!path) return;
+      if (!path) return false;
       if (!fs || fs.writeFile(path, png ? data.split(',')[1] : data, png ? 'Base64' : 'UTF8').err)
         throw Error('未能保存，请检查目录写入权限。');
-      return;
+      return true;
     }
     const link = document.createElement('a');
-    link.href = png ? data : URL.createObjectURL(new Blob([data], { type: 'image/svg+xml;charset=utf-8' }));
+    const type = name.endsWith('.json') ? 'application/json' : 'image/svg+xml;charset=utf-8';
+    link.href = png ? data : URL.createObjectURL(new Blob([data], { type }));
     link.download = name;
     document.body.append(link);
     link.click();
     link.remove();
     if (!png) setTimeout(() => URL.revokeObjectURL(link.href), 3000);
+    return true;
   }
   function referenceData(rig=false) {
     const embedded = document.getElementById(rig?'rigData':'referenceData')?.textContent;

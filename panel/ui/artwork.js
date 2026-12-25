@@ -129,7 +129,7 @@ window.Box31.ui.artwork = function (app) {
     showArt(null);
   };
   window.addEventListener('paste', (e) => {
-    if (e.clipboardData.files.length) {
+    if (e.clipboardData.files.length && !$('projectDialog').open) {
       e.preventDefault();
       openFile(e.clipboardData.files[0]);
     }
@@ -144,10 +144,20 @@ window.Box31.ui.artwork = function (app) {
   window.ondrop = (e) => {
     e.preventDefault();
     $('droplayer').hidden = true;
-    openFile(e.dataTransfer.files[0]);
+    if(!$('projectDialog').open)openFile(e.dataTransfer.files[0]);
   };
   function cancelLoad() { loadingID++; }
   return {
+    restore(saved) {
+      cancelLoad();
+      showArt(saved.image,saved.name);
+      Object.assign(art,saved,{documentId:''});
+      $('enabled').checked=art.enabled;
+      $('fit').value=art.fit;
+      $('quality').value=String(art.quality);
+      for(const key of ['scale','x','y'])$('opt-'+key).value=art[key];
+      partControls();
+    },
     partControls,
     showArt,
     cancelLoad,

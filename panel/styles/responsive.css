@@ -194,7 +194,7 @@
     height: 57%;
   }
 }
-@media (max-width: 440px) {
+@media (max-width: 460px) {
   .brand {
     display: none;
   }
@@ -225,8 +225,15 @@
   }
 }
 @media (max-width:370px) {
+  header {padding-inline:5px;gap:4px;}
   nav button { min-width:43px; }
   nav button svg { display:none; }
+}
+@media (max-width:304px) {
+  header {padding-inline:3px;gap:2px;}
+  header .history, header .actions {gap:1px;}
+  nav button { min-width:34px; padding-inline:4px; }
+  .actions #create, .actions #export { padding-inline:4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * {

@@ -231,10 +231,11 @@ window.Box31.ui.parameters = function (app) {
     const fixed = t === 8 && [3, 4, 16].includes(j);
     const cross = (t === 1 || t === 2) && p.windowShape === 3;
     $('moveHint').hidden = !fixed && (!open || !p[open]);
-    $('customOpening').hidden = !host.active;
+    $('customOpening').hidden = !host.active && !p.customWindow;
+    $('readOpening').hidden = !host.active;
     $('clearOpening').hidden = !p.customWindow;
     $('openingStatus').textContent = p.customWindow
-      ? '已导入 '+p.customWindow.paths.length+' 条闭合轮廓。再次读取可更新。'
+      ? '已导入 '+p.customWindow.paths.length+' 条闭合轮廓。'+(host.active?'再次读取可更新。':'更改尺寸前请先移除。')
       : '在 AI 的「开窗」层绘制闭合路径。';
     if (p.customWindow || B.currentStyle(p).spec?.opening) {
       $('moveHint').hidden = true;

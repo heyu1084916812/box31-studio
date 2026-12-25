@@ -18,9 +18,11 @@
   ui.commands(app);
   app.library = ui.library(app);
   app.sync = ui.sync(app);
+  app.projects = ui.projects(app);
 
   app.parameters.form();
   app.history.buttons();
   app.viewport.setMode(app.viewport.narrow ? 'flat' : 'both');
   app.render.refresh();
+  requestAnimationFrame(app.projects.baseline);
 })(window.Box31.ui);

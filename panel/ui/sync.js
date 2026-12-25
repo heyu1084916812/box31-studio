@@ -151,6 +151,8 @@ window.Box31.ui.sync = function (app) {
       }
     });
   }
+  // Offline projects can carry custom contours from an Illustrator session.
+  $('clearOpening').onclick = () => app.history.applyParameters({...session.params,customWindow:null});
   if (host.active) {
     // Coalesce numeric prefixes and label edits before writing to Illustrator.
     document.addEventListener('input',e=>{
@@ -171,7 +173,6 @@ window.Box31.ui.sync = function (app) {
     $('create').hidden = $('ai-tools').hidden = false;
     $('export').classList.remove('primary');
     $('hostStatus').textContent = 'Illustrator';
-    $('clearOpening').onclick = () => app.history.applyParameters({...session.params,customWindow:null});
     $('readOpening').onclick = async () => {
       if (session.dirty) app.render.paint();
       if (session.held || session.problem || !session.model) return notice(session.problem || '请先检查刀模。');

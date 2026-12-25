@@ -286,5 +286,6 @@ window.Box31.ui.library = function (app) {
   $('dismiss').onclick = () => $('guide').close();
   return {
     thumbnail,
+    loadExtensions,
   };
 };

@@ -7,6 +7,7 @@ window.Box31.ui.render = function (app) {
     schedule();
   }
   function schedule() {
+    app.projects?.scheduleDraft();
     if (!scheduled) {
       scheduled = true;
       requestAnimationFrame(paint);

@@ -47,7 +47,7 @@ if refs.is_file() and rigs.is_file():
 single.write_text(html,encoding='utf8',newline='\n')
 with zipfile.ZipFile(root/'盒型工作台_Illustrator扩展与本地版.zip','w',zipfile.ZIP_DEFLATED) as z:
     for p in [single,root/'使用说明.md',root/'安装到Illustrator.cmd',*panel.rglob('*')]:
-        if p.is_file():z.write(p,p.relative_to(root))
+        if p.is_file() and not p.name.lower().endswith('.box31.json'):z.write(p,p.relative_to(root))
 with zipfile.ZipFile(root/'盒型工作台_Illustrator扩展与本地版.zip') as z:
     assert not z.testzip()
     assert z.read('panel/CSXS/manifest.xml') == (panel/'CSXS/manifest.xml').read_bytes()

@@ -85,6 +85,7 @@ window.Box31.ui.history = function (app) {
     applyParameters(B.selectStyle(next, B.currentStyle(session.params)), true, true);
   };
   return {
+    clear() { history.length=future.length=0; buttons(); },
     checkpoint,
     buttons,
     applyParameters,

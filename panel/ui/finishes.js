@@ -177,7 +177,7 @@ window.Box31.ui.finishes = function (app) {
     pick(!$('process').hidden && src==='pick' && !inkColor?'color':'');
     updateFinish();
   }
-  function showCurrentLayer() {
+  function loadLayerFields() {
     const s=currentFinish();
     for(const k of finishFields) $(k).value=s.values[k];
     for(const k of ['roughness','relief']) {
@@ -188,7 +188,45 @@ window.Box31.ui.finishes = function (app) {
     inkPoint=s.spec?.point||null;
     showInk();
     $('loadMask').textContent=s.file||'选择蒙版文件';
+  }
+  function showCurrentLayer() {
+    loadLayerFields();
     controls();
+  }
+  // Persist the controls and ordered edits only. Live Illustrator IDs,
+  // pending requests and compositor buffers never leave the current session.
+  function snapshot(encode) {
+    storeFinish();
+    return {active:stack.active,layers:layers.map(layer=>{
+      const {spec,values,edits,tones,hidden}=layer;
+      const objects=values.region==='objects';
+      const mask=objects?objectImage(layer):layer.mask;
+      if(objects && !mask && additions(layer,'objects').length)
+        throw Error('工艺层 '+layer.id+' 的 AI 对象尚未就绪。请等待读取完成，或重新读取、清空选框后再保存。');
+      return {
+        values:{...values,region:objects?'mask':values.region},
+        tones:B.finishPalettes.map(palette=>tones.get(palette)||0),
+        hidden, color:spec.color?Array.from(spec.color):null, point:spec.point,
+        file:objects?(mask?'AI 对象快照':''):layer.file||'',
+        mask:encode(mask,objects),
+        edits:edits.filter(edit=>edit.source!=='objects' && (!objects || edit.source!=='mask')).concat(
+          objects?scopedEdits(layer,'objects').filter(e=>e.erase).map(e=>({...e,source:'mask'})):[])
+      };
+    })};
+  }
+  function restore(saved) {
+    layers.length=0;
+    for(const entry of saved.layers){
+      const layer=stack.add(entry.values);
+      Object.assign(layer,{hidden:entry.hidden,edits:entry.edits,mask:entry.mask,file:entry.file,
+        spec:{color:entry.color,point:entry.point}});
+      entry.tones.forEach((tone,i)=>{if(tone)layer.tones.set(B.finishPalettes[i],tone);});
+      loadLayerFields();
+      storeFinish();
+    }
+    stack.select(saved.active);
+    showCurrentLayer();
+    pick('');
   }
   $('addFinish').onclick=()=>{
     storeFinish();
@@ -420,6 +458,7 @@ window.Box31.ui.finishes = function (app) {
     return true;
   }
   return {
+    snapshot,restore,finishFields,
     selectionInfo,
     get picking() { return picking; },
     get marquee() { return marquee; },

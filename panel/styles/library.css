@@ -10,6 +10,40 @@ dialog {
 #outputRisk { width:min(360px,94vw); padding:18px; }
 #outputRisk p { margin-top:8px; }
 #riskMessage { color:#833809; white-space:pre-line; }
+#projects { color:#394d68; gap:5px; }
+#projectDialog {
+  width:min(398px,94vw); max-width:94vw; max-height:94vh;
+  padding:18px 21px; overflow:auto;
+}
+#projectDialog h3 { margin:0; font-size:14px; }
+#projectDialog[aria-busy="true"] button { pointer-events:none; opacity:.6; }
+#projectDialog section {
+  padding:14px 0 0; margin-top:14px;
+  border:0; border-top:1px solid var(--line);
+}
+#projectDialog .sync { margin:0; color:var(--ink); }
+#projectDialog p { margin:4px 0 0; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+#projectSheet, #pendingTitle { display:block; margin-top:12px; overflow-wrap:anywhere; }
+.projectActions { margin-top:12px; display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+#projectDialog .btn { min-width:0; padding:0 6px; }
+#draftActions, #presetForm { margin-top:8px; gap:8px; }
+#restoreDraft { color:var(--blue); padding-left:0; }
+#presetName { flex:1; min-width:0; border:1px solid #c8d0df; border-radius:6px; padding:7px 9px; }
+#presetList .row { border-top:1px solid #edf0f5; padding:6px 0; }
+#presetList { margin-top:10px; }
+#presetList:empty, #projectStatus:empty { display:none; }
+#presetList .applyPreset {
+  flex:1; min-width:0; align-items:flex-start; flex-direction:column;
+  padding:4px; gap:1px; text-align:left; white-space:normal; overflow-wrap:anywhere;
+}
+#projectDialog #projectStatus { margin-top:10px; color:#166b50; }
+#projectDialog #projectStatus.error { color:#aa3324; }
+@media(max-width:1100px) { #projects span {display:none;} }
+@media(max-width:370px) {
+  #projectDialog { padding:12px 14px; }
+  .history #projects, .history #undo, .history #redo { width:28px; padding:0; }
+  .actions #create, .actions #export { padding-inline:6px; }
+}
 #outputRisk form { justify-content:flex-end; gap:8px; margin-top:16px; flex-wrap:wrap; }
 #library {
   width: 100%;
