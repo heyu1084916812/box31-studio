@@ -1,53 +1,95 @@
 window.Box31.ui.validation = function (app) {
   'use strict';
   const { $, B, session } = app;
+  const issue=(key,message)=>({key,message});
   function validate(p = session.params) {
-    const t = p.slian,
-      [l, w, h] = B.dimensionKeys(t, p).map((k) => p[k]),
-      extra = p.scsjj ? p.csjj4 : 0;
-    if (t >= 6) return B.checkNet(p);
+    const t=p.slian, keys=B.dimensionKeys(t,p);
+    const [l,w,h]=keys.map(key=>p[key]), extra=p.scsjj ? p.csjj4 : 0;
+    const mm=n=>B.fmt(n)+' mm';
+    if(t>=6)return B.checkNet(p,issue) || null;
     if(t===1 || t===2 || t===4){
       const wing=w/2+p.zsjg;
-      if(wing<=p.zzhd2 || wing>=l)
-        return '防尘翼高度须大于纸厚且小于盒长，请调整翼高增减或重新推荐。';
+      if(wing<=p.zzhd2)return issue('zsjg','防尘翼高 '+mm(wing)+'，须大于纸厚 '+mm(p.zzhd2)+'。');
+      if(wing>=l)return issue('zsjg','防尘翼高 '+mm(wing)+'，须小于盒长 '+mm(l)+'。');
     }
-    if(((t===2 && p.kdhxin<4) || (t===3 && p.sthxin!==2)) &&
-       l-(p.tsys || l===w?w/2:w)<=2*p.tsbg)
-      return '扣底凸舌没有足够空间，请调整凹舌样式、凹舌半径或增加盒长。';
-    if (t === 0 && [9, 13].includes(p.fjhxin) && l < 4 * p.cskd + extra)
-      return '两个插锁扣需要更长的盒身，请增加长度或改为单扣。';
-    if (
-      ((t === 0 && [11, 15].includes(p.fjhxin)) ||
-        (t === 2 && p.hegk3 === 6) ||
-        (t === 3 && [4, 6].includes(p.stkxin))) &&
-      l < 6 * p.cskd + extra
-    )
-      return '两个保险扣至少需要 ' + (6 * p.cskd + extra) + ' mm 长度，请调整长度或选择单扣。';
-    if ((t === 1 && [2, 5, 6].includes(p.hegk)) || (t === 2 && p.hegk3 === 2)) {
-      if (
-        p.cskd <= 0 ||
-        p.csgd <= 0 ||
-        p.cskd + p.ckkdd <= 0 ||
-        p.cskd + p.ckkdd + 2 * p.skkd >= l ||
-        p.csgd * 2 + 2 * p.zzhd2 >= h
-      )
-        return '插锁舌超出盒面，请检查插舌宽高、插孔加减和盒身尺寸。';
-      if (p.ckgd <= p.zzhd2 || p.ckgd >= p.gsgd || (p.csk === 2 && p.cskk4 >= p.cskd + p.ckkdd))
-        return '请让插孔高度大于纸厚且小于盖舌高度，半圆直径小于插孔宽度。';
+    if((t===2 && p.kdhxin<4) || (t===3 && p.sthxin!==2)){
+      const space=l-(p.tsys || l===w ? w/2 : w);
+      if(space<=2*p.tsbg)return space<=0
+        ? issue(keys[0],'扣底凸舌空间不足，请增加盒长或调整凹舌样式。')
+        : issue('tsbg','扣底凸舌空间不足，请减小凹舌半径或增加盒长。');
     }
-    if (t === 5 && l === w && p.zzhd1 > p.cgjg) return '正方纸箱的侧盖减高不能小于纸张厚度。';
-    if (t === 5 && ((p.zxhxin%2===0 && p.xwsj >= w) || p.kckd >= w || p.zkkd <= 0)) return '请检查箱尾缩进、开槽与粘口宽度。';
-    if (t > 0 && t < 5 && (p.zkwj2 * 2 >= h || p.zkkd2 <= 0 || p.zzhd2 * 2 >= w))
-      return '请检查纸厚、粘口宽度和粘口外减。';
-    if ((t === 1 || (t === 2 && p.hegk3<5)) && (p.gsgd <= 0 || p.skkd * 2 >= l)) return '请检查盖舌高度和锁口宽度。';
-    if (t === 0 && (h < 10 || p.zzhd1 * 2 >= h)) return '盒高须大于两倍纸厚。';
-    return '';
+    if(t===0 && [9,13].includes(p.fjhxin) && l<4*p.cskd+extra)
+      return issue(keys[0],'两个插锁扣需要至少 '+mm(4*p.cskd+extra)+' 的盒长。');
+    if(((t===0 && [11,15].includes(p.fjhxin)) || (t===2 && p.hegk3===6) ||
+       (t===3 && [4,6].includes(p.stkxin))) && l<6*p.cskd+extra)
+      return issue(keys[0],'两个保险扣需要至少 '+mm(6*p.cskd+extra)+' 的盒长。');
+    if((t===1 && [2,5,6].includes(p.hegk)) || (t===2 && p.hegk3===2)){
+      const width=p.cskd+p.ckkdd;
+      if(p.cskd<=0)return issue('cskd','插舌宽度须大于 0 mm。');
+      if(p.csgd<=0)return issue('csgd','插舌高度须大于 0 mm。');
+      if(width<=0)return issue('ckkdd','插孔加减量与插舌宽度之和须大于 0 mm。');
+      if(width+2*p.skkd>=l)
+        return issue(keys[0],'盒长须大于插孔与两侧锁口的总宽 '+mm(width+2*p.skkd)+'。');
+      if(p.csgd*2+2*p.zzhd2>=h)
+        return issue('csgd','插舌高度加纸厚须小于盒高的一半 '+mm(h/2)+'。');
+      if(p.gsgd<=p.zzhd2)return issue('gsgd','盖舌高度须大于纸厚 '+mm(p.zzhd2)+'，才能容纳插孔。');
+      if(p.ckgd<=p.zzhd2)return issue('ckgd','插孔高度须大于纸厚 '+mm(p.zzhd2)+'。');
+      if(p.ckgd>=p.gsgd)return issue('ckgd','插孔高度须小于盖舌高度 '+mm(p.gsgd)+'。');
+      if(p.csk===2 && p.cskk4>=width)return issue('cskk4','半圆直径须小于插孔宽度 '+mm(width)+'。');
+    }
+    if(t===5){
+      if(l===w && p.zzhd1>p.cgjg)return issue('cgjg','正方纸箱的侧盖减高不能小于纸厚 '+mm(p.zzhd1)+'。');
+      if(p.zxhxin%2===0 && p.xwsj>=w)return issue('xwsj','箱尾缩进须小于箱宽 '+mm(w)+'。');
+      if(p.kckd>=w)return issue('kckd','开槽宽度须小于箱宽 '+mm(w)+'。');
+      if(p.zkkd<=0)return issue('zkkd','粘口宽度须大于 0 mm。');
+    }
+    if(t>0 && t<5){
+      if(p.zkwj2*2>=h)return issue('zkwj2','粘口外减须小于盒高的一半 '+mm(h/2)+'。');
+      if(p.zkkd2<=0)return issue('zkkd2','粘口宽度须大于 0 mm。');
+      if(p.zzhd2*2>=w)return issue('zzhd2','纸厚须小于盒宽的一半 '+mm(w/2)+'。');
+    }
+    if(t===1 || (t===2 && p.hegk3<5)){
+      if(p.gsgd<=0)return issue('gsgd','盖舌高度须大于 0 mm。');
+      if(p.skkd*2>=l)return issue('skkd','锁口宽度须小于盒长的一半 '+mm(l/2)+'。');
+    }
+    if(t===0 && (h<10 || p.zzhd1*2>=h))return issue(keys[2],'盒高至少 10 mm，且须大于两倍纸厚。');
+    return null;
   }
+
+  const message=$('alertMessage'), locate=$('locateProblem');
+  let marked;
+  function fieldName(input){
+    return input.id==='bleedMM'?'出血位':input.parentElement.firstChild.textContent.trim();
+  }
+  function rangeMessage(input){
+    if(input.id==='bleedMM' && input.validity.stepMismatch && !input.validity.rangeOverflow && !input.validity.rangeUnderflow)
+      return '出血位请按 0.1 mm 的步长填写。';
+    return fieldName(input)+'的范围为 '+input.min+' 至 '+app.fields.displayValue(input,+input.max)+'。';
+  }
+  locate.onclick=()=>{
+    if(!marked || !marked.isConnected)return;
+    document.body.classList.remove('focus3d');
+    app.parameters.focusField(marked);
+  };
   function updateWarnings() {
-    const bad = document.querySelector('input.invalid');
-    let reason = bad ? `请输入 ${bad.min} 到 ${bad.max} 之间的数值。` : session.problem;
-    $('alert').hidden = !reason;
-    $('alert').textContent = reason;
+    const bad=document.querySelector('input.invalid');
+    const reason=bad ? rangeMessage(bad) : session.problem;
+    const target=bad || (reason && session.problemKey ? $('opt-'+session.problemKey) : null);
+    // A structural conflict is a valid numeric edit. Keep it editable and
+    // undoable, separate from incomplete numbers that revert on blur.
+    if(marked && marked!==target){
+      marked.removeAttribute('aria-describedby');
+      if(!marked.classList.contains('invalid'))marked.removeAttribute('aria-invalid');
+    }
+    marked=target;
+    if(target){
+      target.setAttribute('aria-invalid','true');
+      target.setAttribute('aria-describedby','alertMessage');
+    }
+    $('alert').hidden=!reason;
+    if(message.textContent!==reason)message.textContent=reason;
+    locate.hidden=!target || target.disabled || !!target.closest('[hidden]') || (!!bad && bad.id!=='bleedMM');
+    if(!locate.hidden)locate.textContent='调整'+fieldName(target);
     for (const id of ['create', 'export', 'grab']) $(id).disabled = !!reason;
     if (app.sync.busy) $('grab').disabled = true;
     if ($('pushDie').disabled) $('create').disabled=true;

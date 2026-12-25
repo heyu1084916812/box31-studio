@@ -105,17 +105,24 @@
     if (key==='sheetHeight') p.sheetWidth=mm(p.sheetHeight*w/h);
     else p.sheetHeight=mm(p.sheetWidth*h/w);
   };
-  B.checkPlate=p=>{
+  B.checkPlate=(p,fail=(key,message)=>message)=>{
     const {fields,spec,sheet}=B.currentStyle(p);
     const [L,D,H]=fields.map(k=>p[k]);
-    if (fields.some(k=>!Number.isFinite(p[k])||p[k]<10||p[k]>5000)) return '刀模尺寸范围为 10–5000 mm。';
+    const bad=fields.find(k=>!Number.isFinite(p[k])||p[k]<10||p[k]>5000);
+    if(bad)return fail(bad,'刀模尺寸范围为 10–5000 mm。');
     if (spec.xs) {
       const [l,d,h]=spec.base;
-      if (L<35 || D<Math.max(30,sheet.w-spec.xs[4]+5) || H<50 || D>L+.001)
-        return '请保持前面宽至少 35 mm，侧面宽至少 30 mm 且不超过前面宽，盒身高至少 50 mm。';
-      if (sheet.w+2*(L-l+D-d)>5350 || (sheet.h-h)*D/d+H>5350) return '展开尺寸过大，请缩小盒身。';
-    } else if (spec.bag!==undefined && (L<40 || D<50 || L>2400 || D>2400))
-      return '袋宽需在 40–2400 mm，袋高需在 50–2400 mm。';
+      const minSide=Math.max(30,sheet.w-spec.xs[4]+5);
+      if(L<35)return fail(fields[0],'前面宽至少 35 mm。');
+      if(D<minSide)return fail(fields[1],'侧面宽至少 '+B.fmt(minSide)+' mm。');
+      if(H<50)return fail(fields[2],'盒身高至少 50 mm。');
+      if(D>L+.001)return fail(fields[1],'侧面宽不能超过前面宽。');
+      if(sheet.w+2*(L-l+D-d)>5350)return fail(fields[0],'展开宽度超过 5350 mm，请缩小前面宽或侧面宽。');
+      if((sheet.h-h)*D/d+H>5350)return fail(fields[2],'展开高度超过 5350 mm，请缩小盒身高或侧面宽。');
+    } else if (spec.bag!==undefined) {
+      if(L<40 || L>2400)return fail(fields[0],'袋宽须在 40–2400 mm 之间。');
+      if(D<50 || D>2400)return fail(fields[1],'袋高须在 50–2400 mm 之间。');
+    }
     return '';
   };
   function linear(q,from,to) {

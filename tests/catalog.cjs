@@ -164,6 +164,21 @@ for (const pouchStyle of [0, 1])
 assert.throws(() => B.sketch({ slian: 6, caseStyle: 1, overlap: 180 }), /搭接量/);
 assert.throws(() => B.sketch({ slian: 6, caseStyle: 3, wingDepth: 115 }), /副摇盖/);
 assert.throws(() => B.sketch({ slian: 7, zipper: 1, zipY: 12 }), /拉链/);
+// The inspector can ask for a field key without changing the text-only
+// validation used by sketch and export. Test each additional product family.
+for (const [family, index, patch, key] of [
+  [6,0,{slot:60},'slot'], [6,3,{wingDepth:115},'wingDepth'],
+  [7,0,{zipper:1,zipW:25},'zipW'], [7,0,{zipper:1,zipY:12},'zipY'],
+  [7,5,{finWidth:30},'finWidth'], [8,0,{lidDrop:1},'lidDrop'],
+  [8,14,{sheetGap:0},'sheetGap'], [9,0,{cupTop:56},'cupTop'],
+  [10,0,{labelGap:120},'labelGap'], [11,0,{bandTab:1},'bandTab'],
+]){
+  const p={...B.selectStyle(B.defaults,B.families[family].styles[index],true),...patch};
+  const issue=B.checkNet(p,(key,message)=>({key,message}));
+  assert.equal(issue.key,key);
+  assert.equal(issue.message,B.checkNet(p));
+  assert([...B.dimensionKeys(family,p),...B.catalogFields(p).flat()].includes(key));
+}
 // Execute only the project's own adapter with an in-memory Illustrator stub.
 const layers = [{}];
 layers.add = () => {

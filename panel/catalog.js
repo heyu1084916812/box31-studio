@@ -283,116 +283,118 @@
     return [['glue', 'slot', ...(p.caseStyle === 1 ? ['overlap'] : [])], ['seamSide']];
   }
   B.catalogFields = groups;
-  B.checkNet = (p) => {
-    if (B.families[p.slian].plates) return B.checkPlate(p);
-    const [L, W, H] = B.dimensionKeys(p.slian, p).map((k) => p[k]);
-    if (
-      ![...B.dimensionKeys(p.slian, p), ...groups(p).flat()].every(
-        (key) => Number.isFinite(p[key]) && p[key] >= 0,
-      )
-    )
-      return '请检查结构参数。';
-    if (p.slian >= 9 && Math.min(L, W, H) < 10) return '主要尺寸不能小于 10 mm。';
+  // Sketch/export callers expect a string. The inspector also needs the
+  // editable key, so report it at the same branch that decides validity.
+  B.checkNet = (p, fail = (key, message) => message) => {
+    if (B.families[p.slian].plates) return B.checkPlate(p, fail);
+    const keys = B.dimensionKeys(p.slian, p);
+    const dimensions = keys.map(key => p[key]);
+    const [L, W, H] = dimensions;
+    const bad = [...keys, ...groups(p).flat()].find(key => !Number.isFinite(p[key]) || p[key] < 0);
+    if (bad) return fail(bad, '结构参数须为非负数。');
+    const shortest = Math.min(...dimensions);
+    const shortKey = keys.find(key => p[key] === shortest);
+    if (p.slian >= 9 && shortest < 10) return fail(shortKey, '主要尺寸不能小于 10 mm。');
     if (p.slian === 9) {
-      if (L - W < 0.1 || L - W > H || p.lap > L / 3)
-        return '杯口须比杯底至少大 0.1 mm，直径差不能超过杯高，搭接不能超过口径的三分之一。';
+      if (L - W < 0.1) return fail('cupTop', '杯口直径须比杯底直径至少大 0.1 mm。');
+      if (L - W > H) return fail('cupHeight', '杯高不能小于杯口与杯底的直径差。');
+      if (p.lap > L / 3) return fail('lap', '杯口搭接不能超过口径的三分之一。');
       return '';
     }
     if (p.slian === 10) {
-      if (
-        p.labelGap > (Math.PI * L) / 2 ||
-        p.fromBase < W * 0.04 ||
-        H + p.fromBase > W * (p.labelStyle ? 0.78 : 0.65)
-      )
-        return '请将标签放在直身区内，避开瓶肩和底部圆角，接缝留空不得超过半周。';
+      if (p.labelGap > (Math.PI * L) / 2) return fail('labelGap', '接缝留空不得超过容器周长的一半。');
+      if (p.fromBase < W * 0.04) return fail('fromBase', '标签距底须至少为容器总高的 4%。');
+      if (H + p.fromBase > W * (p.labelStyle ? 0.78 : 0.65))
+        return fail('labelH', '标签超出直身区，请减小标高或距底。');
       return '';
     }
-    if (p.slian === 11) return p.bandTab < 3 || p.bandTab >= W ? '粘口至少 3 mm 且小于套宽。' : '';
-    if (p.slian === 7 && p.fillLevel > 100) return '充盈度范围为 0–100%。';
+    if (p.slian === 11)
+      return p.bandTab < 3 || p.bandTab >= W ? fail('bandTab', '粘口至少 3 mm 且小于套宽。') : '';
+    if (p.slian === 7 && p.fillLevel > 100) return fail('fillLevel', '充盈度范围为 0–100%。');
     if (p.slian === 8) {
-      if (
-        !Number.isFinite(p.kitGauge) ||
-        p.kitGauge < 0.1 ||
-        p.kitGauge > 4 ||
-        Math.min(L, W, H) < Math.max(10, p.kitGauge * 6)
-      )
-        return '组合盒板厚 0.1–4 mm，长宽高均须至少 10 mm，且不小于六倍板厚。';
+      if (!Number.isFinite(p.kitGauge) || p.kitGauge < 0.1 || p.kitGauge > 4)
+        return fail('kitGauge', '组合盒板厚须在 0.1–4 mm 之间。');
+      if (shortest < Math.max(10, p.kitGauge * 6))
+        return fail(shortKey, '组合盒长宽高均须至少 10 mm，且不小于六倍板厚。');
       if (p.kitStyle === 11) return '';
-      if (p.kitStyle === 9 && (p.doorGap < 0.2 || p.doorGap > W/3)) return '中缝应在 0.2 mm 与盒宽的三分之一之间。';
-      if (p.kitStyle === 10 && (p.beltWidth < 5 || p.beltWidth > L)) return '腰封宽度应在 5 mm 与盒长之间。';
+      if (p.kitStyle === 9 && (p.doorGap < 0.2 || p.doorGap > W/3))
+        return fail('doorGap', '中缝应在 0.2 mm 与盒宽的三分之一之间。');
+      if (p.kitStyle === 10 && (p.beltWidth < 5 || p.beltWidth > L))
+        return fail('beltWidth', '腰封宽度应在 5 mm 与盒长之间。');
       if (p.kitStyle === 12 && (p.cordD < 1 || p.cordD > Math.min(L/6,H/4,((p.lidDrop || H*.7)-p.kitGauge-p.clearance)/3)))
-        return '请减小绳孔直径或增加盖深。';
-      if (p.kitStyle === 13 && (p.tieWidth < 2 || p.tieWidth > Math.min(L/4,W/3) || W < 24))
-        return '丝带孔宽至少 2 mm，不能超过盒长的四分之一或盒宽的三分之一，盒宽至少 24 mm。';
-      if (p.kitStyle === 14 && (p.collarRise < 2 || p.collarRise > H*.5 - p.kitGauge ||
-          p.sleeveTab < 3 || p.sleeveTab >= W-4*p.kitGauge || Math.min(L,W) < 6*(p.clearance+p.kitGauge)))
-        return '围条露高应在 2 mm 与半盒高减板厚之间，请同时检查粘口和间隙。';
+        return fail('cordD', '绳孔直径至少 1 mm，孔过大时请减小直径或增加盖深。');
+      if (p.kitStyle === 13) {
+        if (W < 24) return fail('kitW', '带丝带孔的盒宽至少 24 mm。');
+        if (p.tieWidth < 2 || p.tieWidth > Math.min(L/4,W/3))
+          return fail('tieWidth', '丝带孔宽至少 2 mm，不能超过盒长的四分之一或盒宽的三分之一。');
+      }
+      if (p.kitStyle === 14) {
+        if (p.collarRise < 2 || p.collarRise > H*.5 - p.kitGauge)
+          return fail('collarRise', '围条露高应在 2 mm 与半盒高减板厚之间。');
+        if (p.sleeveTab < 3 || p.sleeveTab >= W-4*p.kitGauge)
+          return fail('sleeveTab', '围条粘口至少 3 mm，且小于盒宽减四倍板厚。');
+        if (Math.min(L,W) < 6*(p.clearance+p.kitGauge))
+          return fail('clearance', '盒长和盒宽均不能小于单边间隙与板厚之和的六倍。');
+      }
       if (p.kitStyle === 15 && (p.thumbRadius < 1 || p.thumbRadius > Math.min(W/3,(p.lidDrop || H*.7)*.8)))
-        return '请减小指扣半径或增加盖深。';
-      if (p.sheetGap < 1 || p.clearance > Math.min(L, W, H) / 3)
-        return '刀模间距至少 1 mm，单边间隙不能超过最短边的三分之一。';
+        return fail('thumbRadius', '指扣半径至少 1 mm，不能超过盒宽的三分之一或盖深的 80%。');
+      if (p.sheetGap < 1) return fail('sheetGap', '刀模间距至少 1 mm。');
+      if (p.clearance > shortest / 3) return fail('clearance', '单边间隙不能超过最短边的三分之一。');
       if ([0, 3, 12, 15].includes(p.kitStyle) && p.lidDrop && (p.lidDrop < 4 * p.kitGauge || p.lidDrop > H))
-        return '盖深应在四倍板厚和盒高之间，或填 0 自动计算。';
-      if (p.kitStyle === 5 && (p.flapDrop < 3 || p.flapDrop > H)) return '前襟高度应在 3 mm 与盒高之间。';
+        return fail('lidDrop', '盖深应在四倍板厚和盒高之间，或填 0 自动计算。');
+      if (p.kitStyle === 5 && (p.flapDrop < 3 || p.flapDrop > H))
+        return fail('flapDrop', '前襟高度应在 3 mm 与盒高之间。');
       if (p.kitStyle === 8 && (p.thumbRadius < 1 || p.thumbRadius > Math.min(L / 3, W / 3)))
-        return '指扣半径至少 1 mm，最大为底托短边的三分之一。';
+        return fail('thumbRadius', '指扣半径至少 1 mm，最大为底托短边的三分之一。');
       if (B.kitBase[p.kitStyle] === 1 && (p.sleeveTab < 3 || p.sleeveTab >= W))
-        return '外套粘口至少 3 mm 且小于盒宽。';
+        return fail('sleeveTab', '外套粘口至少 3 mm 且小于盒宽。');
       return '';
     }
     if (p.slian === 7) {
       if (!Number.isFinite(p.filmGauge) || p.filmGauge < 0.03 || p.filmGauge > 0.5)
-        return '请输入 0.03–0.5 mm 的膜厚。';
+        return fail('filmGauge', '请输入 0.03–0.5 mm 的膜厚。');
+      if (shortest < 45) return fail(shortKey, '袋宽和袋高均须至少 45 mm。');
       if (p.pouchStyle === 5) {
-        if (Math.min(L,W)<45 || p.seal<5 || p.seal>30 || p.seal*2+10>=W ||
-            p.finWidth<5 || p.finWidth>25 || p.finWidth>=L/2)
-          return '袋宽和袋高至少 45 mm，上下封宽 5–30 mm，中封宽 5–25 mm 且小于半袋宽。';
+        if (p.seal<5 || p.seal>30 || p.seal*2+10>=W)
+          return fail('seal', '上下封宽为 5–30 mm，两道封边之间须留出超过 10 mm。');
+        if (p.finWidth<5 || p.finWidth>25 || p.finWidth>=L/2)
+          return fail('finWidth', '中封宽为 5–25 mm 且小于半袋宽。');
         return '';
       }
       const { seal: k, bagRadius: r, tear: e, zipper, zipW, zipY, hang, holeY } = p;
-      if (
-        Math.min(L, W) < 45 ||
-        k < 3 ||
-        k > 20 ||
-        k * 2 + 10 >= Math.min(L, W) ||
-        r > Math.min(10, k * 2) ||
-        (p.pouchStyle % 3 === 0 && (p.doubleCut < 2 || p.doubleCut > 10))
-      )
-        return '袋宽和袋高至少 45 mm；边封 3–20 mm，双刀位 2–10 mm，圆角不能超过 10 mm 或两倍边封。';
-      if (
-        p.pouchStyle === 2 &&
-        (p.gusset < k || p.gusset > Math.min(L / 4, (W - (zipper ? zipY + zipW : k)) / 3))
-      )
-        return '折底深度须至少等于边封宽，且不超过袋宽的四分之一及袋身净高的三分之一。';
+      if (k < 3 || k > 20 || k * 2 + 10 >= Math.min(L, W))
+        return fail('seal', '边封宽为 3–20 mm，扣除两侧封边后短边须大于 10 mm。');
+      if (r > Math.min(10, k * 2)) return fail('bagRadius', '袋角半径不能超过 10 mm 或两倍边封宽。');
+      if (p.pouchStyle % 3 === 0 && (p.doubleCut < 2 || p.doubleCut > 10))
+        return fail('doubleCut', '双刀位须在 2–10 mm 之间。');
+      if (p.pouchStyle === 2 &&
+          (p.gusset < k || p.gusset > Math.min(L / 4, (W - (zipper ? zipY + zipW : k)) / 3)))
+        return fail('gusset', '折底深度须至少等于边封宽，且不超过袋宽的四分之一及袋身净高的三分之一。');
       if (e && (e <= Math.max(k, r) + 2 || e >= W - Math.max(r, k) - 2))
-        return '易撕口应避开上下封边和圆角，填 0 可关闭。';
+        return fail('tear', '易撕口应避开上下封边和圆角，填 0 可关闭。');
       const holeHeight = hang === 2 ? 9 : 6;
-      if (hang === 2 && L - 2 * k < 34) return '飞机孔需要至少 34 mm 的封边内净宽。';
+      if (hang === 2 && L - 2 * k < 34) return fail('bagW', '飞机孔需要至少 34 mm 的封边内净宽。');
       if (hang && (holeY < 3 || holeY + holeHeight >= (e || W - k)))
-        return '挂孔须离袋口至少 3 mm，并位于易撕口上方。';
-      if (
-        zipper &&
-        (zipW < 6 ||
-          zipW > 20 ||
-          zipY < Math.max(k, e + 2, hang ? holeY + holeHeight + 1 : 0) ||
-          zipY + zipW >= W - k)
-      )
-        return '拉链宽度应为 6–20 mm，放在易撕口与底封之间。';
+        return fail('holeY', '挂孔须离袋口至少 3 mm，孔底须高于易撕口或底封。');
+      if (zipper && (zipW < 6 || zipW > 20)) return fail('zipW', '拉链宽度应为 6–20 mm。');
+      if (zipper && (zipY < Math.max(k, e + 2, hang ? holeY + holeHeight + 1 : 0) || zipY + zipW >= W - k))
+        return fail('zipY', '请将拉链放在挂孔和易撕口下方、底封上方。');
       return '';
     }
     const { board: g, caseStyle: j, slot, overlap, glue } = p;
-    if (!Number.isFinite(g) || Math.min(L, W, H) < 10 || g < 1 || g > 9 || Math.min(L, W, H) < 6 * g)
-      return '瓦楞纸厚须为 1–9 mm，长宽高均不小于 6 倍纸厚。';
+    if (!Number.isFinite(g) || g < 1 || g > 9) return fail('board', '瓦楞纸厚须为 1–9 mm。');
+    if (shortest < 10 || shortest < 6 * g) return fail(shortKey, '长宽高均须至少 10 mm，且不小于六倍纸厚。');
     if (j === 3) {
       const [end, wing] = wrapDepths(p);
-      if (end > H || wing * 2 > W || Math.min(end, wing) <= g)
-        return '端墙宽不能超过箱高，副摇盖宽不能超过箱宽的一半，两者都应大于纸厚。';
-      if (p.endRadius > Math.min(end, (W - g) / 2) || p.wingRadius > Math.min(wing, (H - g) / 2))
-        return '端墙或副翼圆角超出折片，请减小半径。';
+      if (end > H || end <= g) return fail('endDepth', '端墙宽须大于纸厚且不能超过箱高。');
+      if (wing * 2 > W || wing <= g) return fail('wingDepth', '副摇盖宽须大于纸厚且不能超过箱宽的一半。');
+      if (p.endRadius > Math.min(end, (W - g) / 2)) return fail('endRadius', '端墙圆角超出折片，请减小半径。');
+      if (p.wingRadius > Math.min(wing, (H - g) / 2)) return fail('wingRadius', '副翼圆角超出折片，请减小半径。');
     } else {
-      if (L < W || glue < 1 || glue >= W || slot < 1 || slot >= W / 3)
-        return '长须不小于宽，糊口须小于箱宽，槽宽须在 1 mm 到箱宽的三分之一之间。';
-      if (j === 1 && (overlap < 1 || overlap >= W)) return '搭接量应至少 1 mm 且小于箱宽；全叠请选择 0203。';
+      if (L < W) return fail('caseL', '箱长须不小于箱宽。');
+      if (glue < 1 || glue >= W) return fail('glue', '糊口至少 1 mm 且小于箱宽。');
+      if (slot < 1 || slot >= W / 3) return fail('slot', '槽宽至少 1 mm 且小于箱宽的三分之一。');
+      if (j === 1 && (overlap < 1 || overlap >= W)) return fail('overlap', '搭接量应至少 1 mm 且小于箱宽，全叠请选择 0203。');
     }
     return '';
   };

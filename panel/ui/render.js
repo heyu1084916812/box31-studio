@@ -16,7 +16,9 @@ window.Box31.ui.render = function (app) {
     scheduled = false;
     if (session.dirty) {
       session.dirty = false;
-      session.problem = app.validation.validate();
+      const issue = app.validation.validate();
+      session.problem = issue?.message || '';
+      session.problemKey = issue?.key;
       if (!session.problem)
         try {
           const model = B.prepare(B.sketch(session.params), art);

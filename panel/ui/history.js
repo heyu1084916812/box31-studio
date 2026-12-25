@@ -40,7 +40,10 @@ window.Box31.ui.history = function (app) {
     if (switched && B.currentStyle(session.params).sheet) app.playback.scrub(1);
     if (old.kdhxin !== session.params.kdhxin && session.params.slian === 2 && session.params.zzhd2 >= 0.8 && [3, 4].includes(session.params.hegk3))
       notice('厚板吊孔已改用可闭合的右盖方向。');
-    if (geometry || session.dirty || !session.model || old.fillLevel !== session.params.fillLevel || old.windowFilm !== session.params.windowFilm) app.render.refresh();
+    // During a conflict the cached model belongs to the last valid edit.
+    // Revalidate the rebuilt controls even when only the surface changed.
+    if (geometry || session.dirty || session.problem || !session.model ||
+        old.fillLevel !== session.params.fillLevel || old.windowFilm !== session.params.windowFilm) app.render.refresh();
     else {
       // Tint/finish changes reuse the uploaded sheet and keep AI capture bound.
       const { model, params } = session;

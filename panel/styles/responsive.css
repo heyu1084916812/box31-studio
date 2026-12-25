@@ -179,7 +179,8 @@
     font-size: 13px;
   }
   #alert {
-    top: 34px;
+    top: 43px;
+    font-size:12px;
   }
   .zoom button,
   .view select {

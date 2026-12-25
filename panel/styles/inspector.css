@@ -166,7 +166,8 @@ aside .support { margin-top: auto; }
 /* Keep the label above a field visible when tabbing backwards. */
 #sizes .fields input, #sizes .fields select { scroll-margin-top:20px; }
 #sizes input[type=number]:focus { border-color:var(--blue); }
-aside input[type=number].invalid, #sizes input[type=number].invalid { border-color:#bf3838; }
+aside input[type=number].invalid, #sizes input[type=number][aria-invalid=true] { border-color:#bf3838; }
+#sizes input[aria-invalid=true]:focus-visible { outline-color:#bf3838; }
 #sizes #gaugeField label, #sizes #structure label, #opening .inlineChoice {
   flex-direction:row;
   align-items:center;

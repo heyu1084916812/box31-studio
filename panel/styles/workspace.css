@@ -218,9 +218,31 @@ footer {
 }
 #alert {
   top: 56px;
-  background: #fff1dc;
-  color: #913e0b;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 12px;
+  padding:8px 12px;
+  background:#fff1dc;
+  color:#833809;
 }
+#locateProblem {
+  margin-left:auto;
+  padding:0 6px;
+  font-weight:600;
+  background:#fff;
+  border:1px solid #e9c298;
+}
+#locateProblem::after {
+  content:'';
+  width:6px;
+  height:6px;
+  margin-right:3px;
+  border:solid currentColor;
+  border-width:1px 1px 0 0;
+  transform:rotate(45deg);
+}
+#locateProblem:hover { border-color:currentColor; }
 #toast {
   pointer-events: none;
   bottom: 42px;

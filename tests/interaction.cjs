@@ -984,7 +984,20 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
       return document.activeElement===el && rect.top>=document.querySelector('#sectionLinks').getBoundingClientRect().bottom &&
         rect.bottom<=innerHeight;
     }));
+    await host.fill('#opt-zsjg','-30');
+    await host.click('#sectionLinks [data-section="materials"]');
+    assert(await host.isDisabled('#create') && await host.isDisabled('#grab') && await host.isDisabled('#export'));
+    assert.match(await host.innerText('#alertMessage'),/防尘翼高 0 mm.*纸厚 0.5 mm/);
+    assert(await host.locator('#alert').evaluate(el=>{
+      const rect=el.getBoundingClientRect();
+      return rect.left>=0 && rect.right<=innerWidth && rect.bottom<=document.querySelector('aside').getBoundingClientRect().top;
+    }));
+    await host.click('#locateProblem');
+    assert.equal(await host.evaluate(()=>document.activeElement.id),'opt-zsjg');
+    assert.equal(await host.inputValue('#opt-zsjg'),'-30');
     await host.fill('#opt-zsjg','-2');
+    await host.waitForSelector('#alert',{state:'hidden'});
+    assert(await host.isEnabled('#create') && await host.isEnabled('#grab') && await host.isEnabled('#export'));
     await host.click('#manualToggle');
     assert(await host.locator('#manualReview').evaluate(e=>{
       const b=e.getBoundingClientRect();
