@@ -43,12 +43,13 @@ console.log('Project parameters and unchanged dielines:',styles.length);
       await p.waitForSelector('#projectDialog',{state:'hidden'});
       await wait();
     };
-    const save=async()=>{
+    const save=async target=>{
       const dl=p.waitForEvent('download');
       await p.click('#saveProject');
       const file=await dl;
       assert.match(file.suggestedFilename(),/\.box31\.json$/);
-      return fs.readFileSync(await file.path(),'utf8');
+      if(target)await file.saveAs(target);
+      return fs.readFileSync(target||await file.path(),'utf8');
     };
     const image=async(input,name,color)=>{
       await p.setInputFiles(input,{name,mimeType:'image/svg+xml',buffer:Buffer.from(
@@ -84,7 +85,8 @@ console.log('Project parameters and unchanged dielines:',styles.length);
     await p.waitForSelector('#restoreDraft');
     await p.waitForFunction(()=>document.querySelector('#draftLabel').textContent.includes('橙汁 01'));
     await p.waitForTimeout(1500);
-    const json=await save(),project=JSON.parse(json);
+    const sample=path.resolve('tests/results/项目验收/橙汁 01.box31.json');
+    const json=await save(sample),project=JSON.parse(json);
     assert.equal(project.images.length,2);
     assert.equal(project.finishes.layers.length,2);
     assert(!json.includes('documentId') && !json.includes('Box31Host'));
@@ -188,12 +190,13 @@ console.log('Project parameters and unchanged dielines:',styles.length);
       assert.match(await p.innerText('#styleName'),/362080/);
     }
     console.log('Kit artwork and extension library loading OK');
-    await p.addInitScript(()=>{
+    await p.addInitScript(destination=>{
+      window.destination=destination;
       window.calls=[];
       window.__adobe_cep__={evalScript(src,cb){
         window.calls.push(src);
         if(src.startsWith('Box31Host.capture('))return cb('OK:doc-A|test.ai|verified|/tmp/box31_123_456.png');
-        setTimeout(()=>cb(src.startsWith('Box31Host.destination(')?'OK:project.json':'OK:'),12);
+        setTimeout(()=>cb(src.startsWith('Box31Host.destination(')?'OK:'+window.destination:'OK:'),12);
       }};
       window.cep={fs:{
         writeFile(name,data,encoding){window.saved={name,data,encoding};return {err:0};},
@@ -205,7 +208,7 @@ console.log('Project parameters and unchanged dielines:',styles.length);
         },
         deleteFile(){}
       }};
-    });
+    },sample);
     await p.reload();
     for(const width of [280,300,310,360,375,420,445,480,650,770,985,1140]){
       await p.setViewportSize({width,height:480});
@@ -226,19 +229,52 @@ console.log('Project parameters and unchanged dielines:',styles.length);
     await p.click('#create');
     await p.waitForFunction(()=>document.querySelector('#pushStatus').textContent.includes('已关联'));
     await p.click('#projects');
+    await p.evaluate(()=>{window.destination='';});
     await p.click('#saveProject');
-    await p.waitForFunction(()=>!!window.saved);
-    assert.equal(await p.evaluate(()=>saved.encoding),'UTF8');
-    await load(json);
+    await p.waitForFunction(()=>document.querySelector('#projectStatus').textContent.includes('已取消保存'));
+    assert.equal(await p.evaluate(()=>window.saved),undefined);
+    const saveViaCEP=async()=>{
+      await p.evaluate(name=>{window.destination=name;window.saved=null;},sample);
+      await p.click('#saveProject');
+      await p.waitForFunction(()=>!!window.saved);
+      const saved=await p.evaluate(()=>window.saved);
+      assert.equal(saved.encoding,'UTF8');
+      assert.equal(saved.name,sample);
+      return JSON.parse(saved.data);
+    };
+    await saveViaCEP();
+    assert(await p.isChecked('#pushDie'));
+    const open=async files=>{
+      const chooser=p.waitForEvent('filechooser');
+      await p.click('#openProject');
+      await (await chooser).setFiles(files);
+      await p.waitForFunction(()=>!document.querySelector('#projectDialog').hasAttribute('aria-busy'));
+    };
+    await open([]);
+    assert(await p.isHidden('#projectConfirm'));
+    await open(sample);
     await p.click('#cancelProject');
     assert(await p.isChecked('#pushDie'));
-    await load(json);
+    assert(!await p.evaluate(()=>calls.some(s=>/^Box31Host\.(release|update)\(/.test(s))));
+    await open(sample);
     await confirm();
+    assert.equal(await p.inputValue('#progress'),'76');
+    assert.equal(await p.inputValue('#bleedMM'),'4.5');
+    assert.equal(await p.locator('#finishLayers .finishLayer').count(),2);
+    await p.click('#projects');
+    const restored=await saveViaCEP();
+    for(const key of ['images','finishes','art','guides','registration'])assert.deepEqual(restored[key],project[key],key);
+    // The 310 px dock opens a wide split view on its flat tab.
+    assert.equal(project.camera.mode,'both');
+    assert.deepEqual(restored.camera,{...project.camera,mode:'flat'});
+    await p.click('#closeProject');
+    await p.fill('#opt-hzcd2','157');
+    assert.equal(await p.inputValue('#opt-hzcd2'),'157');
     await p.waitForTimeout(550);
     assert(!(await p.isChecked('#pushDie')));
     assert.equal(await p.evaluate(()=>calls.filter(s=>s.startsWith('Box31Host.release(')).length),1);
     assert.equal(await p.evaluate(()=>calls.filter(s=>s.startsWith('Box31Host.update(')).length),0);
-    console.log('CEP project writing, document detachment, no live writes and 12 toolbar widths OK');
+    console.log('Simulated CEP: cancel, Chinese path, two finishes, no write after resize and 12 toolbar widths OK');
     await p.setViewportSize({width:1340,height:840});
     await p.reload();
     await p.selectOption('#method',{index:1});

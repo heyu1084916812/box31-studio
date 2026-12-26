@@ -40,6 +40,10 @@ python scripts/package.py --check
 
 `library.cjs` 用裁切相同、压痕不同的样例验证标识。在浏览器内修改临时页面中的扩展数据，复查重排、改名、重复刀模、缺包和恢复。另测搜索分组、收藏、最近使用、键盘焦点、禁用项和模拟 CEP 写入隔离。
 
-`products.cjs` 检查开窗位移、合拢与充盈度、扇形展开、环标半径、封套接缝、清晰度和工艺分版。Windows PowerShell 5.1 下可用 `tests/illustrator.ps1 -Layout cup` 检查纸杯，另可选择 `label`、`band`、`window` 或默认的 `lock`。仅在新建临时文档内运行。
+`products.cjs` 检查开窗位移、合拢与充盈度、扇形展开、环标半径、封套接缝、清晰度和工艺分版。
+
+在 Windows PowerShell 5.1 中运行 `tests/illustrator.ps1 -Layout lock`，仅连接已运行的 Illustrator 并使用新建临时文档。脚本比对 SVG 画板和分段路径，再从 AI 逐点回读刀线、压痕、出血线和开窗，检查锚点及两个手柄与输入的坐标差小于 0.01 mm。默认 `lock` 为双插盒吊孔圆孔插锁，`film` 为胶片直插盒，`kit` 为抽屉盒。还可选择 `cup`、`label`、`band`、`window`、`large`、`plate`。`film` 和 `plate` 需要本机扩展刀模库。
+
+`interaction.cjs` 对同三款代表样稿在裁切图上取色，跟踪同一处标记在 0%、48%、64%、80%、100% 的斜上和斜下视角投影，复查预览前后 SVG。检查日志中软件和 WebGL 两组均应列出三款各 11 个取样点。缺少胶片款时只执行其余两款。`browser.cjs` 另核对 156410、112030、112031 的停止提示。`projects.cjs` 保留的双工艺样稿供[原生对话框复查](../plans/acceptance.md)使用。
 
 1.9 的纸盒跨角窗仅在显式选择该窗型后截断开口内的压痕。普通结构保留原 V3.1 绘图路径。`products.cjs` 覆盖正背面窗口、底褶、跨角压痕、窗口灯光响应与蒙版。`interaction.cjs` 也检查物体与相机操作的隔离。

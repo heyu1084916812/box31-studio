@@ -246,6 +246,7 @@ const { pathToFileURL } = require('url');
         ['160031',[[14,'围合盒身'],[23,'折入底翼'],[34,'插入底舌'],[42,'底舌复位'],[55,'收拢短衬'],[75,'立起盖侧壁'],[87,'折入长衬'],[96,'套入上盖']]],
         ['128130',[[20,'立起盒壁'],[32,'围合外套'],[45,'折入内衬'],[57,'折入包边'],[80,'合上翻盖'],[95,'推入外套']]],
         ['156410',[[20,'立起盒壁'],[32,'折入侧耳'],[48,'收拢侧衬'],[70,'卡入前衬'],[84,'预折上盖'],[96,'盖舌对位']]],
+        ...['112030','112031'].map(id=>[id,[[45,'阶段 4 / 9'],[80,'阶段 7 / 9'],[96,'阶段 9 / 9']]]),
         ['微坑手提礼箱',[[12,'围合盒身'],[32,'收拢盒底'],[48,'预折提手'],[66,'压低盒盖'],[80,'套入提手'],[92,'提手复位']]],
         ['微坑安全扣盒',[[18,'折入底翼'],[28,'插入底盖'],[45,'扣合底锁'],[60,'折入上翼'],[72,'插入上盖'],[95,'扣合顶锁']]],
         ['微坑吊口挂盒',[[22,'围合盒身'],[38,'展开锁底'],[63,'折回吊口'],[75,'折入侧翼'],[95,'插入盖舌']]],
@@ -266,14 +267,20 @@ const { pathToFileURL } = require('url');
       ]){
         await page.fill('#query',id);
         await page.click('#templates [data-plate]');
+        let end='折叠示意';
         if(id==='156410'){
           assert.match(await page.innerText('#netHint'),/没有插口刀线/);
           assert.equal(await page.innerText('#closeBox'),'对位');
+          end='待核插口 · 未穿扣';
+        }else if(id==='112030'||id==='112031'){
+          assert.match(await page.innerText('#netHint'),/底部已合拢，心形盖片停在穿扣前/);
+          assert.equal(await page.innerText('#closeBox'),'预折');
+          end='预折 · 尚未装配';
         }
-        for(const [t,phase] of [...phases,[100,id==='156410'?'待核插口 · 未穿扣':'折叠示意']]){
+        for(const [t,phase] of [...phases,[100,end]]){
           await page.locator('#progress').evaluate((e,v)=>{e.value=v;e.dispatchEvent(new Event('input'));},t);
           await wait();
-          assert.equal(await page.innerText('#foldPhase'),phase);
+          assert.equal(await page.innerText('#foldPhase'),phase,id+' at '+t+'%');
         }
         await page.click('#library');
       }

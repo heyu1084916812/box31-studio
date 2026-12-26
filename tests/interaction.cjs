@@ -546,10 +546,45 @@ const url = require('url').pathToFileURL(path.resolve(process.argv[2] || 'panel/
             }
           }
         }
+        // Track an off-centre printed mark from the cropped sheet through
+        // the same three layouts as the Illustrator smoke test.
+        const samples=[['lock',{slian:1,schxin:2,hegk:5,csk:0}],['kit',{slian:8,kitStyle:1}]];
+        const film=sheets.find(s=>s.label==='胶片直插盒');
+        if(film)samples.push(['film',B.selectStyle(B.defaults,film)]);
+        const marks={};
+        for(const [layout,p] of samples){
+          const m=B.sketch(p),svg=B.drawingSVG(m,{dims:true,bleed:3});
+          B.prepare(m,{enabled:false});
+          const panel=m.kit?'外套前板':'正面';
+          const face=frame=>frame.faces.find(f=>f.name===panel);
+          const [l,top,w,h]=face(B.camera(m,N,N,B.preset('front'),0)).rect;
+          const u=l+.37*w,v=top+.61*h,ink=m.atlas.getContext('2d');
+          ink.fillStyle='#c500de';
+          ink.fillRect(u-3,v-3,6,6);
+          marks[layout]=0;
+          function probe(ctx,x,y,step){
+            const [r,g,b,a]=ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data;
+            if(r<105||g>85||b<110||a<200)
+              throw Error([layout,backend,step,'UV',u,v,'rgba',r,g,b,a].join(' '));
+            marks[layout]++;
+          }
+          const crop=B.cropped(m);
+          probe(crop.getContext('2d'),u*crop.width/m.w,v*crop.height/m.h,'crop');
+          for(const t of [0,.48,.64,.8,1])for(const angle of ['product','under']){
+            const view=B.preset(angle);
+            Object.assign(view,B.fitFrame(m,N,N,view,t));
+            const camera=B.camera(m,N,N,view,t,view.z);
+            const [x,y]=camera.toScreen(B.folding.pos(face(camera),u,v));
+            c.clearRect(0,0,N,N);
+            B.folded(c,m,m.atlas,N,N,view,t,view.z);
+            probe(c,x,y,angle+' '+t);
+          }
+          if(B.drawingSVG(m,{dims:true,bleed:3})!==svg)throw Error(layout+' SVG changed during preview');
+        }
         Box31.hasWebGL = hardware;
-        return checks;
+        return {overlaps:checks,marks};
       }, backend);
-      console.log('Verified rendered overlaps:', backend, layers);
+      console.log('Verified rendered overlaps and sheet marks:', backend, layers);
     }
     // Screen-space affine interpolation can pass all the corner checks yet slide
     // the middle of a texture by dozens of pixels. Probe small printed crosses.
