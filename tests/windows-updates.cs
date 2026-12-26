@@ -42,7 +42,7 @@ partial class Test
         bool busy = false;
         var app = new Deployment(root,local,root+" 菜单",new string[0],()=>busy);
         var known = app.Version;
-        string prefix = "https://api.github.com/repos/heyu1084916812/box31-updates/releases/";
+        const string prefix = "https://api.github.com/repos/heyu1084916812/box31-studio/releases/";
         string metadata = "{\"tag_name\":\"v"+known+"\",\"assets\":[{\"name\":\"Box31.update\",\"id\":8888}," +
             "{\"name\":\"Box31.zip\",\"id\":9999,\"url\":\"https://example.invalid\"}]}";
         Func<string,int,byte[]> github = (url,limit) => {

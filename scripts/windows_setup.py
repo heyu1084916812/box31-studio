@@ -10,6 +10,9 @@ import zipfile
 
 from package import root, require
 
+# Pin one repository for both the release signature and the compiled downloader.
+UPDATE_REPOSITORY = 'heyu1084916812/box31-studio'
+
 
 def compile_setup(work, signed, offline, version, expiry, verify, notes=None):
     folder = root / 'installer/windows'
@@ -35,7 +38,7 @@ def compile_setup(work, signed, offline, version, expiry, verify, notes=None):
     require(len(base64.b64decode(pub, validate=True)) == 404, 'Unexpected release public key')
     assets = {}
     if notes is not None:
-        manifest = dict(product='local.box31.studio/1', repository='heyu1084916812/box31-updates',
+        manifest = dict(product='local.box31.studio/1', repository=UPDATE_REPOSITORY,
                         version=version, expiry=expiry, sha256=digest, size=len(payload), notes=notes)
         (work / 'release.json').write_text(json.dumps(manifest,ensure_ascii=False), encoding='utf8')
         shutil.copyfile(root / 'scripts/sign-update.cs', work / 'SignUpdate.cs')
@@ -51,6 +54,7 @@ def compile_setup(work, signed, offline, version, expiry, verify, notes=None):
 namespace Box31Setup {{
     internal static class Build {{
         public const string Version = "{version}", Expiry = "{expiry}", Hash = "{digest}";
+        public const string Repository = "{UPDATE_REPOSITORY}";
         public const string PublicKey = "{pub}";
     }}
 }}

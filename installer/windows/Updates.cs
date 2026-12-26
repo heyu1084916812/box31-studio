@@ -17,7 +17,7 @@ namespace Box31Setup
     {
         internal const string SetupMutex = @"Local\Box31Setup.local.box31.studio";
         const string AgentMutex = @"Local\Box31Updates.local.box31.studio";
-        const string Repository = "heyu1084916812/box31-updates";
+        const string Repository = Build.Repository;
         const string Releases = "https://api.github.com/repos/" + Repository + "/releases/";
         const string Latest = Releases+"latest";
         const int MaxManifest = 16384, MaxPackage = 32*1024*1024;
