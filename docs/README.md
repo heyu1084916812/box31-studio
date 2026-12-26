@@ -18,6 +18,7 @@
 - [视觉与操作规则](design/DESIGN.md)
 - [几何基准与适用边界](geometry/README.md)
 - [第 5、6 轮与实机验收方案](plans/acceptance.md)
+- [Windows 安装包计划与验收条件](plans/installer.md)
 
 ## 已交付内容
 
