@@ -1,4 +1,4 @@
-# 盒型工作台 1.20.26
+# 盒型工作台 1.20.27
 
 Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和折叠预览。操作、旧刀模兼容与打样注意事项见 [使用说明](使用说明.md)。项目不包含客户图稿、原始 JSX、完整逆向分析、运行工具或打包产物。
 
@@ -16,7 +16,7 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 | --- | --- |
 | `node scripts/check.cjs --docs` | 仅检查文档链接、阅读预算、待办与归档编号 |
 | `node scripts/check.cjs --geometry` | 检查刀模、折叠、接触、材质、输出及工艺层 |
-| `node scripts/check.cjs --panel` | 重新打包，运行五组独立版测试，再核对 HTML 和 ZIP |
+| `node scripts/check.cjs --panel` | 重新打包，运行六组独立版测试，再核对 HTML 和 ZIP |
 | `node scripts/check.cjs --package` | 只读核对现有构建与源码，不重建文件 |
 | `node scripts/check.cjs --full` | 完整自动化验收，缺少扩展数据或覆盖数量不足时失败 |
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.26</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.27</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="styles/controls.css">
 <link rel="stylesheet" href="styles/workspace.css">
@@ -160,7 +160,7 @@
     <div id="finishLayers" aria-label="工艺图层"></div>
     <div class="row finishActions" id="finishActions" hidden><button class="text" id="raiseFinish">上移</button><button class="text" id="lowerFinish">下移</button><button class="text" id="deleteFinish">删除本层</button><button class="text" id="plateSave" hidden>导出本层黑版</button></div>
   </section>
-  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.26</span></div>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.27</span></div>
  </aside>
  <div class="workspace">
  <div id="alert" hidden><div class="issueText"><strong id="heldCaption" hidden></strong><span id="alertMessage" role="alert"></span></div><button id="locateProblem" type="button" hidden></button></div>
@@ -251,7 +251,16 @@
 </dialog>
 <dialog id="catalog" aria-labelledby="catalogTitle">
  <div class="row"><h2 id="catalogTitle">选择包装结构</h2><button id="toggleRefs" class="text" hidden>扩展刀模</button><button id="closeCatalog" data-icon="close" title="关闭"></button></div>
- <input id="query" type="search" aria-label="搜索全部结构" placeholder="搜索名称、结构缩写或样机编号">
+ <div id="catalogTools">
+  <div id="libraryViews" role="group" aria-label="浏览范围">
+   <button data-view="all" aria-pressed="true">全部</button>
+   <button data-view="favorites" aria-pressed="false">收藏</button>
+   <button data-view="recent" aria-pressed="false">最近使用</button>
+   <button id="clearRecent" hidden>清空</button>
+  </div>
+  <input id="query" type="search" autofocus aria-label="搜索结构" placeholder="搜索名称、结构缩写或样机编号">
+ </div>
+ <p id="libraryWarning" role="status" hidden></p>
  <div id="filters">
    <select id="refCategories" aria-label="扩展刀模分类" hidden></select>
    <select id="category" aria-label="结构分类"></select>
@@ -259,6 +268,7 @@
  </div>
 </dialog>
 <dialog id="guide"><div class="row"><h2>操作说明</h2><button id="dismiss" data-icon="close" title="关闭"></button></div>
+ <h3>收藏与最近使用</h3><p>打开当前结构，点刀模旁的星标可收藏或取消收藏。按直插、反插或自动扣底搜索可直接选择对应方向。「最近使用」保留最近选用的 12 款。两份列表只在本机记录款式和开合选项。要复用尺寸与材质，请保存参数预设。</p>
  <h3>面板显示</h3><p>点放大镜旁的滑杆图标，选「按区显示」可一次只看结构、材质、图稿或工艺。选「连续滚动」可上下浏览全部设置。主题默认跟随 Illustrator 或系统，也可手动切换深色与浅色。显示偏好在本机记忆，不影响图稿和导出。</p>
  <h3>保存与继续工作</h3><p>点顶部撤销旁的文件夹，可保存或打开 .box31.json 项目。文件含图稿和工艺，AI 取图为静态图片。确认打开项目或恢复草稿会替换当前方案、清空撤销记录并结束 AI 关联。本机默认保留一份含图稿的自动草稿，重新打开工作台时请先恢复再编辑。可关闭自动保存或删除草稿。只想复用结构和材质时，保存为参数预设。</p>
  <h3>实时调整</h3><p>在刀模上点击分段尺寸可定位左侧参数，也可沿标注方向拖动数字。输入毫米数值，或按 ↑ ↓ 微调，按住 Shift 加大步长。标尺控制尺寸和顶部信息的显示与输出。输入时两幅图同步高亮对应部位，虚线可透视内折片，高亮不导出。默认仅改预览。勾选「新建后同步」再新建，参数改动会更新这份文档的专用图层和画板。取消同步后再手工改线。红色实线是裁切线，蓝色虚线是压痕线，紫色点线是热封定位线。点击左上角当前结构切换刀模，保留同组尺寸与图稿。扩展刀模与其他刀模可一起按编号或名称搜索。搜「分步折叠」可查看新增动作，保持原图比例即可播放。标有「仅预折」或「分件预览」的刀模只演示部分工序。盖底方向在结构下方修改。中封箱的端墙宽和副摇盖宽填 0 随箱高计算。软袋先合拢再逐渐充填，可用侧视图查看鼓起过程。</p>
@@ -308,6 +318,7 @@
 <script src="perspective.js"></script>
 <script src="bridge.js"></script>
 <script src="project.js"></script>
+<script src="library-records.js"></script>
 <script src="ui/session.js"></script>
 <script src="ui/icons.js"></script>
 <script src="ui/history.js"></script>

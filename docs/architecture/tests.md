@@ -27,6 +27,7 @@ node tests/formed.cjs
 node tests/rigs.cjs
 node tests/rig-contact.cjs
 python scripts/package.py
+node tests/library.cjs 盒型工作台.html
 node tests/browser.cjs 盒型工作台.html
 node tests/interaction.cjs 盒型工作台.html
 node tests/products.cjs 盒型工作台.html
@@ -36,6 +37,8 @@ python scripts/package.py --check
 ```
 
 `motion.cjs` 核对原底模 SVG 指纹、叠放次序和投影比例；`contact.cjs` 按刀线和孔位检查折片交线；`catalog.cjs` 检查新结构的刀线、材料归属、合拢尺寸、SVG 与模拟 AI 图层；`materials.cjs` 遍历结构和适配材质组合，检查自动选档、手动覆盖与几何变化；`browser.cjs` 检查统一选型、撤销、双片贴图和导出；`interaction.cjs` 对照硬件和软件透视的材质像素、遮挡、斜视贴图采样和模拟 CEP 关联。`tests/results/` 收集测试报告与分镜。实机脚本的调用条件见[验收方案](../plans/acceptance.md)。提交规范见 [AGENTS.md](../../AGENTS.md)。
+
+`library.cjs` 用裁切相同、压痕不同的样例验证标识。在浏览器内修改临时页面中的扩展数据，复查重排、改名、重复刀模、缺包和恢复。另测搜索分组、收藏、最近使用、键盘焦点、禁用项和模拟 CEP 写入隔离。
 
 `products.cjs` 检查开窗位移、合拢与充盈度、扇形展开、环标半径、封套接缝、清晰度和工艺分版。Windows PowerShell 5.1 下可用 `tests/illustrator.ps1 -Layout cup` 检查纸杯，另可选择 `label`、`band`、`window` 或默认的 `lock`。仅在新建临时文档内运行。
 

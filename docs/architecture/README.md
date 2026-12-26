@@ -8,6 +8,7 @@
 | `ui/` | 参数与校验、历史、侧栏、结构库、二维标注、手势、播放、工艺和图稿各自维护事件。通过控制器返回的接口访问其他模块。 |
 | `project.js`、`ui/projects.js` | 校验结构与图层，读写项目、草稿和参数预设，恢复前解除旧文档关联。 |
 | `ui/appearance.js`、`ui/sidebar.js` | 保存显示偏好，管理分区切换、搜索、定位与返回。 |
+| `library-records.js`、`ui/library.js` | 首次打开选型窗口时建立款式索引。收藏和最近使用各存一份本机标识列表，搜索、预览和选型共用同一组结构选项。 |
 | `ui/sync.js`、`bridge.js`、`host/box.jsx` | 分别处理文档关联与更新排队、CEP 通信、Illustrator 文档操作。 |
 | `catalog.js`、`dielines/` | 注册结构、校验尺寸和分派刀线计算。瓦楞箱、软袋、杯瓶与封套共用路径工具。原版计算仍由 `engine.js` 处理。 |
 | `fold.js`、`folding/` | 分派折片与阶段。铰链、插锁回弹与各类盒袋的动作独立维护。 |
