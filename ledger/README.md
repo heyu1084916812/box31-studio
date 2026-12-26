@@ -1,0 +1,9 @@
+# 已验收事项索引
+
+由 `node scripts/check-docs.cjs --write-index` 生成。未完成事项见[当前清单](../LEDGER.md)。
+
+- [OUT-001 统一输出检查](batch-2026-12.md)
+- [GEO-001 尺寸冲突预览](batch-2026-12.md)
+- [PRJ-002 项目、草稿与预设的自动化验证](batch-2026-12.md)
+- [UI-002 分区与深浅主题的自动化验证](batch-2026-12.md)
+- [ENG-001 工程检查与交接入口](batch-2026-12.md)
