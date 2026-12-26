@@ -4,9 +4,10 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 
 ## 快速开始
 
-- 已有分发包时，解压后打开 `盒型工作台.html`，或运行同目录的 `安装到Illustrator.cmd`。面板按当前用户安装。
+- **Windows 安装测试版**　保存工作并退出 Illustrator，双击 `盒型工作台-1.20.27-Setup.exe`，点「立即安装」。已有旧版时点「备份并安装」。重新打开 Illustrator，从「窗口 → 扩展功能」进入「盒型工作台」。再次运行同一 EXE 可修复或卸载它管理的组件。
+- 只想用浏览器时可在安装器里单选「独立版」，或直接打开原 ZIP 中的 `盒型工作台.html`。旧 ZIP 的 CMD 仅用于原来的手动安装方式，不要用它覆盖安装器管理的面板。
 - 开发时直接打开 `panel/index.html`。在根目录运行 `python scripts/package.py` 生成单文件 HTML 和 ZIP。构建使用 Python 3.10 及以上版本的标准库。
-- Windows 安装包还在开发。现可从已核对的 ZIP 生成本地测试签名 ZXP，具体命令和实机限制见[安装包方案](docs/plans/installer.md)。现有 ZIP 和 HTML 继续保留。
+- EXE 仅供 Windows x64 本机测试，未做 Windows 代码签名。扩展使用有期限的测试签名。开发命令、适用范围和待验项见[安装包说明](docs/plans/installer.md)。
 - [当前待办](LEDGER.md) · [开发约定](AGENTS.md) · [文档索引](docs/README.md) · [版本记录](docs/releases/1.20.md)
 
 ## 工程检查

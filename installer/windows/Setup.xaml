@@ -1,0 +1,119 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="盒型工作台安装程序" Width="552" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" Background="White"
+        FontFamily="Microsoft YaHei UI" FontSize="14" Foreground="#192943"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="18,0"/>
+      <Setter Property="Height" Value="40"/>
+      <Setter Property="Foreground" Value="#354562"/>
+      <Setter Property="Background" Value="#EFF3F9"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="ButtonFace" Padding="{TemplateBinding Padding}" CornerRadius="7"
+                    Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonFace" Property="Opacity" Value=".84"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonFace" Property="Opacity" Value=".70"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ButtonFace" Property="BorderBrush" Value="#102C70"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonFace" Property="Opacity" Value=".38"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="Card" Background="White" BorderBrush="#D6DFEB" BorderThickness="1" CornerRadius="9" Padding="16,12">
+              <Grid>
+                <ContentPresenter Margin="0,0,34,0" VerticalAlignment="Center"/>
+                <Border x:Name="Square" Width="20" Height="20" CornerRadius="5" HorizontalAlignment="Right"
+                        Background="White" BorderBrush="#9BABBF" BorderThickness="1">
+                  <Path Stroke="White" StrokeThickness="2" StrokeLineJoin="Round" Data="M3.5,9 L7.5,13 14.5,5"/>
+                </Border>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Square" Property="Background" Value="#255BE6"/>
+                <Setter TargetName="Square" Property="BorderBrush" Value="#255BE6"/>
+                <Setter TargetName="Card" Property="Background" Value="#F5F8FF"/>
+                <Setter TargetName="Card" Property="BorderBrush" Value="#A1BAF7"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#5684F5"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#1439A0"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Card" Property="Opacity" Value=".52"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+  <StackPanel Name="Surface" Background="White">
+    <Grid Height="130" ClipToBounds="True">
+      <Grid.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+          <GradientStop Color="#F4F7FF" Offset="0"/><GradientStop Color="#E4EEFF" Offset="1"/>
+        </LinearGradientBrush>
+      </Grid.Background>
+      <Canvas Name="Illustration" Width="185" Height="130" HorizontalAlignment="Right">
+        <Path Stroke="#A1B9E9" StrokeDashArray="3 3" Data="M0,91 L157,12 M4,43 L189,136 M78,130 L185,77 M82,4 L192,59"/>
+        <Path Fill="#CFDFFF" Data="M31,94 L87,68 146,97 89,125Z"/>
+        <Path Fill="#2A57CC" Data="M52,53 L94,32 136,53 94,74Z"/>
+        <Path Fill="#163FA1" Data="M94,32 L136,53 94,74Z"/>
+        <Path Fill="#5086F4" Data="M52,53 L94,74 94,118 52,97Z"/>
+        <Path Fill="#2456D6" Data="M94,74 L136,53 136,97 94,118Z"/>
+        <Path Fill="#9ABEFF" Data="M52,53 L94,32 80,14 38,35Z"/>
+        <Path Fill="#729FF8" Data="M94,32 L136,53 151,35 109,14Z"/>
+        <Path Fill="#B3CEFF" Data="M52,53 L94,74 76,88 34,67Z"/>
+        <Path Fill="#82ADFF" Data="M94,74 L136,53 154,67 112,88Z"/>
+        <Path Stroke="#F0F6FF" StrokeDashArray="3 2" Data="M52,53 L94,74 136,53 M94,74 V118"/>
+        <Path Stroke="#91ACE0" Data="M21,55 V98 M17,55 H25 M17,98 H25 M20,106 L52,122 M17,109 L23,103 M49,125 L55,119"/>
+      </Canvas>
+      <StackPanel VerticalAlignment="Center" Margin="28,0,0,0">
+        <TextBlock Name="Heading" Text="安装盒型工作台" FontSize="26" FontWeight="Bold" Foreground="#142951"/>
+        <TextBlock Name="Subtitle" Margin="1,7,0,0" Foreground="#46618D"/>
+      </StackPanel>
+    </Grid>
+    <StackPanel Margin="28,21,28,0">
+      <StackPanel Name="Options">
+        <TextBlock Name="Prompt" Text="选择要安装的组件" FontWeight="SemiBold" Margin="0,0,0,12"/>
+        <CheckBox Name="PanelChoice" AutomationProperties.Name="Illustrator 插件">
+          <StackPanel>
+            <TextBlock FontSize="16" FontWeight="SemiBold" Text="Illustrator 插件"/>
+            <TextBlock Name="PanelNote" Margin="0,4,0,0" Foreground="#51617C" FontSize="13" TextWrapping="Wrap"/>
+          </StackPanel>
+        </CheckBox>
+        <CheckBox Name="OfflineChoice" Margin="0,10,0,0" AutomationProperties.Name="独立版">
+          <StackPanel>
+            <TextBlock Text="独立版" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock Name="OfflineNote" Margin="0,4,0,0" Foreground="#51617C" FontSize="13" TextWrapping="Wrap"/>
+          </StackPanel>
+        </CheckBox>
+      </StackPanel>
+      <TextBlock Name="Summary" TextWrapping="Wrap" LineHeight="26" Visibility="Collapsed" FontSize="15"/>
+      <TextBlock Name="Hint" Margin="0,14,0,0" MinHeight="36" TextWrapping="Wrap" LineHeight="19" FontSize="13" Foreground="#586881"/>
+      <ProgressBar Name="Progress" Height="4" Foreground="#255BE6" Visibility="Collapsed"/>
+    </StackPanel>
+    <Grid Name="Footer" Margin="28,12,28,24">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Button Name="Manage" Content="卸载组件" HorizontalAlignment="Left" Background="Transparent"
+              Padding="3,0" Visibility="Collapsed" Foreground="#535F76"/>
+      <StackPanel Name="Buttons" HorizontalAlignment="Right" Orientation="Horizontal">
+        <Button Name="Cancel" Content="取消" MinWidth="80" Margin="0,0,10,0"/>
+        <Button Name="Action" IsDefault="True" Content="立即安装" MinWidth="126" FontWeight="SemiBold" Foreground="White" Background="#255BE6"/>
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+  </ScrollViewer>
+</Window>

@@ -1,4 +1,4 @@
-"""Prepare and verify the CEP part of a Windows installer. Never install it."""
+"""Prepare and verify the Windows installer. Never install to the developer's profile."""
 import argparse
 import hashlib
 import io
@@ -54,7 +54,7 @@ def panel_source():
     host = manifest.find("ExecutionEnvironment/HostList/Host[@Name='ILST']")
     require(host is not None and host.get('Version'), 'Missing Illustrator host range')
     print('CEP', version, 'ILST', host.get('Version'), len(panel), 'files, source ZIP SHA-256', digest)
-    return version, panel
+    return version, panel, files['盒型工作台.html']
 
 
 def read_signed(raw, panel):
@@ -103,6 +103,7 @@ def adobe(work, *args):
     if args[0] == '-verify':
         require(b'Signature verified successfully' in result.stdout + result.stderr,
                 'ZXPSignCmd did not confirm the signature')
+    return (result.stdout + result.stderr).decode('utf8', 'replace')
 
 
 def sign_test(work, panel):
@@ -121,12 +122,14 @@ def main():
     mode.add_argument('--check', action='store_true', help='validate ZIP, CEP IDs and entry points only')
     mode.add_argument('--test-zxp', action='store_true', help='create a local test ZXP with a disposable key')
     mode.add_argument('--verify-zxp', type=Path, metavar='FILE', help='verify a ZXP against this build')
+    mode.add_argument('--windows-setup', type=Path, metavar='ZXP', help='build and test a Windows installer')
     args = parser.parse_args()
-    version, panel = panel_source()
+    version, panel, offline = panel_source()
     if args.check:
         return
-    if args.verify_zxp:
-        raw = args.verify_zxp.read_bytes()
+    existing = args.verify_zxp or args.windows_setup
+    if existing:
+        raw = existing.read_bytes()
         signed = read_signed(raw, panel)
     require(os.name == 'nt', 'ZXP verification requires the Windows Adobe tool')
     require(SIGNER.is_file() and hashlib.sha256(SIGNER.read_bytes()).hexdigest() == SIGNER_SHA256,
@@ -141,12 +144,30 @@ def main():
         adobe(work, '-verify', 'panel.zxp')
         stage(work / BUNDLE_ID, signed)
         adobe(work, '-verify', BUNDLE_ID)
+        if args.windows_setup:
+            from windows_setup import compile_setup
+            info = adobe(work, '-verify', 'panel.zxp', '-certInfo')
+            validity = re.search(r'Signing Certificate: Valid \(from [0-9-]+ until ([0-9]{4}-[0-9]{2}-[0-9]{2})\)', info)
+            require(validity, 'Could not verify certificate validity')
+            exe = compile_setup(work, signed, offline, version, validity.group(1), adobe)
     digest = hashlib.sha256(raw).hexdigest()
     print('Adobe verified ZXP and temporary directory, SHA-256', digest)
-    if args.test_zxp:
+    if args.test_zxp or args.windows_setup:
         destination = root / 'dist'
         require(destination.resolve() == destination, 'Output folder must not be a link')
         destination.mkdir(exist_ok=True)
+        if args.windows_setup:
+            output = destination / f'盒型工作台-{version}-Setup.exe'
+            require(output.resolve() == output, 'Unexpected installer path')
+            with tempfile.NamedTemporaryFile(dir=destination, delete=False) as stream:
+                temp = Path(stream.name)
+                stream.write(exe)
+            try:
+                os.replace(temp, output)
+            finally:
+                temp.unlink(missing_ok=True)
+            print(output.name, 'SHA-256', hashlib.sha256(exe).hexdigest())
+            return
         output = destination / f'Box31-{version}-test-{digest[:12]}.zxp'
         with output.open('xb') as stream:
             stream.write(raw)
