@@ -56,7 +56,7 @@ function plan(mode, counts) {
   }
   if (all || mode==='--panel') {
     jobs.push(['build','scripts/package.py']);
-    for (const name of ['library','browser','interaction','products','projects','appearance']) test(name,html);
+    for (const name of ['library','browser','interaction','products','projects','appearance','updates']) test(name,html);
   }
   if (all || mode==='--panel' || mode==='--package')
     jobs.push(['package','scripts/package.py','--check']);

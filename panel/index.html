@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.27</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.28</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="styles/controls.css">
 <link rel="stylesheet" href="styles/workspace.css">
@@ -160,7 +160,7 @@
     <div id="finishLayers" aria-label="工艺图层"></div>
     <div class="row finishActions" id="finishActions" hidden><button class="text" id="raiseFinish">上移</button><button class="text" id="lowerFinish">下移</button><button class="text" id="deleteFinish">删除本层</button><button class="text" id="plateSave" hidden>导出本层黑版</button></div>
   </section>
-  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.27</span></div>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.28</span></div>
  </aside>
  <div class="workspace">
  <div id="alert" hidden><div class="issueText"><strong id="heldCaption" hidden></strong><span id="alertMessage" role="alert"></span></div><button id="locateProblem" type="button" hidden></button></div>
@@ -268,6 +268,10 @@
  </div>
 </dialog>
 <dialog id="guide"><div class="row"><h2>操作说明</h2><button id="dismiss" data-icon="close" title="关闭"></button></div>
+ <section id="updateInfo" hidden>
+  <div class="row"><h3>版本更新</h3><button id="checkUpdate" class="text">检查更新</button></div>
+  <p id="updateMessage" role="status"></p>
+ </section>
  <h3>收藏与最近使用</h3><p>打开当前结构，点刀模旁的星标可收藏或取消收藏。按直插、反插或自动扣底搜索可直接选择对应方向。「最近使用」保留最近选用的 12 款。两份列表只在本机记录款式和开合选项。要复用尺寸与材质，请保存参数预设。</p>
  <h3>面板显示</h3><p>点放大镜旁的滑杆图标，选「按区显示」可一次只看结构、材质、图稿或工艺。选「连续滚动」可上下浏览全部设置。主题默认跟随 Illustrator 或系统，也可手动切换深色与浅色。显示偏好在本机记忆，不影响图稿和导出。</p>
  <h3>保存与继续工作</h3><p>点顶部撤销旁的文件夹，可保存或打开 .box31.json 项目。文件含图稿和工艺，AI 取图为静态图片。确认打开项目或恢复草稿会替换当前方案、清空撤销记录并结束 AI 关联。本机默认保留一份含图稿的自动草稿，重新打开工作台时请先恢复再编辑。可关闭自动保存或删除草稿。只想复用结构和材质时，保存为参数预设。</p>
@@ -336,6 +340,7 @@
 <script src="ui/finishes.js"></script>
 <script src="ui/commands.js"></script>
 <script src="ui/library.js"></script>
+<script src="ui/updates.js"></script>
 <script src="ui/sync.js"></script>
 <script src="ui/projects.js"></script>
 <script src="ui.js"></script>

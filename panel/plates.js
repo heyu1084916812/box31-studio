@@ -60,24 +60,18 @@
     }
     return {base:sheet.dims,mode:'展开材质'};
   }
-  B.installPlates = (sheets,rigs={}) => {
-    if (B.families.some(f=>f.plates)) throw Error('刀模已加载');
-    Object.assign(B.defaults,{sheetWidth:0,sheetHeight:0,plateL:0,plateW:0,plateH:0,keepRatio:1});
-    Object.assign(B.labels,{sheetWidth:'展开宽',sheetHeight:'展开高',plateL:'前面宽',plateW:'侧面宽',plateH:'盒身高',keepRatio:'尺寸联动'});
-    B.options.keepRatio=['分别调整宽高','保持原图比例'];
+  B.installPlates = (sheets,rigs={},refresh=false) => {
+    const old = B.families.filter(f=>f.plates);
+    if (old.length && !refresh) throw Error('刀模已加载');
+    const start = B.families.length - old.length;
     const groups=new Map();
     for (const sheet of sheets) {
       const name=sheet.group;
       if (!groups.has(name)) {
-        const t=B.families.length,key='plateStyle'+t;
+        const t=start+groups.size,key='plateStyle'+t;
         const gauge=name==='软包装袋'||name==='胶片盒'?'filmGauge':name==='微坑盒'?'zzhd1':
           name==='精装盒'||name.startsWith('礼盒')?'kitGauge':'zzhd2';
         const family={name,key,t,gauge,plates:true,styles:[]};
-        B.families.push(family);
-        B.styleKeys.push(key);
-        B.options.slian.push(name);
-        B.options[key]=[];
-        B.defaults[key]=0;
         groups.set(name,family);
       }
       const {key,t,styles}=groups.get(name), j=styles.length, spec=profile(sheet);
@@ -91,9 +85,22 @@
       const fields=spec.xs?['plateL','plateW','plateH']:spec.bag!==undefined?['plateL','plateH']:['sheetWidth','sheetHeight'];
       const style={id:t+'-'+j,t,j,label:sheet.title,sheet,spec,fields};
       styles.push(style);
-      B.options[key].push(sheet.title);
     }
-    return [...groups.values()];
+    // Build first. A live refresh may append styles but must not reassign a saved index.
+    const next = [...groups.values()];
+    if (old.some((f,i)=>f.name!==next[i]?.name ||
+        f.styles.some((s,j)=>s.label!==next[i].styles[j]?.label))) throw Error('刀模顺序变化，需重开工作台');
+    Object.assign(B.defaults,{sheetWidth:0,sheetHeight:0,plateL:0,plateW:0,plateH:0,keepRatio:1});
+    Object.assign(B.labels,{sheetWidth:'展开宽',sheetHeight:'展开高',plateL:'前面宽',plateW:'侧面宽',plateH:'盒身高',keepRatio:'尺寸联动'});
+    B.options.keepRatio=['分别调整宽高','保持原图比例'];
+    B.families.splice(start,old.length,...next);
+    B.options.slian.splice(start,old.length,...next.map(f=>f.name));
+    for (const {key,styles} of next) {
+      if (!B.styleKeys.includes(key)) B.styleKeys.push(key);
+      B.options[key]=styles.map(s=>s.label);
+      B.defaults[key]=0;
+    }
+    return next;
   };
   B.resetPlate=(p,style)=>{
     style.fields.forEach((key,i)=>{p[key]=style.spec.base[i];});

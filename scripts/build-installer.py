@@ -123,7 +123,10 @@ def main():
     mode.add_argument('--test-zxp', action='store_true', help='create a local test ZXP with a disposable key')
     mode.add_argument('--verify-zxp', type=Path, metavar='FILE', help='verify a ZXP against this build')
     mode.add_argument('--windows-setup', type=Path, metavar='ZXP', help='build and test a Windows installer')
+    parser.add_argument('--release-notes', help='also sign local update assets, without publishing')
     args = parser.parse_args()
+    if args.release_notes is not None:
+        require(args.windows_setup and 0 < len(args.release_notes.strip()) <= 280, 'Use 1-280 characters with --windows-setup')
     version, panel, offline = panel_source()
     if args.check:
         return
@@ -149,7 +152,7 @@ def main():
             info = adobe(work, '-verify', 'panel.zxp', '-certInfo')
             validity = re.search(r'Signing Certificate: Valid \(from [0-9-]+ until ([0-9]{4}-[0-9]{2}-[0-9]{2})\)', info)
             require(validity, 'Could not verify certificate validity')
-            exe = compile_setup(work, signed, offline, version, validity.group(1), adobe)
+            exe, assets = compile_setup(work, signed, offline, version, validity.group(1), adobe, args.release_notes)
     digest = hashlib.sha256(raw).hexdigest()
     print('Adobe verified ZXP and temporary directory, SHA-256', digest)
     if args.test_zxp or args.windows_setup:
@@ -167,6 +170,21 @@ def main():
             finally:
                 temp.unlink(missing_ok=True)
             print(output.name, 'SHA-256', hashlib.sha256(exe).hexdigest())
+            if assets:
+                release = destination / ('v' + version)
+                require(release.resolve() == release, 'Unexpected release path')
+                release.mkdir(exist_ok=True)
+                for name, data in assets.items():
+                    path = release / name
+                    require(path.resolve() == path, 'Unexpected asset path')
+                    with tempfile.NamedTemporaryFile(dir=release, delete=False) as stream:
+                        temp = Path(stream.name)
+                        stream.write(data)
+                    try:
+                        os.replace(temp, path)
+                    finally:
+                        temp.unlink(missing_ok=True)
+                    print('Local only:', path.name, 'SHA-256', hashlib.sha256(data).hexdigest())
             return
         output = destination / f'Box31-{version}-test-{digest[:12]}.zxp'
         with output.open('xb') as stream:

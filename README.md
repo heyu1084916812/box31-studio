@@ -1,10 +1,11 @@
-# 盒型工作台 1.20.27
+# 盒型工作台 1.20.28
 
 Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和折叠预览。操作、旧刀模兼容与打样注意事项见 [使用说明](使用说明.md)。项目不包含客户图稿、原始 JSX、完整逆向分析、运行工具或打包产物。
 
 ## 快速开始
 
-- **Windows 安装测试版**　保存工作并退出 Illustrator，双击 `盒型工作台-1.20.27-Setup.exe`，点「立即安装」。已有旧版时点「备份并安装」。重新打开 Illustrator，从「窗口 → 扩展功能」进入「盒型工作台」。再次运行同一 EXE 可修复或卸载它管理的组件。
+- **自动更新**　从 1.20.28 开始，安装时可选择自动检查 GitHub。面板「操作说明」可查看更新状态。更新源仍待发布，当前安装包可离线使用。旧版需先用这次的安装包升级一次。
+- **Windows 安装测试版**　保存工作并退出 Illustrator，双击 `盒型工作台-1.20.28-Setup.exe`，点「立即安装」。已有旧版时点「备份并安装」。重新打开 Illustrator，从「窗口 → 扩展功能」进入「盒型工作台」。再次运行同一 EXE 可修复或卸载它管理的组件。
 - 只想用浏览器时可在安装器里单选「独立版」，或直接打开原 ZIP 中的 `盒型工作台.html`。旧 ZIP 的 CMD 仅用于原来的手动安装方式，不要用它覆盖安装器管理的面板。
 - 开发时直接打开 `panel/index.html`。在根目录运行 `python scripts/package.py` 生成单文件 HTML 和 ZIP。构建使用 Python 3.10 及以上版本的标准库。
 - EXE 仅供 Windows x64 本机测试，未做 Windows 代码签名。扩展使用有期限的测试签名。开发命令、适用范围和待验项见[安装包说明](docs/plans/installer.md)。
@@ -18,7 +19,7 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 | --- | --- |
 | `node scripts/check.cjs --docs` | 仅检查文档链接、阅读预算、待办与归档编号 |
 | `node scripts/check.cjs --geometry` | 检查刀模、折叠、接触、材质、输出及工艺层 |
-| `node scripts/check.cjs --panel` | 重新打包，运行六组独立版测试，再核对 HTML 和 ZIP |
+| `node scripts/check.cjs --panel` | 重新打包，运行七组独立版测试，再核对 HTML 和 ZIP |
 | `node scripts/check.cjs --package` | 只读核对 HTML、ZIP、CEP 标识与入口，不签名、不安装 |
 | `node scripts/check.cjs --full` | 完整自动化验收，缺少扩展数据或覆盖数量不足时失败 |
 

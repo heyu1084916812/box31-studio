@@ -25,5 +25,6 @@
   app.history.buttons();
   app.viewport.setMode(app.viewport.narrow ? 'flat' : 'both');
   app.render.refresh();
+  ui.updates(app);
   requestAnimationFrame(app.projects.baseline);
 })(window.Box31.ui);

@@ -100,6 +100,8 @@
             <TextBlock Name="OfflineNote" Margin="0,4,0,0" Foreground="#51617C" FontSize="13" TextWrapping="Wrap"/>
           </StackPanel>
         </CheckBox>
+        <CheckBox Name="AutoUpdate" Style="{x:Null}" Margin="2,16,0,0" Foreground="#354D73"
+                  VerticalContentAlignment="Center" FontSize="13" Content="自动检查并安装更新（GitHub）"/>
       </StackPanel>
       <TextBlock Name="Summary" TextWrapping="Wrap" LineHeight="26" Visibility="Collapsed" FontSize="15"/>
       <TextBlock Name="Hint" Margin="0,14,0,0" MinHeight="36" TextWrapping="Wrap" LineHeight="19" FontSize="13" Foreground="#586881"/>

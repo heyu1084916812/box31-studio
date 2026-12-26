@@ -63,7 +63,7 @@ window.Box31.ui.library = function (app) {
     '8-13':'蝴蝶结 丝带 615310 615301 615302 615304',
     '8-14':'精装平口天地盖','8-16':'带窗甜品盒',
   };
-  let references = [], plateFamilies, reference, index, records;
+  let references = [], plateFamilies, reference, index, records, plateSection, pending;
   let view = 'all', clearing = false;
   const templates = $('templates'), query = $('query'), category = $('category');
   const views = $('libraryViews').querySelectorAll('[data-view]');
@@ -89,9 +89,15 @@ window.Box31.ui.library = function (app) {
       }
     }
     plateFamilies = B.installPlates(references, rigs);
+    renderGroups();
+  }
+  function renderGroups() {
+    plateSection?.remove();
+    refCategories.replaceChildren();
+    plateStyles.clear();
     $('toggleRefs').hidden = !plateFamilies.length;
     if (!plateFamilies.length) return;
-    const section = document.createElement('optgroup');
+    const section = plateSection = document.createElement('optgroup');
     section.label = '扩展刀模 · ' + references.length;
     for (const family of plateFamilies) {
       const label = family.name + ' · ' + family.styles.length;
@@ -100,6 +106,23 @@ window.Box31.ui.library = function (app) {
       for (const style of family.styles) plateStyles.set(style.sheet, style);
     }
     $('category').append(section);
+  }
+  function refreshCatalog() {
+    if (!pending || B.currentStyle(session.params)?.sheet) return;
+    const load = pending;
+    pending = null;
+    try {
+      const {refs,rigs} = load();
+      if (!Array.isArray(refs) || !refs.length || !rigs || typeof rigs !== 'object') return;
+      const next = refs.map(B.referenceSheet);
+      plateFamilies = B.installPlates(next,rigs,true);
+      references = next;
+      index = undefined;
+      renderGroups();
+      notice('扩展刀模已刷新。');
+    } catch {
+      notice('已保留当前刀模库，新版将在更新完成后加载。');
+    }
   }
   function choose(style, next) {
     const id = index.key(style,next);
@@ -386,6 +409,7 @@ window.Box31.ui.library = function (app) {
   query.oninput = showTemplates;
   $('library').onclick = () => {
     loadExtensions();
+    refreshCatalog();
     index ||= B.libraryIndex(B.families.flatMap(f => f.styles));
     records ||= B.libraryLists();
     category.value = session.params.slian;
@@ -403,5 +427,6 @@ window.Box31.ui.library = function (app) {
   return {
     thumbnail,
     loadExtensions,
+    queueCatalog(load) { pending = load; },
   };
 };

@@ -43,6 +43,7 @@ namespace Box31Setup
             }
             panel = Find<CheckBox>("PanelChoice");
             offline = Find<CheckBox>("OfflineChoice");
+            Find<CheckBox>("AutoUpdate").IsChecked = install.Automatic;
             action = Find<Button>("Action");
             manage = Find<Button>("Manage");
             cancel = Find<Button>("Cancel");
@@ -55,7 +56,7 @@ namespace Box31Setup
             cancel.Click += delegate {
                 if (done && HTML && !removing)
                 {
-                    try { Process.Start(new ProcessStartInfo(install.HtmlPath) { UseShellExecute = true }); }
+                    try { Process.Start(new ProcessStartInfo(install.Agent, "--open") { UseShellExecute = false }); }
                     catch (Exception e) { Notice(e.Message, true); }
                 }
                 else if (removing && !done) Options(false);
@@ -76,6 +77,7 @@ namespace Box31Setup
         public void Options(bool remove)
         {
             removing = remove;
+            Find<CheckBox>("AutoUpdate").Visibility = remove ? Visibility.Collapsed : Visibility.Visible;
             bool hasAI = install.Managed(true), hasHTML = install.Managed(false);
             panel.IsEnabled = !remove || hasAI;
             offline.IsEnabled = !remove || hasHTML;
@@ -132,7 +134,8 @@ namespace Box31Setup
             Notice(removing ? "正在备份并移除所选组件…" : "正在安装并核对文件…", false);
             try
             {
-                await Task.Run(() => install.Apply(ai, html, removing));
+                bool? auto = removing ? null : Find<CheckBox>("AutoUpdate").IsChecked;
+                await Task.Run(() => install.Apply(ai, html, removing, auto));
                 Finish();
             }
             catch (Exception error)
@@ -187,10 +190,13 @@ namespace Box31Setup
         [STAThread]
         public static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--check-feed") return Updates.Probe();
+            if (args.Length == 1 && (args[0] == "--panel" || args[0] == "--open"))
+                return Updates.Launch(args[0] == "--open");
             bool check = args.Length == 1 && args[0] == "--check";
             if (!check && args.Length > 0) return 2;
             bool first;
-            using (var mutex = new Mutex(true, @"Local\Box31Setup.local.box31.studio", out first))
+            using (var mutex = new Mutex(true, Updates.SetupMutex, out first))
             {
                 if (!first)
                 {
@@ -199,13 +205,7 @@ namespace Box31Setup
                 }
                 try
                 {
-                    var folders = new[] { "CommonProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)" }
-                        .Select(Environment.GetEnvironmentVariable).Where(p => !String.IsNullOrEmpty(p))
-                        .Select(p => Path.Combine(p, @"Adobe\CEP\extensions")).ToArray();
-                    var install = new Deployment(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                        Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.DoNotVerify), folders,
-                        () => Process.GetProcessesByName("Illustrator").Length > 0);
+                    var install = Deployment.Current();
                     var app = new Application();
                     var wizard = new Wizard(install, DetectIllustrator());
                     if (check)

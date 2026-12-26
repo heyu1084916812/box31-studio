@@ -10,7 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Box31Setup;
 
-class Test
+partial class Test
 {
     static void Check(bool ok, string message)
     {
@@ -107,7 +107,8 @@ class Test
         Submit(only);
         Check(File.Exists(html) && File.Exists(link) && !Directory.Exists(panel), "offline components");
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
-        Check(shell.CreateShortcut(link).TargetPath == html, "shortcut target");
+        Check(shell.CreateShortcut(link).TargetPath == install.Agent && shell.CreateShortcut(link).Arguments == "--open"
+            && File.Exists(install.Agent), "shortcut target");
         busy = false;
         Submit(w);
         Check(install.Installed(true) == install.Version && File.Exists(Path.Combine(panel, "META-INF/signatures.xml")), "signed panel");
@@ -160,7 +161,8 @@ class Test
         Check(File.ReadAllText(index) == "original panel" && File.ReadAllText(html) == "original offline", "rollback");
         install.Apply(true, true, false);
         install.Apply(true, true, true);
-        Check(!Directory.Exists(panel) && !Directory.Exists(install.OfflineDir), "clean removal");
+        Check(!Directory.Exists(panel) && !Directory.Exists(install.OfflineDir) && !File.Exists(install.Agent), "clean removal");
+        if (File.Exists("Box31.update")) TestUpdates();
         Console.WriteLine("Windows setup: UI, offline shortcut, panel, repair, backup, migration, conflicts, rollback and uninstall OK");
     }
 

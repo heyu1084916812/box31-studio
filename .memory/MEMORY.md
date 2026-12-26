@@ -15,4 +15,5 @@
 | 候选版本 | CEP 面板打开期间仍可运行旧代码。安装后分开核对压缩包、扩展目录和面板底部版本。先保存当前方案再重开面板。 | [实机验收](../docs/plans/acceptance.md) |
 | 安装试签 | 只从已校验的 ZIP 取面板文件，避免把用户稿件一起签入。Adobe 工具能验证 ZXP 和临时展开目录。启用 CEP 调试的机器无法证明默认环境可加载。 | `package-check.py`、`installer-environment.ps1`、[试签命令](../docs/plans/installer.md) |
 | 安装验收 | 签名覆盖扩展目录，安装清单、备份和独立版另存。为检查漏装和写入时的变化，先向临时用户目录安装，再对实际落盘目录验签。 | `windows-setup.cs`、[安装包验收](../docs/plans/installer.md) |
+| 自动更新 | 文件摘要只能检出内容变化。先用安装器内的发布公钥验签清单，缓存恢复时重复验签与摘要检查。模拟下载通过后，另用成品 `--check-feed` 核对实际 GitHub 响应。 | `windows-updates.cs`、`updates.cjs` |
 | 实机坐标 | Illustrator 把新路径放到图层最前。回读时倒序取路径，按画板左上角、左右及顶部留白还原毫米坐标。锚点相同的曲线仍要对照左右手柄。 | `illustrator.ps1`、`host-smoke.jsx` |

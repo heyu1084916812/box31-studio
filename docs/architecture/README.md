@@ -10,6 +10,7 @@
 | `ui/appearance.js`、`ui/sidebar.js` | 保存显示偏好，管理分区切换、搜索、定位与返回。 |
 | `library-records.js`、`ui/library.js` | 首次打开选型窗口时建立款式索引。收藏和最近使用各存一份本机标识列表，搜索、预览和选型共用同一组结构选项。 |
 | `ui/sync.js`、`bridge.js`、`host/box.jsx` | 分别处理文档关联与更新排队、CEP 通信、Illustrator 文档操作。 |
+| `ui/updates.js` | 在 Windows CEP 检查本机安装器的更新程序和状态，通知结构库下次打开时加载兼容的扩展数据。独立 HTML 不发起联网请求。 |
 | `catalog.js`、`dielines/` | 注册结构、校验尺寸和分派刀线计算。瓦楞箱、软袋、杯瓶与封套共用路径工具。原版计算仍由 `engine.js` 处理。 |
 | `fold.js`、`folding/` | 分派折片与阶段。铰链、插锁回弹与各类盒袋的动作独立维护。 |
 | `renderer/`、`perspective.js` | 遮挡排序、相机、地面、阴影、网格与两种渲染后端。 |

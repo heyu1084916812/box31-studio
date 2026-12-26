@@ -35,8 +35,11 @@ node tests/interaction.cjs 盒型工作台.html
 node tests/products.cjs 盒型工作台.html
 node tests/projects.cjs 盒型工作台.html
 node tests/appearance.cjs 盒型工作台.html
+node tests/updates.cjs 盒型工作台.html
 python scripts/package.py --check
 ```
+
+`updates.cjs` 在模拟 CEP 核对离线提示、焦点、检查中禁用、纯文本说明和结构库刷新。Windows 带签名更新包的构建另跑 `windows-setup.cs` 和 `windows-updates.cs`，只使用临时用户路径和模拟 GitHub 响应，见[安装包验收](../plans/installer.md)。
 
 `motion.cjs` 核对原底模 SVG 指纹、叠放次序和投影比例；`contact.cjs` 按刀线和孔位检查折片交线；`catalog.cjs` 检查新结构的刀线、材料归属、合拢尺寸、SVG 与模拟 AI 图层；`materials.cjs` 遍历结构和适配材质组合，检查自动选档、手动覆盖与几何变化；`browser.cjs` 检查统一选型、撤销、双片贴图和导出；`interaction.cjs` 对照硬件和软件透视的材质像素、遮挡、斜视贴图采样和模拟 CEP 关联。`tests/results/` 收集测试报告与分镜。实机脚本的调用条件见[验收方案](../plans/acceptance.md)。提交规范见 [AGENTS.md](../../AGENTS.md)。
 
