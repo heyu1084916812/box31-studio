@@ -5,6 +5,7 @@ window.Box31.ui.icons = function (app) {
     folder: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
     back: 'M10 5 3 12l7 7M3 12h18',
     search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15 15l6 6',
+    sliders: 'M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
     undo: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12',
     redo: 'm15 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12',
     import: 'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',

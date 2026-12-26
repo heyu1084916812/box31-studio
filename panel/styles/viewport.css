@@ -6,7 +6,7 @@ body.focus3d[data-mode='fold'] .workspace {
   flex: 1;
 }
 body.focus3d[data-mode='fold'] #full {
-  background: #dce8ff;
+  background: var(--selected);
   color: var(--blue);
 }
 .subnote {
@@ -29,10 +29,10 @@ body.focus3d[data-mode='fold'] #full {
   height: 15px;
 }
 #syncState[data-live='true'] {
-  color: #146748;
+  color: var(--success);
 }
 .fields label:focus-within {
-  color: #294cf0;
+  color: var(--blue);
 }
 .inspect {
   position: absolute;
@@ -46,10 +46,10 @@ body.focus3d[data-mode='fold'] #full {
   white-space: nowrap;
   pointer-events: none;
   padding: 4px 10px;
-  border: 1px solid #c9d5fd;
+  border: 1px solid var(--hover-edge);
   border-radius: 5px;
-  color: #2443bd;
-  background: #f0f4ffed;
+  color: var(--blue);
+  background: var(--selected);
   font-weight: 600;
   font-size: 12px;
 }
@@ -102,12 +102,12 @@ body.focus3d[data-mode='fold'] #full {
   min-height: 34px;
   font-size: 12px;
   padding: 0 9px;
-  color: #2459dc;
-  background: #edf3ff;
+  color: var(--blue);
+  background: var(--selected);
   border-color: transparent;
 }
 #seeLock:hover {
-  background: #dfeaff;
+  background: var(--selected);
 }
 
 /* Keep orbit controls usable in the narrow Illustrator dock. */

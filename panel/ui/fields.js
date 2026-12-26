@@ -147,6 +147,7 @@ window.Box31.ui.fields = function (app) {
       el = document.createElement(values ? 'select' : 'input');
     el.id = 'opt-' + key;
     if (values) {
+      lab.classList.add('choice');
       values.forEach((name, i) =>
         el.add(new Option(name === '锁扣吊孔-无' ? '常规（无锁扣、吊孔）' : name, i)),
       );

@@ -3,11 +3,15 @@
   const { pi, add, dot, sub } = B.folding;
   function floorGrid(c, m, W, H, f) {
     const { worldCam: cam, worldDown: down, worldRight: right, distance, s, cx, cy, px, py, radius } = f;
+    // Only the connected preview draws a grid. Keep the paper and exported
+    // image independent of the surrounding panel's appearance.
+    const dark = c.canvas.ownerDocument?.documentElement.dataset.theme === 'dark';
+    const sky = dark ? '#282c32' : '#fafbfd';
     const y = f.ground;
     const spacing = Math.pow(2, Math.round(Math.log2(radius / 115))) * 20;
     const fade = c.createLinearGradient(0, 0, 0, H);
-    fade.addColorStop(0, '#fafbfd');
-    fade.addColorStop(1, '#eef2f7');
+    fade.addColorStop(0, sky);
+    fade.addColorStop(1, dark ? '#32373e' : '#eef2f7');
     c.fillStyle = fade;
     c.fillRect(0, 0, W, H);
     const horizon = cy - py + (f.focal * cam[1]) / (down[1] || 1e-7);
@@ -39,18 +43,18 @@
         line(project(d, -span), project(d, span));
       }
       c.lineWidth = major ? 1 : 0.68;
-      c.strokeStyle = major ? '#b5c4d8' : '#d3dce9';
+      c.strokeStyle = dark ? (major ? '#525c68' : '#404851') : (major ? '#b5c4d8' : '#d3dce9');
       c.stroke();
     }
     if (Math.abs(horizon) < 4 * H) {
       const side = Math.sign(plane);
       const fog = c.createLinearGradient(0, horizon, 0, horizon + side * H * 0.82);
-      fog.addColorStop(0, '#fafbfd');
-      fog.addColorStop(0.24, '#fafbfd');
-      fog.addColorStop(1, 'rgba(250,251,253,0)');
+      fog.addColorStop(0, sky);
+      fog.addColorStop(0.24, sky);
+      fog.addColorStop(1, sky+'00');
       c.fillStyle = fog;
       c.fillRect(0, 0, W, H);
-      c.fillStyle = '#dbe2ee';
+      c.fillStyle = dark ? '#444b55' : '#dbe2ee';
       c.fillRect(0, horizon, W, 1);
     }
   }
@@ -99,7 +103,7 @@
     if(W<160||H<135)return;
     c.save();
     c.translate(W-48,49);
-    c.fillStyle='rgba(255,255,255,.84)';
+    c.fillStyle=c.canvas.ownerDocument?.documentElement.dataset.theme==='dark' ? '#21252bda' : 'rgba(255,255,255,.84)';
     c.beginPath();c.arc(0,0,40,0,2*pi);c.fill();
     const axes=[[1,0,0],[0,-1,0],[0,0,1]].map((v,i)=>({
       x:dot(v,f.worldRight)*28,y:dot(v,f.worldDown)*28,z:dot(v,f.worldCam),

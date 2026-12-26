@@ -9,8 +9,8 @@ dialog {
 }
 #outputRisk { width:min(360px,94vw); padding:18px; }
 #outputRisk p { margin-top:8px; }
-#riskMessage { color:#833809; white-space:pre-line; }
-#projects { color:#394d68; gap:5px; }
+#riskMessage { color:var(--warning); white-space:pre-line; }
+#projects { color:var(--sub); gap:5px; }
 #projectDialog {
   width:min(398px,94vw); max-width:94vw; max-height:94vh;
   padding:18px 21px; overflow:auto;
@@ -28,16 +28,16 @@ dialog {
 #projectDialog .btn { min-width:0; padding:0 6px; }
 #draftActions, #presetForm { margin-top:8px; gap:8px; }
 #restoreDraft { color:var(--blue); padding-left:0; }
-#presetName { flex:1; min-width:0; border:1px solid #c8d0df; border-radius:6px; padding:7px 9px; }
-#presetList .row { border-top:1px solid #edf0f5; padding:6px 0; }
+#presetName { flex:1; min-width:0; border:1px solid var(--edge); border-radius:6px; padding:7px 9px; }
+#presetList .row { border-top:1px solid var(--line); padding:6px 0; }
 #presetList { margin-top:10px; }
 #presetList:empty, #projectStatus:empty { display:none; }
 #presetList .applyPreset {
   flex:1; min-width:0; align-items:flex-start; flex-direction:column;
   padding:4px; gap:1px; text-align:left; white-space:normal; overflow-wrap:anywhere;
 }
-#projectDialog #projectStatus { margin-top:10px; color:#166b50; }
-#projectDialog #projectStatus.error { color:#aa3324; }
+#projectDialog #projectStatus { margin-top:10px; color:var(--success); }
+#projectDialog #projectStatus.error { color:var(--danger); }
 @media(max-width:1100px) { #projects span {display:none;} }
 @media(max-width:370px) {
   #projectDialog { padding:12px 14px; }
@@ -51,12 +51,12 @@ dialog {
   padding: 8px 10px;
   gap: 12px;
   text-align: left;
-  border: 1px solid #d7dce4;
+  border: 1px solid var(--edge);
   white-space: normal;
 }
 #library:hover {
-  border-color: #94aada;
-  background: #f7faff;
+  border-color: var(--hover-edge);
+  background: var(--hover);
 }
 #library i {
   margin-left: auto;
@@ -197,7 +197,7 @@ dialog {
   background: var(--quiet);
 }
 #refCategories option:checked, #category option:checked {
-  background: linear-gradient(#e5edff, #e5edff);
+  background: linear-gradient(var(--selected), var(--selected));
   color: var(--blue);
   -webkit-text-fill-color: var(--blue);
 }
@@ -217,7 +217,7 @@ dialog {
 #query {
   flex-shrink: 0;
   margin: 13px 0;
-  border: 1px solid #d7dce4;
+  border: 1px solid var(--edge);
   border-radius: 6px;
   padding: 0 10px;
   min-width: 0;
@@ -254,7 +254,7 @@ dialog {
   outline-offset: -2px;
 }
 #templates button:hover {
-  background: #f1f6ff;
+  background: var(--hover);
   color: var(--blue);
 }
 #templates button[aria-pressed='true'] {
@@ -301,5 +301,5 @@ dialog h2 {
 }
 p {
   line-height: 1.75;
-  color: #525f74;
+  color: var(--sub);
 }

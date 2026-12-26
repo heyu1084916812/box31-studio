@@ -3,7 +3,7 @@ aside {
   overflow-anchor: none;
   --shortcut-clearance:50px;
   scroll-padding-block:var(--shortcut-clearance) 12px;
-  background: #f1f3f7;
+  background: var(--quiet);
 }
 #sectionLinks {
   display: flex;
@@ -11,7 +11,7 @@ aside {
   top: 0;
   z-index: 4;
   flex: none;
-  background: white;
+  background: var(--panel);
   padding: 0 10px;
   border-bottom: 1px solid var(--line);
 }
@@ -20,7 +20,7 @@ aside {
   scroll-margin-top:calc(-1 * var(--shortcut-clearance));
   height: 41px;
   border-radius: 0;
-  color: #606c80;
+  color: var(--sub);
   font-weight: 500;
   font-size: 13px;
 }
@@ -48,24 +48,24 @@ aside {
   box-shadow: inset 0 -2px var(--blue);
   font-weight: 650;
 }
-aside section, aside .support { flex: none; background: white; border: 0; }
+aside section, aside .support { flex: none; background: var(--panel); border: 0; }
 aside section { padding-block: 14px 16px; }
 #sizes { padding-block: 0; }
 #guides .row { font-size: 13px; }
 #bleedNote { margin:0 0 12px; }
 #guides:not([open]) + #bleedNote:not(.warning) { display:none; }
-#bleedNote.warning { color:#b13232; }
+#bleedNote.warning { color:var(--danger); }
 #materials, #artwork, #finishing { margin-top: 6px; }
 aside .fields { margin-top: 9px; gap: 9px; }
 aside .fields label { gap: 4px; }
-aside select, aside input[type=number], aside #words { border-color: #e0e5ed; background-color: #f8f9fc; }
-aside select:hover, aside input[type=number]:hover { border-color: #a6b5cf; }
-aside select:focus, aside input[type=number]:focus { background-color: #fff; border-color: var(--blue); }
+aside select, aside input[type=number], aside #words { border-color: var(--edge); background-color: var(--field); }
+aside select:hover, aside input[type=number]:hover { border-color: var(--hover-edge); }
+aside select:focus, aside input[type=number]:focus { background-color: var(--panel); border-color: var(--blue); }
 #opening:not(:empty) ~ #customOpening { padding-top: 10px; }
 #opening:empty { display:none; }
 #openingStatus { margin-bottom:0; }
 #readOpening { flex: 1; }
-#lighting { margin-top: 14px; padding-top: 11px; border-top: 1px solid #edf0f5; }
+#lighting { margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--line); }
 #lighting .studioLight { margin-top: 5px; }
 .studioLight output { color: var(--ink); }
 aside .support { margin-top: auto; }
@@ -93,7 +93,7 @@ aside .support { margin-top: auto; }
 #finishLayers {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:8px 0}
 #finishLayers:empty {display:none}
 .finishLayer {display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;padding:0 7px}
-.finishLayer.current {background:#f1f5ff;border-color:#829ff1}
+.finishLayer.current {background:var(--selected);border-color:var(--hover-edge)}
 .finishLayer button {font-size:12px;padding:8px 0}
 .finishLayer button:first-child {display:flex;align-items:center;gap:7px;overflow:hidden;flex:1;min-width:0}
 .finishLayer button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -101,14 +101,14 @@ aside .support { margin-top: auto; }
 .finishLayer.muted button:first-child {opacity:.55}
 .finishActions,.knockouts {margin:9px 0 12px;gap:4px;flex-wrap:wrap}
 .finishActions button {font-size:12px}
-#deleteFinish {color:#b84236}
-#eraseFinish[aria-pressed=true] {background:var(--blue);color:white}
+#deleteFinish {color:var(--danger)}
+#eraseFinish[aria-pressed=true] {background:var(--action);color:white}
 
 .inkReadout { display:flex; align-items:center; gap:10px; margin-top:10px; font:12px monospace; }
 #inkHex { width:84px; font:12px monospace; text-transform:uppercase; }
-#inkResult { color:#2156c9; font-variant-numeric:tabular-nums; }
-#loupe { position:absolute; z-index:4; pointer-events:none; padding:4px; background:white;
-  border:1px solid #c4d0e4; border-radius:9px; box-shadow:0 4px 16px #10274e26; text-align:center; }
+#inkResult { color:var(--blue); font-variant-numeric:tabular-nums; }
+#loupe { position:absolute; z-index:4; pointer-events:none; padding:4px; background:var(--panel);
+  border:1px solid var(--edge); border-radius:9px; box-shadow:0 4px 16px #10274e26; text-align:center; }
 #loupe canvas { position:static; width:99px; height:99px; display:block; border-radius:5px; }
 #loupe span { display:block; padding:4px 0 1px; font:12px monospace; }
 #linkDie { margin:0; gap:5px; color:var(--sub); }
@@ -137,7 +137,7 @@ aside .support { margin-top: auto; }
 }
 #boxToolName {font:inherit;}
 .boxTools button span {font:bold 14px/1 Arial;margin-right:3px;}
-#pickBox[aria-pressed=true] {background:var(--blue);border-color:var(--blue);color:white;}
+#pickBox[aria-pressed=true] {background:var(--action);border-color:var(--action);color:white;}
 #eraseFinish[aria-pressed=true] {background:#ba4236;border-color:#ba4236;}
 #eraseFinish:not([aria-pressed=true]) span {color:#ba4236;}
 .selectionStatus {display:flex;align-items:center;gap:12px;font-size:12px;margin-top:8px;}
@@ -150,24 +150,48 @@ aside .support { margin-top: auto; }
 #finishLayers:not(:empty) {margin-top:14px;padding-top:12px;border-top:1px solid var(--line);}
 #objectsControls {margin-top:8px;}
 
-#die { padding-bottom:12px; }
+#die { padding-bottom:10px; }
 #die .subnote { margin-top:4px; }
 #sizes .fields { margin-top:8px; }
-#dims input[type=number] {
-  background-color:white;
-  border-color:#cdd5e0;
-  font-size:17px;
-  font-weight:600;
-  height:37px;
-  padding-inline:7px;
+#sizes #dims {
+  gap:0;
+  margin-top:5px;
+  border-radius:7px;
+  border:1px solid var(--edge);
+  background:var(--field);
 }
-#dims input[type=number].plateDimension { font-size:14px; }
+#dims label {
+  position:relative;
+  justify-content:space-between;
+  gap:0;
+  padding:6px 0 3px;
+  cursor:text;
+  text-indent:10px;
+}
+#dims label + label::before {
+  content:'';
+  position:absolute;
+  inset:10px auto 10px 0;
+  border-left:1px solid var(--edge);
+}
+#dims label:focus-within { background:var(--selected); border-radius:6px; }
+#dims input[type=number] {
+  background-color:transparent;
+  border-color:transparent;
+  font-size:19px;
+  font-weight:600;
+  height:30px;
+  padding-inline:9px 2px;
+  text-indent:0;
+  font-variant-numeric:tabular-nums;
+}
+#dims input[type=number].plateDimension, #dims #opt-bandH { font-size:14px; padding-left:5px; }
 #dims input[type=number]::-webkit-inner-spin-button { appearance:none; }
 /* Keep the label above a field visible when tabbing backwards. */
 #sizes .fields input, #sizes .fields select { scroll-margin-top:20px; }
 #sizes input[type=number]:focus { border-color:var(--blue); }
-aside input[type=number].invalid, #sizes input[type=number][aria-invalid=true] { border-color:#bf3838; }
-#sizes input[aria-invalid=true]:focus-visible { outline-color:#bf3838; }
+aside input[type=number].invalid, #sizes input[type=number][aria-invalid=true] { border-color:var(--danger); }
+#sizes input[aria-invalid=true]:focus-visible { outline-color:var(--danger); }
 #sizes #gaugeField label, #sizes #structure label, #opening .inlineChoice {
   flex-direction:row;
   align-items:center;
@@ -175,11 +199,11 @@ aside input[type=number].invalid, #sizes input[type=number][aria-invalid=true] {
   color:var(--ink);
   font-size:13px;
 }
-#gaugeField input[type=number] { width:calc(33.333% - 5px); }
+#gaugeField input[type=number] { width:40%; text-align:right; }
 #structure label select, #opening .inlineChoice select { width:calc(66.667% - 2px); }
 #stockControls > div { display:grid; gap:4px; color:var(--sub); font-size:12px; }
 #editGauge {
-  border-color:#e0e5ed;
+  border-color:var(--edge);
   color:var(--blue);
   font-size:14px;
   min-height:34px;
@@ -188,6 +212,8 @@ aside input[type=number].invalid, #sizes input[type=number][aria-invalid=true] {
 }
 #editGauge::after { content:''; width:6px; height:6px; border:solid currentColor; border-width:1px 1px 0 0; transform:rotate(-45deg); }
 aside details { margin:0; border-top:1px solid var(--line); }
+aside details[open] > summary { font-weight:600; }
+aside details[open] > summary i { color:var(--blue); }
 #lightDetails { margin-top:12px; }
 #materials { padding-bottom:4px; }
 #lightDetails[open] { padding-bottom:12px; }
@@ -216,7 +242,7 @@ aside details[open] summary i { transform:none; }
   text-overflow:ellipsis;
 }
 .paramSummary.manual { color:var(--blue); }
-.paramSummary.invalid { color:#b13232; }
+.paramSummary.invalid { color:var(--danger); }
 #sizes #basic, #sizes #opening { margin-top:0; }
 #sizing { margin:8px 0 0; color:var(--sub); font-size:12px; }
 #sizing label { display:flex; align-items:center; gap:6px; cursor:pointer; }
@@ -226,7 +252,7 @@ aside details[open] summary i { transform:none; }
   margin-top:6px;
   padding:5px 9px 2px;
   font-size:12px;
-  background:#f5f8ff;
+  background:var(--selected);
   border-radius:6px;
 }
 #manualReview .row { color:var(--sub); padding:0 3px; }
@@ -236,18 +262,36 @@ aside details[open] summary i { transform:none; }
   align-items:center;
   gap:4px;
   padding:4px 0;
-  border-top:1px solid #dfe7f7;
+  border-top:1px solid var(--line);
 }
 #manualRows button { font-size:12px; padding:3px; white-space:normal; overflow-wrap:anywhere; }
 #manualRows button:first-child { flex-direction:column; align-items:flex-start; gap:1px; text-align:left; }
 #manualRows button:first-child span { color:var(--sub); }
 #manualRows [data-restore] { color:var(--blue); gap:4px; justify-self:end; text-align:right; font-weight:600; }
 #manualRows [data-restore] svg { width:13px; height:13px; }
-#manualRows button:hover { background:#e5edff; }
+#manualRows button:hover { background:var(--selected); }
 #autoSize { margin:0; width:14px; height:14px; accent-color:var(--blue); }
-#sizes .fields label.pinned { display:grid; grid-template-columns:minmax(0,1fr) auto; color:var(--blue); }
-#sizes .pinned::after { content:'手动'; grid-area:1/2; align-self:center; font-size:11px; }
-#sizes .pinned input, #sizes .pinned select { grid-area:2/1/3/3; }
+/* The three principal dimensions stay together. Detail rows read down one
+   column, keeping labels aligned and pinned values on the same baseline. */
+#sizes details .fields { grid-template-columns:minmax(0,1fr); row-gap:5px; }
+#sizes details .fields label {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto 40%;
+  align-items:center;
+  font-size:13px;
+  color:var(--ink);
+}
+#sizes details .fields label.choice { grid-template-columns:minmax(0,1fr) auto 57%; }
+#sizes details .fields label > :is(select,input) {
+  grid-area:1/3;
+  width:100%;
+  height:31px;
+  border-radius:5px;
+}
+#sizes details input[type=number] { text-align:right; }
+#sizes details .fields label.pinned, #sizes details .fields label:focus-within { color:var(--blue); }
+#sizes .pinned::after { content:'手动'; grid-area:1/2; font-size:11px; margin-right:3px; }
+#sizes :is(details,#gaugeField) input[type=number]::-webkit-inner-spin-button { appearance:none; }
 #dust, .paramGroup, #windowGroup { font-size:12px; }
 #moveHint { margin:8px 0 0; }
 #netHint { margin-bottom:10px; }
@@ -259,7 +303,8 @@ aside details[open] summary i { transform:none; }
   .workspace, body[data-mode='fold'] .workspace { height:48%; }
   #die { padding-block:6px; }
   #sizes #dims { margin-top:4px; }
-  #dims input[type=number] { height:33px; }
+  #dims label { padding-block:3px 1px; }
+  #dims input[type=number] { font-size:17px; }
 }
 
 
@@ -294,7 +339,7 @@ aside details[open] summary i { transform:none; }
 }
 #paramParts button[aria-pressed=true] {
   color:var(--blue);
-  background:white;
+  background:var(--panel);
   box-shadow:0 1px 3px #172e5a24;
   font-weight:600;
 }
@@ -346,7 +391,7 @@ aside details[open] summary i { transform:none; }
   border-radius:6px;
   color:var(--sub);
 }
-.paramQuery:focus-within { border-color:var(--blue); box-shadow:0 0 0 2px #2459dc20; color:var(--blue); }
+.paramQuery:focus-within { border-color:var(--blue); box-shadow:0 0 0 2px var(--focus); color:var(--blue); }
 #paramQuery { flex:1; min-width:0; border:0; height:36px; padding:0; outline:none; color:var(--ink); user-select:text; }
 #paramMatches { margin:10px -4px 0; overflow:auto; max-height:min(320px,45vh); }
 #paramMatches [role=option] {
@@ -359,7 +404,7 @@ aside details[open] summary i { transform:none; }
   cursor:pointer;
 }
 #paramMatches [role=option]:hover { background:var(--quiet); }
-#paramMatches [aria-selected=true] { background:#edf3ff; color:var(--blue); }
+#paramMatches [aria-selected=true] { background:var(--selected); color:var(--blue); }
 #paramMatches span,#paramMatches small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 #paramMatches span:first-child { font-weight:600; }
 #paramMatches span:last-child { grid-area:1/2/3/3; text-align:right; font-variant-numeric:tabular-nums; }
@@ -407,16 +452,16 @@ aside details[open] summary i { transform:none; }
 .paramGroup > strong { display:block; font-size:12px; }
 .paramGroup .fields { margin-top:8px; }
 #sizes label:focus-within { color:var(--blue); }
-#sizes input:focus { box-shadow:0 0 0 2px #2459dc20; }
+#sizes input:focus { box-shadow:0 0 0 2px var(--focus); }
 .sheetName { display:block; margin-top:12px; font-size:12px; color:var(--sub); }
-#productName { display:block; width:100%; margin-top:5px; border:1px solid #d3dceb; padding:7px 9px; border-radius:6px; background:white; font-size:13px; }
+#productName { display:block; width:100%; margin-top:5px; border:1px solid var(--edge); padding:7px 9px; border-radius:6px; background:var(--panel); font-size:13px; }
 #flat .pane-actions { flex-shrink:0; }
 #sheetMeta { min-width:0; line-height:1.45; padding-right:6px; }
 #sheetMeta strong, #sheetMeta span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 #sheetMeta strong { font-size:15px; }
-#sheetMeta span { font-size:13px; color:#435474; font-variant-numeric:tabular-nums; }
+#sheetMeta span { font-size:13px; color:var(--sub); font-variant-numeric:tabular-nums; }
 #sheetNotes { position:absolute; top:3px; left:12px; right:12px; display:flex; flex-wrap:wrap; gap:4px 6px; max-height:55px; overflow:auto; pointer-events:none; }
-#sheetNotes button { height:25px; padding:0 7px; background:#f3f6fc; border-radius:4px; color:#3d5273; font-size:12px; font-variant-numeric:tabular-nums; pointer-events:auto; }
-#sheetNotes button:hover { background:#e2ebff; color:var(--blue); }
+#sheetNotes button { height:25px; padding:0 7px; background:var(--quiet); border-radius:4px; color:var(--sub); font-size:12px; font-variant-numeric:tabular-nums; pointer-events:auto; }
+#sheetNotes button:hover { background:var(--selected); color:var(--blue); }
 #plan.shortcut { cursor:crosshair !important; }
 #plan.shortcut ~ #sheetNotes button { pointer-events:none; }

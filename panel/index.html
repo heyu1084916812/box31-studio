@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.25</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; connect-src 'none'; base-uri 'none'"><title>盒型工作台 · 1.20.26</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="styles/controls.css">
 <link rel="stylesheet" href="styles/workspace.css">
@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="styles/responsive.css">
 <link rel="stylesheet" href="styles/viewport.css">
 <link rel="stylesheet" href="styles/inspector.css">
+<link rel="stylesheet" href="styles/appearance.css">
 </head>
 <body data-mode="both">
 <header>
@@ -22,6 +23,7 @@
     <button id="paramBack" type="button" data-icon="back" hidden>返回</button>
     <button data-section="die" aria-current="location">结构</button><button data-section="materials">材质</button><button data-section="artwork">图稿</button><button data-section="finishing">工艺</button>
     <button id="findParam" data-icon="search" aria-haspopup="dialog" aria-controls="paramFinder" title="查找结构参数"></button>
+    <button id="appearance" data-icon="sliders" aria-haspopup="dialog" aria-controls="appearanceDialog" title="面板显示与主题"></button>
   </div>
   <section id="die">
     <div class="row">
@@ -158,7 +160,7 @@
     <div id="finishLayers" aria-label="工艺图层"></div>
     <div class="row finishActions" id="finishActions" hidden><button class="text" id="raiseFinish">上移</button><button class="text" id="lowerFinish">下移</button><button class="text" id="deleteFinish">删除本层</button><button class="text" id="plateSave" hidden>导出本层黑版</button></div>
   </section>
-  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.25</span></div>
+  <div class="support"><button id="help" data-icon="help" class="text">操作说明</button><span>工作台 1.20.26</span></div>
  </aside>
  <div class="workspace">
  <div id="alert" hidden><div class="issueText"><strong id="heldCaption" hidden></strong><span id="alertMessage" role="alert"></span></div><button id="locateProblem" type="button" hidden></button></div>
@@ -179,6 +181,27 @@
 </main>
 <div id="droplayer" hidden>松开以替换图稿</div>
 <script type="application/json" id="referenceData"></script><script type="application/json" id="rigData"></script>
+<dialog id="appearanceDialog" aria-labelledby="appearanceTitle">
+ <div class="row"><h2 id="appearanceTitle">面板显示</h2><button id="closeAppearance" data-icon="close" title="关闭"></button></div>
+ <fieldset>
+  <legend>参数浏览</legend>
+  <div class="choices">
+   <label><input type="radio" name="browsing" value="continuous"><span>连续滚动</span></label>
+   <label><input type="radio" name="browsing" value="section"><span>按区显示</span></label>
+  </div>
+  <p id="browsingHint"></p>
+ </fieldset>
+ <fieldset>
+  <legend>界面主题</legend>
+  <div class="choices">
+   <label><input type="radio" name="theme" value="auto"><span><i class="sample auto"></i>跟随</span></label>
+   <label><input type="radio" name="theme" value="light"><span><i class="sample light"></i>浅色</span></label>
+   <label><input type="radio" name="theme" value="dark"><span><i class="sample dark"></i>深色</span></label>
+  </div>
+  <p id="themeHint"></p>
+ </fieldset>
+ <p id="appearanceWarning" role="status" hidden>无法保存偏好，仅本次生效。</p>
+</dialog>
 <dialog id="paramFinder" aria-labelledby="finderTitle">
  <div class="row">
    <h2 id="finderTitle">查找结构参数</h2>
@@ -236,6 +259,7 @@
  </div>
 </dialog>
 <dialog id="guide"><div class="row"><h2>操作说明</h2><button id="dismiss" data-icon="close" title="关闭"></button></div>
+ <h3>面板显示</h3><p>点放大镜旁的滑杆图标，选「按区显示」可一次只看结构、材质、图稿或工艺。选「连续滚动」可上下浏览全部设置。主题默认跟随 Illustrator 或系统，也可手动切换深色与浅色。显示偏好在本机记忆，不影响图稿和导出。</p>
  <h3>保存与继续工作</h3><p>点顶部撤销旁的文件夹，可保存或打开 .box31.json 项目。文件含图稿和工艺，AI 取图为静态图片。确认打开项目或恢复草稿会替换当前方案、清空撤销记录并结束 AI 关联。本机默认保留一份含图稿的自动草稿，重新打开工作台时请先恢复再编辑。可关闭自动保存或删除草稿。只想复用结构和材质时，保存为参数预设。</p>
  <h3>实时调整</h3><p>在刀模上点击分段尺寸可定位左侧参数，也可沿标注方向拖动数字。输入毫米数值，或按 ↑ ↓ 微调，按住 Shift 加大步长。标尺控制尺寸和顶部信息的显示与输出。输入时两幅图同步高亮对应部位，虚线可透视内折片，高亮不导出。默认仅改预览。勾选「新建后同步」再新建，参数改动会更新这份文档的专用图层和画板。取消同步后再手工改线。红色实线是裁切线，蓝色虚线是压痕线，紫色点线是热封定位线。点击左上角当前结构切换刀模，保留同组尺寸与图稿。扩展刀模与其他刀模可一起按编号或名称搜索。搜「分步折叠」可查看新增动作，保持原图比例即可播放。标有「仅预折」或「分件预览」的刀模只演示部分工序。盖底方向在结构下方修改。中封箱的端墙宽和副摇盖宽填 0 随箱高计算。软袋先合拢再逐渐充填，可用侧视图查看鼓起过程。</p>
  <h3>开窗与工艺</h3><p>软袋和支持开窗的纸盒可在展开图内拖动窗口，双插盒和扣底盒可选跨角波浪窗，选透明亮膜、磨砂膜或无膜。在刀模上按住 Ctrl 并用左键拖框，首次框选自动添加烫金层。新建图层后仍可直接拖动画布。点色板切换箔色、压印底色或光油。图稿取色只决定加工范围。松手后自动识别完整色块，按 Esc 结束。也能指定取色、添加文字或导入蒙版。扩展中选「AI 完整对象」，可按原生路径、文字或编组边界框选。也可上传与整张展开图对齐的黑白蒙版。黑色区域应用工艺。点「新增工艺层」分开编辑，重叠处预览上层效果。选中图层后，用 Ctrl + 鼠标左键连续拖框。松手后选框消失。点「框选移除」后，同一快捷键清除本层局部工艺。再点「框选添加」框住要恢复的元素。文字和蒙版使用「框选恢复」。可逐次撤销移除或导出本层黑版。右上角可切换世界坐标轴。在「材质」选布光方案，展开「灯光微调」调整主光、柔光、补光、轮廓光和环境光，在「工艺」调粗糙度和压边。预览下方可以切换贴图清晰度。</p>
@@ -288,6 +312,7 @@
 <script src="ui/icons.js"></script>
 <script src="ui/history.js"></script>
 <script src="ui/sidebar.js"></script>
+<script src="ui/appearance.js"></script>
 <script src="ui/fields.js"></script>
 <script src="ui/parameters.js"></script>
 <script src="ui/validation.js"></script>

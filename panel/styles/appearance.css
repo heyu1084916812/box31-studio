@@ -1,0 +1,86 @@
+/* Keep appearance controls next to search in both docked and wide panels. */
+#sectionLinks #appearance {
+  width:29px;
+  padding:0;
+  flex:none;
+}
+#sectionLinks #appearance:hover { color:var(--blue); }
+#sectionLinks #findParam { flex:none; }
+@media(max-width:355px) {
+  #sectionLinks { padding-inline:5px; }
+  #sectionLinks #paramBack { margin-right:1px; gap:1px; padding-right:5px; }
+  #sectionLinks #findParam, #sectionLinks #appearance { width:26px; }
+}
+aside .outsideSection { display:none; }
+aside.bySection { background:var(--panel); }
+aside.bySection > section[id] { margin-top:0; }
+aside.bySection .support { border-top:1px solid var(--line); }
+#appearanceDialog { width:min(342px,94vw); max-width:94vw; padding:18px; }
+#appearanceDialog fieldset {
+  margin:16px 0 0;
+  padding:0;
+  border:0;
+  min-width:0;
+}
+#appearanceDialog legend { padding:0; font-weight:600; }
+#appearanceDialog p { margin-top:6px; font-size:12px; line-height:1.6; }
+#appearanceDialog #appearanceWarning { color:var(--danger); }
+.choices {
+  display:flex;
+  margin-top:7px;
+  gap:3px;
+  background:var(--quiet);
+  padding:3px;
+  border-radius:7px;
+}
+.choices label { position:relative; flex:1; cursor:pointer; }
+.choices input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.choices span {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  height:34px;
+  border-radius:5px;
+  color:var(--sub);
+}
+.choices label:hover span { color:var(--ink); }
+.choices input:checked + span {
+  background:var(--panel);
+  box-shadow:0 1px 4px #0002;
+  color:var(--blue);
+  font-weight:600;
+}
+.choices input:focus-visible + span { outline:2px solid var(--blue); }
+.sample { width:14px; height:14px; border:1px solid var(--hover-edge); border-radius:50%; }
+.sample.light { background:#fff; }
+.sample.dark { background:#25282d; }
+.sample.auto { background:linear-gradient(90deg,#fff 50%,#25282d 50%); }
+
+/* Flat controls and dialogs share the same surfaces as the inspector. */
+dialog { background:var(--panel); }
+input[type="text"], #presetName, #query, #paramQuery {
+  background-color:var(--field);
+  color:var(--ink);
+}
+#paramQuery { background:transparent; }
+input::placeholder { color:var(--sub); }
+select option { background-color:var(--panel); color:var(--ink); }
+:root[data-theme="dark"] .brand path:first-child { fill:#70aafb; }
+:root[data-theme="dark"] .brand path:nth-child(2) { fill:#4277bf; }
+:root[data-theme="dark"] dialog::backdrop { background:#10131a99; }
+:root[data-theme="dark"] #menu { box-shadow:0 0 0 1px var(--edge),0 8px 24px #0005; }
+:root[data-theme="dark"] #toast { background:#e9eff6; color:#1c2738; }
+:root[data-theme="dark"] #fold { background:#282c32; }
+:root[data-theme="dark"] #fold .pane-foot { background:#32373e; }
+:root[data-theme="dark"] .switch span { background:#636c78; }
+:root[data-theme="dark"] .switch input:checked + span { background:var(--action); }
+:root[data-theme="dark"] #playbar input::-webkit-slider-thumb { background:var(--panel); }
+:root[data-theme="dark"] select:not(.view select):not([size]), :root[data-theme="dark"] select[size="1"] {
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23b9c2ce' stroke-width='1.5'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] #sealKey::before { border-color:#ca96ee; }
+:root[data-theme="dark"] #bleedKey::before { border-color:#4fc3a3; }
+:root[data-theme="dark"] #dieIcon svg,
+:root[data-theme="dark"] #templates svg,
+:root[data-theme="dark"] #refPreview svg { filter:brightness(1.35); }

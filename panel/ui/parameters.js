@@ -156,6 +156,7 @@ window.Box31.ui.parameters = function (app) {
   function focusField(input) {
     if(!input || input.disabled || input.closest('[hidden]'))return;
     const origin=app.sidebar.captureLocation(), reviewing=!review.hidden;
+    app.sidebar.showStructure();
     const part=input.closest('.filtered[data-part]'), previous=activePart;
     const closed=input.closest('details:not([open])');
     if(reviewing)showReview(false);

@@ -61,6 +61,20 @@
     const paths = JSON.parse(await call('readWindows', m.w, m.h, registration, source));
     return { registration, paths };
   }
-  window.BoxHost = { referenceData, readWindows, active: !!cep, capture, create, save,
+  function panelTheme() {
+    // Some CEP runtimes do not expose the application skin.
+    try {
+      const env = cep?.getHostEnvironment?.();
+      const rgb = (typeof env === 'string' ? JSON.parse(env) : env)?.appSkinInfo?.panelBackgroundColor?.color;
+      if (rgb && [rgb.red,rgb.green,rgb.blue].every(n=>Number.isFinite(n) && n>=0 && n<=255))
+        return .2126*rgb.red + .7152*rgb.green + .0722*rgb.blue < 140 ? 'dark' : 'light';
+    } catch { /* Fall back to the system appearance. */ }
+    return null;
+  }
+  function onThemeChange(listener) {
+    try { cep?.addEventListener?.('com.adobe.csxs.events.ThemeColorChanged',listener); }
+    catch { /* Initial skin and manual selection are still available. */ }
+  }
+  window.BoxHost = { referenceData, readWindows, active: !!cep, capture, create, save, panelTheme, onThemeChange,
     update: (data,id)=>call('update',data,id), release:id=>call('release',id), unlink: () => call('unlink') };
 })();

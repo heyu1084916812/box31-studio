@@ -18,6 +18,7 @@
   ui.commands(app);
   app.library = ui.library(app);
   app.sync = ui.sync(app);
+  ui.appearance(app);
   app.projects = ui.projects(app);
 
   app.parameters.form();

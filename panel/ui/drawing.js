@@ -47,6 +47,8 @@ window.Box31.ui.drawing = function (app) {
   }
   function flat(c, W, H) {
     const { model, held } = session;
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const dimension = dark ? '#a6caff' : B.pens.dimension.color;
     planHits.length=0;
     const pad = held ? Math.min(22,H*.1) : plan.dims ? Math.min(51, Math.max(44, W * 0.084)) : 22,
       s = Math.max(0.001, Math.min((W - 2 * pad) / (model.w + 2 * plan.bleed), (H - 2 * pad) / (model.h + 2 * plan.bleed)) * plan.z),
@@ -73,7 +75,7 @@ window.Box31.ui.drawing = function (app) {
     function stroke(type, path, hot=false) {
       const pen = B.pens[type];
       c.lineWidth = (hot?1.4:pen.width) * unit;
-      c.strokeStyle = hot?'#1955ee':pen.color;
+      c.strokeStyle = hot ? (dark?'#71bbff':'#1955ee') : type==='dimension' ? dimension : pen.color;
       c.setLineDash(pen.dash.map((n) => n * unit));
       c.stroke(path);
     }
@@ -101,9 +103,9 @@ window.Box31.ui.drawing = function (app) {
           planHits.push({key,vertical,x:x+at[0]*s,y:y+at[1]*s,
             w:(vertical?height:width)*s+3,h:(vertical?width:height)*s+3});
         }
-        c.fillStyle=hot?'#1955ee':'#ffffffed';
+        c.fillStyle=hot?'#1955ee':dark?'#21252bf5':'#ffffffed';
         c.fillRect(-width/2,-height/2,width,height);
-        c.fillStyle=hot?'white':B.pens.dimension.color;
+        c.fillStyle=hot?'white':dimension;
         c.fillText(text, 0, 0);
         c.restore();
       }

@@ -4,12 +4,40 @@ window.Box31.ui.sidebar = function (app) {
   const sidebar = document.querySelector('aside');
   const shortcuts = all('#sectionLinks [data-section]');
   const back=$('paramBack');
-  let sectionTarget;
+  let sectionTarget, isolated = null;
+  // Dimensions share the structure shortcut. Keep the other form elements
+  // searchable and validatable even when only one section is on screen.
+  const sections = all('aside > section');
+  const currentLink = () => shortcuts.find(b=>b.getAttribute('aria-current')==='location') || shortcuts[0];
+  function showSection(button) {
+    isolated = button;
+    for (const section of sections) {
+      const key = section.id === 'sizes' ? 'die' : section.id;
+      section.classList.toggle('outsideSection', !!button && button.dataset.section !== key);
+    }
+    sidebar.classList.toggle('bySection',!!button);
+  }
+  function setSectionMode(enabled) {
+    if (enabled === !!isolated) return;
+    const button = currentLink(), anchor = $(button.dataset.section);
+    const offset = Math.min(0,anchor.getBoundingClientRect().top - $('sectionLinks').getBoundingClientRect().bottom);
+    showSection(enabled ? button : null);
+    sidebar.scrollTop += anchor.getBoundingClientRect().top - $('sectionLinks').getBoundingClientRect().bottom - offset;
+    sectionTarget = {button,scroll:sidebar.scrollTop};
+    markSection();
+  }
+  function showStructure() {
+    if (isolated && isolated !== shortcuts[0]) {
+      showSection(shortcuts[0]);
+      sidebar.scrollTop = 0;
+      markSection();
+    }
+  }
   function markSection() {
     const edge = $('sectionLinks').getBoundingClientRect().bottom + 5;
     if (sectionTarget && Math.abs(sidebar.scrollTop-sectionTarget.scroll)>1) sectionTarget=null;
     const atEnd = sidebar.scrollTop>0 && sidebar.scrollTop + sidebar.clientHeight >= sidebar.scrollHeight - 1;
-    const current = sectionTarget?.button || shortcuts.slice().reverse().find((b) =>
+    const current = isolated || sectionTarget?.button || shortcuts.slice().reverse().find((b) =>
       atEnd || $(b.dataset.section).getBoundingClientRect().top <= edge);
     for (const b of shortcuts) b.setAttribute('aria-current', b === (current || shortcuts[0]) ? 'location' : 'false');
   }
@@ -18,7 +46,7 @@ window.Box31.ui.sidebar = function (app) {
   function captureLocation(){
     const top=$('sectionLinks').getBoundingClientRect().bottom;
     const bottom=sidebar.getBoundingClientRect().bottom;
-    const link=shortcuts.find(b=>b.getAttribute('aria-current')==='location') || shortcuts[0];
+    const link=currentLink();
     const active=document.activeElement;
     const trigger=active.matches('#editGauge, #manualRows [id^="manualEdit-"]') &&
       active.getBoundingClientRect().bottom>top && active.getBoundingClientRect().top<bottom ? active : null;
@@ -38,13 +66,14 @@ window.Box31.ui.sidebar = function (app) {
     back.onclick=null;
   }
   function offerReturn(origin, restore){
-    if(!restore && Math.abs(sidebar.scrollTop-origin.scroll)<2)return;
+    if(!restore && (!isolated || isolated===origin.link) && Math.abs(sidebar.scrollTop-origin.scroll)<2)return;
     back.hidden=false;
     back.title='返回'+origin.name+'，保留本次修改';
     back.setAttribute('aria-label',back.title);
     back.onclick=()=>{
       clearReturn();
       if(restore)restore();
+      if(isolated)showSection(origin.link);
       let anchor=origin.id && $(origin.id);
       if(!anchor && origin.manual)anchor=$('manualToggle').hidden ? $('autoSize') : $('manualToggle');
       const visible=anchor && !anchor.matches('details:not([open]) *') && anchor.getClientRects().length;
@@ -62,6 +91,7 @@ window.Box31.ui.sidebar = function (app) {
   }
   for (const b of shortcuts) b.onclick = () => {
     clearReturn();
+    if(isolated)showSection(b);
     sidebar.scrollTop += $(b.dataset.section).getBoundingClientRect().top -
       $('sectionLinks').getBoundingClientRect().bottom;
     sectionTarget={button:b,scroll:sidebar.scrollTop};
@@ -104,7 +134,7 @@ window.Box31.ui.sidebar = function (app) {
     const scroll = sidebar.scrollTop;
     app.parameters.form();
     const next = id && $(id);
-    if (reset) { clearReturn(); lastFind=null; sectionTarget=null; sidebar.scrollTop = 0; }
+    if (reset) { clearReturn(); lastFind=null; sectionTarget=null; showStructure(); sidebar.scrollTop = 0; }
     else if (next && next.getClientRects().length) {
       if (active !== next) next.focus({ preventScroll: true });
       sidebar.scrollTop += next.getBoundingClientRect().top - y;
@@ -251,6 +281,8 @@ window.Box31.ui.sidebar = function (app) {
     query.removeAttribute('aria-activedescendant');
   });
   return {
+    setSectionMode,
+    showStructure,
     openSection,
     captureLocation,
     offerReturn,
