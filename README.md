@@ -6,6 +6,7 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 
 - 已有分发包时，解压后打开 `盒型工作台.html`，或运行同目录的 `安装到Illustrator.cmd`。面板按当前用户安装。
 - 开发时直接打开 `panel/index.html`。在根目录运行 `python scripts/package.py` 生成单文件 HTML 和 ZIP。构建使用 Python 3.10 及以上版本的标准库。
+- Windows 安装包还在开发。现可从已核对的 ZIP 生成本地测试签名 ZXP，具体命令和实机限制见[安装包方案](docs/plans/installer.md)。现有 ZIP 和 HTML 继续保留。
 - [当前待办](LEDGER.md) · [开发约定](AGENTS.md) · [文档索引](docs/README.md) · [版本记录](docs/releases/1.20.md)
 
 ## 工程检查
@@ -17,7 +18,7 @@ Illustrator CEP 面板与离线 HTML 共用一套毫米刀线、图稿裁切和�
 | `node scripts/check.cjs --docs` | 仅检查文档链接、阅读预算、待办与归档编号 |
 | `node scripts/check.cjs --geometry` | 检查刀模、折叠、接触、材质、输出及工艺层 |
 | `node scripts/check.cjs --panel` | 重新打包，运行六组独立版测试，再核对 HTML 和 ZIP |
-| `node scripts/check.cjs --package` | 只读核对现有构建与源码，不重建文件 |
+| `node scripts/check.cjs --package` | 只读核对 HTML、ZIP、CEP 标识与入口，不签名、不安装 |
 | `node scripts/check.cjs --full` | 完整自动化验收，缺少扩展数据或覆盖数量不足时失败 |
 
 本机验证使用 Node.js 24。面板测试使用 Chrome、npm 和全局 `@playwright/cli` 中的 Playwright。单项命令见[回归检查明细](docs/architecture/tests.md)。

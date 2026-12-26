@@ -13,4 +13,5 @@
 | 窄面板 | 搜索、撤销或重建表单会改变元素位置。用字段 ID、原分区和滚动偏移恢复位置。310 × 480 下主尺寸点击高度至少 30 像素。 | `appearance.cjs`、`interaction.cjs` |
 | 界面与输出 | 主题只影响工作台。用相同参数逐字节对比 SVG、裁切 PNG 和折叠 PNG。模拟宿主无法证明原生对话框或真实主题事件正常。 | `appearance.cjs`、[实机验收](../docs/plans/acceptance.md) |
 | 候选版本 | CEP 面板打开期间仍可运行旧代码。安装后分开核对压缩包、扩展目录和面板底部版本。先保存当前方案再重开面板。 | [实机验收](../docs/plans/acceptance.md) |
+| 安装试签 | 只从已校验的 ZIP 取面板文件，避免把用户稿件一起签入。Adobe 工具能验证 ZXP 和临时展开目录。启用 CEP 调试的机器无法证明默认环境可加载。 | `package-check.py`、`installer-environment.ps1`、[试签命令](../docs/plans/installer.md) |
 | 实机坐标 | Illustrator 把新路径放到图层最前。回读时倒序取路径，按画板左上角、左右及顶部留白还原毫米坐标。锚点相同的曲线仍要对照左右手柄。 | `illustrator.ps1`、`host-smoke.jsx` |

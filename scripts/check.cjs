@@ -60,6 +60,8 @@ function plan(mode, counts) {
   }
   if (all || mode==='--panel' || mode==='--package')
     jobs.push(['package','scripts/package.py','--check']);
+  if (all || mode==='--package')
+    jobs.push(['installer','scripts/build-installer.py','--check']);
   return {jobs,skips};
 }
 

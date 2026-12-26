@@ -1,6 +1,6 @@
 # 盒型工作台 Windows 安装包计划
 
-排在[第 6 轮实机验收](acceptance.md)之后。首版建议交付一个中文安装程序 `盒型工作台-版本号-Setup.exe`。用户双击即可选择 Illustrator 面板、独立 HTML 版或两者，不用自己解压、找扩展目录或运行命令。保留现有 ZIP 和免安装 HTML。当前只有方案，进度见[待办](../../LEDGER.md)。
+首版计划交付一个中文安装程序 `盒型工作台-版本号-Setup.exe`。用户双击即可选择 Illustrator 面板、独立 HTML 版或两者，不用自己解压、找扩展目录或运行命令。保留现有 ZIP 和免安装 HTML。已完成扩展试签和只读环境检查，中文 EXE 尚未生成。[第 6 轮实机验收](acceptance.md)与安装测试分别记录，进度见[待办](../../LEDGER.md)。
 
 ## 用户会看到什么
 
@@ -12,6 +12,20 @@
 | 完成 | 逐项显示结果。面板给出「窗口 → 扩展功能 → 盒型工作台」及应显示的版本，独立版提供「打开独立版」。失败时说明原因、是否已恢复旧版和日志位置。 |
 
 ## PKG-001　先验证 Illustrator 能加载
+
+### 本机试签与复查
+
+在项目根目录运行 `node scripts/check.cjs --package`。它只读核对现有 HTML、ZIP 和扩展清单。若缺少构建或有意更新源码，先执行 `python scripts/package.py`。普通检查不需要 Adobe 工具，也不会生成证书。
+
+在 Windows 使用 Adobe 仓库的 [ZXPSignCmd 4.1.3 x64](https://github.com/Adobe-CEP/CEP-Resources/tree/master/ZXPSignCMD/4.1.3/x64)。工具位置为 `tools/adobe-zxp-4.1.3/ZXPSignCmd.exe`。脚本会核对该版本二进制文件的 SHA-256。工具不随扩展分发。
+
+1. `python scripts/build-installer.py --test-zxp` 在临时目录生成一次性测试证书和随机口令，签名并复查 ZXP 和展开目录。通过后才输出到 `dist/Box31-版本号-test-摘要前缀.zxp`。签名有效期为 30 天，无时间戳，不安装证书。过期后重新试签。禁止用这套测试命令处理发布密钥。
+2. `python scripts/build-installer.py --verify-zxp "实际文件路径"` 对照当前构建逐项检查包内文件，再调用 Adobe 工具验签两次。它验证内容与签名完整性，不判断发布者身份或宿主加载结果。每次试签都会生成新密钥，复核同一个包应使用原文件。
+3. `powershell.exe -NoProfile -File tests/installer-environment.ps1` 可单独带到测试机运行。它只读列出进程权限、检测到的 Illustrator 版本与运行状态、启用调试的 CSXS 版本、标准位置的 UPIA 以及用户和公共目录的工作台副本。不会启动 Illustrator 或调用 UPIA。列表为空只表示检测范围内未发现。若有同名目录且 `BundleMatches` 为假，先核对来源。
+
+### 干净环境验收
+
+在安装前、安装后、卸载后各运行一次环境检查，保留三次差异。记录账户权限、工具版本及返回码、ZXP 摘要和面板底部版本。确认卸载后没有新增副本，原有数据和其他扩展未改变。使用独立环境，避免覆盖正在工作的面板。
 
 1. 在隔离的 Windows 普通用户环境，先用已验的 Illustrator 30.0.0 做一轮安装、加载和移除。保持默认安全设置，不开启 CEP 调试模式。只用新建临时文档验证取图、新建和同步。
 2. 从 `panel/CSXS/manifest.xml` 读取版本和宿主范围。沿用 `local.box31.studio` 与 `local.box31.studio.panel`。复用 `scripts/package.py` 校验过的 ZIP 清单，只取其中的 `panel/` 内容生成扩展。检查根目录含 `CSXS/manifest.xml`，用 Adobe 工具签名和验证 ZXP。参见 [Adobe 扩展签名指南](https://github.com/Adobe-CEP/Getting-Started-guides/blob/master/Package%20Distribute%20Install/readme.md)。

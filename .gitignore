@@ -3,6 +3,7 @@
 /tools/
 /backups/
 /tests/results/
+/dist/
 /scripts/analyze.ps1
 /scripts/extract.py
 /scripts/study.py
@@ -26,6 +27,8 @@
 *.pem
 *.key
 *.pfx
+*.p12
+*.zxp
 .codex/
 node_modules/
 __pycache__/
